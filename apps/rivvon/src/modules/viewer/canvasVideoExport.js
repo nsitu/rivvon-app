@@ -55,7 +55,7 @@ async function createCanvasVideoEncoder(canvas, options) {
     let av1InspectionError = null;
     const logo = logoOverlayEnabled && !options.logoOverlayRendered ? await loadExportLogoAsset() : null;
     let sourceCanvas = canvas, context;
-    const paintCaption = options.captionAt ? createExportCaptionPainter(options.captionAt, width, height) : null;
+    const paintCaption = options.captionAt ? await createExportCaptionPainter(options.captionAt, width, height) : null;
     if (logo || explicitYuv || paintCaption) {
         sourceCanvas = document.createElement('canvas'); sourceCanvas.width = width; sourceCanvas.height = height;
         context = sourceCanvas.getContext('2d', { alpha: !explicitYuv, colorSpace: 'srgb', willReadFrequently: explicitYuv && options.yuvConversion === 'cpu' });

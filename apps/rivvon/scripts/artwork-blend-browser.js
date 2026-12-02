@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { useSceneBackground } from '../src/composables/viewer/useSceneBackground.js';
 import { useRenderFilter } from '../src/composables/viewer/useRenderFilter.js';
+import { createSceneBaseColorPass } from '../src/modules/viewer/sceneBaseColorPass.js';
 import { applyRendererDisplayConfig } from '../src/modules/viewer/rendererConfig.js';
 import { ARTWORK_BACKDROP_FLAG } from '../src/modules/viewer/artworkBlend.js';
 import { TileManager } from '../src/modules/viewer/tileManager.js';
@@ -105,8 +106,10 @@ window.artworkBlendTest = (async () => {
         scene.add(backdrop, artwork);
         const filter = useRenderFilter({ app, renderer: { value: renderer }, scene: { value: scene }, camera: { value: camera } });
         await filter.initRenderFilter(type);
-        async function pixel(x, y) {
+        const baseColorPass = createSceneBaseColorPass(renderer);
+        async function pixel(x, y, opaque = false) {
             filter.renderScene();
+            if (opaque) baseColorPass.render(app.backgroundBaseColor);
             const copy = new OffscreenCanvas(renderer.domElement.width, renderer.domElement.height), context = copy.getContext('2d'); context.drawImage(renderer.domElement, 0, 0);
             return [...context.getImageData(x, y, 1, 1).data];
         }
@@ -206,8 +209,30 @@ window.artworkBlendTest = (async () => {
             app.artworkBlendMode = 'normal';
             const normal = await pixel(48, 19);
             assert(normal.some((v, i) => i < 3 && Math.abs(v - blended[i]) > 15), `${type}: Normal did not differ from Soft Light`);
+            backdrop.visible = false;
+            artwork.visible = false;
+            close(await pixel(48, 48, true), [26, 26, 46, 255], 'default opaque base', 1);
+            app.backgroundBaseColor = '#123456';
+            close(await pixel(48, 48, true), [18, 52, 86, 255], 'custom opaque base', 1);
+            const previousMaterial = backdrop.material;
+            const darkBackdrop = material([.035, .04, .05], .7);
+            backdrop.material = darkBackdrop;
+            backdrop.visible = true;
+            try {
+                const [r, g, b, alpha] = await pixel(48, 48);
+                const expected = [r, g, b].map((channel, index) => (channel * alpha + [18, 52, 86][index] * (255 - alpha)) / 255);
+                const composited = await pixel(48, 48, true);
+                close(composited, [...expected, 255], 'base beneath semitransparent backdrop', 1);
+                renderer.setSize(192, 128);
+                close(await pixel(96, 96, true), composited, 'opaque base at export size');
+                renderer.setSize(96, 64);
+            } finally {
+                darkBackdrop.dispose();
+                backdrop.material = previousMaterial;
+                artwork.visible = true;
+            }
             report.push({ renderer: type, modeResults, blended, background, transparent, partial, filtered, filteredTransparent, resized, crossing, normal });
-        } finally { filter.disposeRenderFilter(); geometry.dispose(); artwork.geometry.dispose(); artwork.material.dispose(); backdrop.material.dispose(); }
+        } finally { baseColorPass.dispose(); filter.disposeRenderFilter(); geometry.dispose(); artwork.geometry.dispose(); artwork.material.dispose(); backdrop.material.dispose(); }
 
         // Use actual ribbon shaders with the Cave Fish lighting, transparency and blend settings.
         const manager = new TileManager({ renderer, rendererType: type, tileCount: 1,

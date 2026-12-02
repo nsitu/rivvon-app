@@ -383,6 +383,24 @@ describe('viewer preferences', () => {
         expect(store.sceneProjectionPreviewResolution).toBe(256);
     });
 
+    it('persists an opaque base color independently from the overlay and defaults older presets', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.setBackgroundBaseColor('#246');
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const saved = store.getArtworkSettingsSnapshot();
+        expect(saved).toMatchObject({ backgroundBaseColor: '#224466', backgroundOverlayColor: '#ffffff' });
+        setActivePinia(createPinia());
+        const restored = useViewerStore();
+        expect(restored.backgroundBaseColor).toBe('#224466');
+        restored.applyArtworkSettingsSnapshot({});
+        expect(restored.backgroundBaseColor).toBe('#1a1a2e');
+        restored.applyArtworkSettingsSnapshot(saved);
+        expect(restored.backgroundBaseColor).toBe('#224466');
+        expect(() => restored.applyArtworkSettingsSnapshot({ backgroundBaseColor: '#22446680' }))
+            .toThrow('Invalid backgroundBaseColor');
+    });
+
     it('persists gradient controls, round-trips artwork, and restores texture mode for older presets', () => {
         const store = useViewerStore();
         store.captureToolsPanelOriginalState();

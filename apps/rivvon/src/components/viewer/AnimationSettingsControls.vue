@@ -682,6 +682,22 @@
                     </div>
                 </div>
 
+                <div class="tools-toggle-row">
+                    <label class="tools-toggle-main" :for="getInputId('background-base-color')">
+                        Base Color
+                    </label>
+                    <div class="tools-toggle-control">
+                        <span class="tools-slider-note">{{ app.backgroundBaseColor.toUpperCase() }}</span>
+                        <ColorPickerPopover
+                            :input-id="getInputId('background-base-color')"
+                            :model-value="app.backgroundBaseColor"
+                            :disabled="disabled"
+                            aria-label="Choose background base color"
+                            @update:model-value="app.setBackgroundBaseColor"
+                        />
+                    </div>
+                </div>
+
                 <div class="tools-background-base-group">
                     <div class="tools-toggle-row">
                         <label

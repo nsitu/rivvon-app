@@ -282,8 +282,12 @@ function normalizeBackgroundOverlayOpacity(value) {
 }
 
 function normalizeBackgroundOverlayColor(value) {
+  return normalizeBackgroundRgbColor(value, DEFAULT_BACKGROUND_OVERLAY_COLOR);
+}
+
+function normalizeBackgroundRgbColor(value, fallback) {
   if (typeof value !== "string") {
-    return DEFAULT_BACKGROUND_OVERLAY_COLOR;
+    return fallback;
   }
 
   const normalized = value.trim().replace(/^#/, "").toLowerCase();
@@ -297,7 +301,7 @@ function normalizeBackgroundOverlayColor(value) {
 
   return /^[0-9a-f]{6}$/.test(normalized)
     ? `#${normalized}`
-    : DEFAULT_BACKGROUND_OVERLAY_COLOR;
+    : fallback;
 }
 
 function normalizeViewerPanelBackgroundColor(value) {
@@ -804,6 +808,7 @@ function getToolbarSettingsDefaults() {
         backgroundFlowSpeed: DEFAULT_BACKGROUND_FLOW_SPEED,
         backgroundBlurEnabled: true,
         backgroundMode: DEFAULT_BACKGROUND_MODE,
+        backgroundBaseColor: ARTWORK_DEFAULTS.backgroundBaseColor,
         backgroundGradientInfluence: DEFAULT_BACKGROUND_GRADIENT_INFLUENCE,
         backgroundGradientFalloff: DEFAULT_BACKGROUND_GRADIENT_FALLOFF,
         backgroundBlurAmount: DEFAULT_BACKGROUND_BLUR_AMOUNT,
@@ -1136,6 +1141,9 @@ export const useViewerStore = defineStore("viewer", {
         true,
       ),
       backgroundMode: normalizeBackgroundMode(readViewerPreferences().backgroundMode),
+      backgroundBaseColor: normalizeBackgroundRgbColor(
+        readViewerPreferences().backgroundBaseColor, ARTWORK_DEFAULTS.backgroundBaseColor,
+      ),
       backgroundGradientInfluence: normalizeBackgroundGradientInfluence(readViewerPreferences().backgroundGradientInfluence),
       backgroundGradientFalloff: normalizeBackgroundGradientFalloff(readViewerPreferences().backgroundGradientFalloff),
       backgroundBlurAmount: normalizeBackgroundBlurAmount(
@@ -1779,6 +1787,11 @@ export const useViewerStore = defineStore("viewer", {
       writeViewerPreferences({ backgroundOverlayEnabled: nextValue });
     },
 
+    setBackgroundBaseColor(color) {
+      this.backgroundBaseColor = normalizeBackgroundRgbColor(color, ARTWORK_DEFAULTS.backgroundBaseColor);
+      writeViewerPreferences({ backgroundBaseColor: this.backgroundBaseColor });
+    },
+
     setBackgroundOverlayColor(color) {
       const nextValue = normalizeBackgroundOverlayColor(color);
       this.backgroundOverlayColor = nextValue;
@@ -2145,6 +2158,7 @@ export const useViewerStore = defineStore("viewer", {
         backgroundFlowSpeed: this.backgroundFlowSpeed,
         backgroundBlurEnabled: this.backgroundBlurEnabled,
         backgroundMode: this.backgroundMode,
+        backgroundBaseColor: this.backgroundBaseColor,
         backgroundGradientInfluence: this.backgroundGradientInfluence,
         backgroundGradientFalloff: this.backgroundGradientFalloff,
         backgroundBlurAmount: this.backgroundBlurAmount,
@@ -2317,6 +2331,7 @@ sphericalProjectionVerticalWrapAuto:
         this.backgroundFlowSpeed !== original.backgroundFlowSpeed ||
         this.backgroundBlurEnabled !== original.backgroundBlurEnabled ||
         this.backgroundMode !== original.backgroundMode ||
+        this.backgroundBaseColor !== original.backgroundBaseColor ||
         this.backgroundGradientInfluence !== original.backgroundGradientInfluence ||
         this.backgroundGradientFalloff !== original.backgroundGradientFalloff ||
         this.backgroundBlurAmount !== original.backgroundBlurAmount ||

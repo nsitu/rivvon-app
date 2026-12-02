@@ -24,7 +24,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     backgroundFlipVertical: false, backgroundFlipHorizontal: false,
     backgroundFlowEnabled: false, backgroundFlowReversed: false, backgroundFlowSpeed: 0.25,
     backgroundBlurEnabled: true, backgroundBlurAmount: 150,
-    backgroundMode: DEFAULT_BACKGROUND_MODE,
+    backgroundMode: DEFAULT_BACKGROUND_MODE, backgroundBaseColor: '#1a1a2e',
     backgroundGradientInfluence: DEFAULT_BACKGROUND_GRADIENT_INFLUENCE,
     backgroundGradientFalloff: DEFAULT_BACKGROUND_GRADIENT_FALLOFF,
     backgroundOverlayEnabled: false, backgroundOverlayColor: '#ffffff', backgroundOverlayOpacity: 0.35,
@@ -118,6 +118,9 @@ export function normalizeArtworkSettings(input = {}) {
         const value = input[key] ?? clone(fallback);
         if (key === 'backgroundTextureSource') {
             result[key] = normalizeBackgroundSource(input[key], input.backgroundTexture);
+        } else if (key === 'backgroundBaseColor') {
+            if (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value)) throw new Error(`Invalid ${key}`);
+            result[key] = value.toLowerCase();
         } else if (key === 'backgroundImageMotion') {
             result[key] = normalizeBackgroundImageMotion(value);
         } else if (key === 'gradientMapStops' || key === 'backgroundTextureGradientMapStops') {

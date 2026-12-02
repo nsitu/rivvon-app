@@ -6,6 +6,7 @@
 
 import { ref, shallowRef, onUnmounted, inject } from "vue";
 import { VIEWER_AUDIO_KEY, renderWithAudioZoom } from "../../modules/viewer/audioReactivity.js";
+import { createSceneBaseColorPass } from "../../modules/viewer/sceneBaseColorPass.js";
 import { useViewerStore } from "../../stores/viewerStore";
 import { initThree as initThreeModule } from "../../modules/viewer/threeSetup";
 import { useCinematicCamera } from "./useCinematicCamera";
@@ -98,6 +99,7 @@ export function useThreeSetup() {
   const cameraMotion = useCameraMotionCapture(ctx);
   ctx.cameraMotion = cameraMotion;
   const renderFilter = useRenderFilter(ctx);
+  let baseColorPass = null;
 
   // ── Sub-composables ────────────────────────────────────────────────
   //
@@ -123,6 +125,7 @@ export function useThreeSetup() {
       background.updateBackground({ timeSeconds: renderLoop.getArtworkTime(), ...renderOptions });
       lighting.tick(renderOptions);
       renderFilter.renderScene(renderOptions.target ?? null);
+      if (!renderOptions.target) baseColorPass?.render(app.backgroundBaseColor);
     };
     // Synthetic video frames supply amplitude from the soundtrack at export time.
     return renderWithAudioZoom(
@@ -178,6 +181,7 @@ export function useThreeSetup() {
       scene.value = result.scene;
       camera.value = result.camera;
       renderer.value = result.renderer;
+      baseColorPass = createSceneBaseColorPass(result.renderer);
       ctx.gpuDiagnostics = result.gpuDiagnostics ?? null;
       controls.value = result.controls;
       resetCamera.value = result.resetCamera;
@@ -253,6 +257,8 @@ export function useThreeSetup() {
     cinematicCamera.dispose();
     cameraMotion.dispose();
     renderFilter.disposeRenderFilter();
+    baseColorPass?.dispose();
+    baseColorPass = null;
     lighting.dispose();
 
     background.disposeBackground();
@@ -327,6 +333,8 @@ export function useThreeSetup() {
     cinematicCamera.dispose();
     cameraMotion.dispose();
     renderFilter.disposeRenderFilter();
+    baseColorPass?.dispose();
+    baseColorPass = null;
     lighting.dispose();
 
     background.disposeBackground();

@@ -38,6 +38,8 @@ export async function createSdrVideoExport(canvas, options = {}) {
     const check = () => { if (signal?.aborted || terminated) throw abortError(); pool?.check(); };
     try {
         check();
+        const paintCaption = options.captionAt ? await createExportCaptionPainter(options.captionAt, width, height) : null;
+        check();
         const batches = options.totalFrames > 0 ? Math.ceil(options.totalFrames / batchFrames) : 4;
         pool = await createSdrEncoderPool({ width, height, fps, quality, ...control, encoderPreset, signal, onStatus,
             workerLimit: Math.min(options.wasmWorkerCount ?? 4, batches), measurementOnly: options.measurementOnly });
@@ -48,7 +50,6 @@ export async function createSdrVideoExport(canvas, options = {}) {
         compositor.width = width; compositor.height = height;
         const context = compositor.getContext('2d', { alpha: false, colorSpace: 'srgb', willReadFrequently: options.yuvConversion === 'cpu' });
         if (!context || context.getContextAttributes?.().colorSpace !== 'srgb') throw new Error('An sRGB export canvas is required.');
-        const paintCaption = options.captionAt ? createExportCaptionPainter(options.captionAt, width, height) : null;
         converter = createExportYuvConversion(width, height, { method: options.yuvConversion ?? 'gpu' });
         raw = new Uint8Array(batchFrames * frameBytes);
         const report = { schemaVersion: 1, phase: 'encoding', encodingMethod: 'ffmpeg', format: 'mp4',

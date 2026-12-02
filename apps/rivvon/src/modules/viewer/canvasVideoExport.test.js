@@ -97,14 +97,18 @@ describe('encoder selection and final reports', () => {
             measureText: (text) => ({ width: text.length * 8 }),
         };
         const compositor = { getContext: () => context };
-        vi.stubGlobal('document', { createElement: () => compositor });
+        const loadFont = vi.fn().mockResolvedValue([]);
+        vi.stubGlobal('document', { createElement: () => compositor, fonts: { load: loadFont } });
         const writer = await createCanvasVideoExport({}, {
             ...options, captionAt: (time) => time < 0.5 ? 'Hello' : '',
         });
         const source = mocks.sources[0];
         expect(source.canvas).toBe(compositor);
+        expect(loadFont).toHaveBeenCalledWith('300 7.68px "Roboto", sans-serif');
+        context.fillRect.mockImplementation(() => expect(context.fillStyle).toBe('rgba(0, 0, 0, 0.55)'));
         source.add.mockImplementationOnce(() => expect(context.fillText).toHaveBeenCalledWith('Hello', 0, expect.any(Number)));
         await writer.add(0, 1 / 30);
+        expect(context.font).toBe('300 7.68px "Roboto", sans-serif');
         await writer.add(0.5, 1 / 30);
         expect(context.clearRect).toHaveBeenCalledTimes(2);
         expect(context.fillText).toHaveBeenCalledOnce();

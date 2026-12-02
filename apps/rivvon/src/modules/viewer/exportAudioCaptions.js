@@ -35,9 +35,12 @@ function wrapCaption(context, text, maxWidth) {
     return lines;
 }
 
-export function createExportCaptionPainter(captionAt, width, height) {
+export async function createExportCaptionPainter(captionAt, width, height) {
     const maxWidth = width * 0.84;
-    const fontSize = Math.max(1, Math.min(width, height) * 0.045);
+    const fontSize = Math.max(1, Math.min(width, height) * 0.032);
+    const font = `300 ${fontSize}px "Roboto", sans-serif`;
+    // Canvas needs the web font before measuring the first cue.
+    await document.fonts?.load(font).catch(() => {});
     const padding = fontSize * 0.35;
     const lineHeight = fontSize * 1.25;
     let previous = '';
@@ -48,7 +51,7 @@ export function createExportCaptionPainter(captionAt, width, height) {
         const text = captionAt(time);
         if (!text) return;
         context.save();
-        context.font = `600 ${fontSize}px sans-serif`;
+        context.font = font;
         context.textAlign = 'center';
         context.textBaseline = 'middle';
         if (text !== previous) {
@@ -63,7 +66,7 @@ export function createExportCaptionPainter(captionAt, width, height) {
         lines.forEach((line, index) => {
             const y = index * lineHeight;
             const boxWidth = lineWidths[index];
-            context.fillStyle = 'rgba(0, 0, 0, 0.85)';
+            context.fillStyle = 'rgba(0, 0, 0, 0.55)';
             context.fillRect(-boxWidth / 2, y, boxWidth, lineHeight);
             context.fillStyle = '#fff';
             context.fillText(line, 0, y + lineHeight / 2);

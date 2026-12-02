@@ -1314,7 +1314,7 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
     );
 
     watch(
-        () => [app.backgroundOverlayEnabled, app.backgroundOverlayColor, app.backgroundOverlayOpacity, app.backgroundGradientInfluence, app.backgroundGradientFalloff,
+        () => [app.backgroundBaseColor, app.backgroundOverlayEnabled, app.backgroundOverlayColor, app.backgroundOverlayOpacity, app.backgroundGradientInfluence, app.backgroundGradientFalloff,
             app.backgroundTextureBlendMode, app.backgroundTextureBlendStrength, app.backgroundTextureGradientMapEnabled, app.backgroundTextureGradientMapStops, app.backgroundTextureGradientMapMix, app.backgroundTextureContrast, app.backgroundTextureSaturation, app.backgroundTextureVerticalAlignment, app.backgroundImageZoom, app.backgroundImageMotion],
         () => {
             sceneBackground.updateBackground();

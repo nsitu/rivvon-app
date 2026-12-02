@@ -310,7 +310,7 @@ describe('scene video export timing and restoration', () => {
             encodingMethod, bitrateMode: 'quantizer', quantizer: 19,
         }));
     });
-    it.each(['ffmpeg', 'webcodecs'])('retains frame metrics in %s encoder statuses', async (encodingMethod) => {
+    it.each(['ffmpeg', 'webcodecs'])('includes frame metrics and elapsed time in %s encoder statuses', async (encodingMethod) => {
         vi.stubGlobal('VideoEncoder', class {});
         const { writer, exporter } = fixture(), onStatus = vi.fn();
         createCanvasVideoExport.mockImplementationOnce(async (_canvas, options) => {
@@ -324,7 +324,7 @@ describe('scene video export timing and restoration', () => {
         });
         await exporter.exportVideo({ duration: 1 / 30, encodingMethod, onStatus });
         const statuses = onStatus.mock.calls.map(([value]) => value);
-        expect(statuses.every(value => / · \d+% · Frames \d\/1 · \d+\.\d fps$/.test(value))).toBe(true);
+        expect(statuses.every(value => / · \d+% · Frames \d\/1 · \d+\.\d fps · Elapsed \d+:\d{2}$/.test(value))).toBe(true);
         expect(statuses.some(value => value.startsWith('Encoding SDR frames 1–1… · 0% · Frames 0/1'))).toBe(true);
         expect(statuses.some(value => value.startsWith('Verifying video… · 95% · Frames 1/1'))).toBe(true);
         expect(statuses.at(-1)).toMatch(/^Export complete\. · 100% · Frames 1\/1/);

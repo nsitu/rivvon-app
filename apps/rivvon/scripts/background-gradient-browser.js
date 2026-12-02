@@ -174,8 +174,13 @@ window.backgroundGradientTest = (async () => {
             app.backgroundSphericalLayersEnabled = false;
             app.backgroundBaseEnabled = false;
             app.backgroundTextureEnabled = false;
-            const neutral = draw();
-            assert(Math.abs(neutral[0] - neutral[1]) <= 1 && Math.abs(neutral[1] - neutral[2]) <= 1, 'Base toggle did not yield neutral');
+            const base = draw();
+            assert([26, 26, 46].every((channel, index) => Math.abs(base[index] - channel) <= 1), `KTX2 off did not reveal the default base color on ${rendererType}: ${base.slice(0, 4)}`);
+            app.backgroundBaseColor = '#123456';
+            const custom = draw();
+            assert([18, 52, 86].every((channel, index) => Math.abs(custom[index] - channel) <= 1), `Base color did not update on ${rendererType}: ${custom.slice(0, 4)}`);
+            // Keep the remaining grayscale and contrast checks on a neutral substrate.
+            app.backgroundBaseColor = '#808080';
             app.backgroundTextureEnabled = true;
             app.backgroundTexture = 'cenote';
             const staticTextureReports = [];

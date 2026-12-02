@@ -3,6 +3,7 @@ import { ARTWORK_BACKDROP_FLAG } from '../../modules/viewer/artworkBlend.js';
 // Scene background management via a camera-locked textured plane.
 
 import * as THREE from "three";
+import { ARTWORK_DEFAULTS } from "../../../../../packages/shared-types/src/scenePreset.js";
 import {
   createExportGaussianKernel,
   createExportGaussianTexture,
@@ -253,6 +254,10 @@ function getBackgroundOverlayState(ctx) {
       Math.min(1, Number(ctx.app.backgroundOverlayOpacity) || 0),
     ),
   };
+}
+
+function getBackgroundBaseColor(ctx, target = new THREE.Color()) {
+  return target.setStyle(ctx.app.backgroundBaseColor ?? ARTWORK_DEFAULTS.backgroundBaseColor, THREE.LinearSRGBColorSpace);
 }
 
 function getBackgroundLayerState(ctx) {
@@ -830,7 +835,7 @@ function gradientFrameKey(frame, ctx) {
     frame.nextLayer, frame.layerBlend, frame.flowActive, frame.flowOffset,
     frame.reverseFlow, frame.currentSample.mirrorX, frame.nextSample.mirrorX,
     frame.rotate90, frame.flipHorizontal, frame.flipVertical,
-    ctx.app.backgroundBaseEnabled].join(':');
+    ctx.app.backgroundBaseEnabled, ctx.app.backgroundBaseEnabled === false ? ctx.app.backgroundBaseColor : null].join(':');
 }
 
 function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
@@ -858,6 +863,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
       uBlurRadius: { value: initialFrame.blurRadius },
       uExportLinear: { value: false },
       uBaseEnabled: { value: initialLayerState.baseEnabled ? 1 : 0 },
+      uBaseColor: { value: getBackgroundBaseColor(ctx) },
       uTexture: { value: options.textureOverlay || null },
       ...options.textureAdjustments.uniforms,
       uStaticTextureEnabled: {
@@ -900,6 +906,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
             uniform float uBlurRadius;
             uniform bool uExportLinear;
             uniform int uBaseEnabled;
+            uniform vec3 uBaseColor;
             uniform sampler2D uTexture;
             uniform int uStaticTextureEnabled;
             uniform int uWaterEnabled;
@@ -1032,7 +1039,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
                     : currentColor;
 
                 if (uBaseEnabled == 0) {
-                    color = vec4(0.5, 0.5, 0.5, 1.0);
+                    color = vec4(uBaseColor, 1.0);
                 }
 
                 vec3 compositedColor = mix(color.rgb, uOverlayColor, uOverlayOpacity);
@@ -1044,7 +1051,8 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
                 if (uWaterEnabled == 1) {
                     compositedColor = softLightBlend(compositedColor, proceduralWater(vUv, uTime));
                 }
-                outColor = vec4(compositedColor, color.a * uOpacity);
+                float alpha = uBaseEnabled == 1 ? color.a * uOpacity : 1.0;
+                outColor = vec4(compositedColor, alpha);
                 if (uExportLinear) outColor = sRGBTransferEOTF(outColor);
             }
         `,
@@ -1127,6 +1135,7 @@ function updateWebGLTileBackgroundMaterial(
   material.uniforms.uBlurRadius.value = frame.blurRadius;
   const layerState = getBackgroundLayerState(ctx);
   material.uniforms.uBaseEnabled.value = layerState.baseEnabled ? 1 : 0;
+  getBackgroundBaseColor(ctx, material.uniforms.uBaseColor.value);
   material.uniforms.uTexture.value = textureOverlay;
   material.uniforms.uStaticTextureEnabled.value =
     includeOverlay && layerState.staticEnabled && !!textureOverlay ? 1 : 0;
@@ -1453,6 +1462,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     const flipHorizontalUniform = uniform(nextFrame.flipHorizontal);
     const blurUniform = uniform(float(nextFrame.blurRadius));
     const waterTimeUniform = uniform(float(getBackgroundTimeSeconds()));
+    const baseColorUniform = uniform(getBackgroundBaseColor(ctx));
     const baseEnabledUniform = uniform(
       getBackgroundLayerState(ctx).baseEnabled ? 1 : 0,
     );
@@ -1663,8 +1673,8 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
       .equal(1)
       .select(flowColor, currentColor);
 
-    const baseColor = baseEnabledUniform.equal(1).select(color, vec4(0.5, 0.5, 0.5, 1));
-    const outputColor = vec4(baseColor.rgb, baseColor.a.mul(opacityUniform));
+    const baseColor = baseEnabledUniform.equal(1).select(color, vec4(baseColorUniform, 1));
+    const outputColor = vec4(baseColor.rgb, baseEnabledUniform.equal(1).select(baseColor.a.mul(opacityUniform), float(1)));
     const colorWithOverlay = includeOverlay
       ? mix(outputColor.rgb, overlayColor, overlayOpacityUniform)
       : outputColor.rgb;
@@ -1708,6 +1718,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     material._blurUniform = blurUniform;
     material._waterTimeUniform = waterTimeUniform;
     material._baseEnabledUniform = baseEnabledUniform;
+    material._baseColorUniform = baseColorUniform;
     material._staticTextureEnabledUniform = staticTextureEnabledUniform;
     material._waterEnabledUniform = waterEnabledUniform;
     material._waterColorUniform = waterColorUniform;
@@ -1748,6 +1759,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
       includeOverlay && overlayState.enabled ? overlayState.opacity : 0;
     if (material._baseEnabledUniform) {
       material._baseEnabledUniform.value = layerState.baseEnabled ? 1 : 0;
+      getBackgroundBaseColor(ctx, material._baseColorUniform.value);
     }
     if (material._staticTextureEnabledUniform) {
       material._staticTextureEnabledUniform.value =
@@ -1858,6 +1870,7 @@ function syncWebGPUTileBackgroundMaterial(
   material._blurUniform.value = frame.blurRadius;
   const layerState = getBackgroundLayerState(ctx);
   material._baseEnabledUniform.value = layerState.baseEnabled ? 1 : 0;
+  getBackgroundBaseColor(ctx, material._baseColorUniform.value);
   material._staticTextureEnabledUniform.value =
     includeOverlay && layerState.staticEnabled && material._hasStaticTexture
       ? 1
