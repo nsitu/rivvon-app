@@ -9,6 +9,7 @@ import {
     Mp4OutputFormat,
     Output,
 } from 'mediabunny';
+import { ALIGNMENT_SAMPLE_RATE } from './englishCaptionAlignment.js';
 
 const DEFAULT_WAVEFORM_BINS = 1200;
 export const MIN_AUDIO_PLAYBACK_RATE = 0.125;
@@ -114,6 +115,52 @@ export async function createAudioWaveform(file, { bins = DEFAULT_WAVEFORM_BINS, 
         }
         return { peaks: Array.from(peaks), duration };
     } finally {
+        input.dispose();
+    }
+}
+
+export async function decodeAudioForAlignment(file, duration, signal) {
+    signal.throwIfAborted();
+    const OfflineContext = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    if (!OfflineContext) throw new Error('This browser does not support offline audio decoding.');
+    const input = createInput(file);
+    const audio = new Float32Array(Math.ceil(duration * ALIGNMENT_SAMPLE_RATE));
+    const windowSamples = 16 * ALIGNMENT_SAMPLE_RATE;
+    const abort = () => input.dispose();
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+        const track = await input.getPrimaryAudioTrack();
+        if (!track || !await track.canDecode()) throw new Error('This browser could not decode the soundtrack.');
+        const sink = new AudioBufferSink(track);
+        let hasSamples = false;
+        // Resample and downmix in windows without holding the full decoded
+        // multichannel file in memory. Preserve gaps on the source timeline.
+        for (let offset = 0; offset < audio.length; offset += windowSamples) {
+            signal.throwIfAborted();
+            const length = Math.min(windowSamples, audio.length - offset);
+            const start = offset / ALIGNMENT_SAMPLE_RATE;
+            const end = (offset + length) / ALIGNMENT_SAMPLE_RATE;
+            const context = new OfflineContext(1, length, ALIGNMENT_SAMPLE_RATE);
+            let scheduled = false;
+            for await (const { buffer, timestamp, duration: bufferDuration } of sink.buffers(start, end)) {
+                signal.throwIfAborted();
+                const first = Math.max(start, timestamp);
+                const last = Math.min(end, timestamp + bufferDuration);
+                if (last <= first) continue;
+                const source = context.createBufferSource();
+                source.buffer = buffer;
+                source.connect(context.destination);
+                source.start(first - start, first - timestamp, last - first);
+                scheduled = true;
+                hasSamples = true;
+            }
+            if (scheduled) audio.set((await context.startRendering()).getChannelData(0), offset);
+        }
+        signal.throwIfAborted();
+        if (!hasSamples) throw new Error('The soundtrack has no audio samples to align.');
+        return audio;
+    } finally {
+        signal.removeEventListener('abort', abort);
         input.dispose();
     }
 }

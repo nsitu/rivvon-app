@@ -1,0 +1,160 @@
+export const ALIGNMENT_SAMPLE_RATE = 16000;
+export const MAX_ALIGNMENT_DURATION = 5 * 60;
+export const CTC_FRAME_SAMPLES = 320;
+
+// Token IDs and convolution timing for the pinned Wav2Vec2 base 960h model.
+const VOCABULARY = "<pad>|<s>|</s>|<unk>|SPACE|E|T|A|O|N|I|H|S|R|D|L|U|M|W|C|F|G|Y|P|B|V|K|'|X|J|Q|Z".split('|');
+export const CTC_VOCABULARY_SIZE = VOCABULARY.length;
+const TOKEN_IDS = new Map(VOCABULARY.map((token, id) => [token, id]));
+const SPACE = TOKEN_IDS.get('SPACE');
+const MAX_LATTICE_CELLS = 100_000_000;
+const FRAME_SECONDS = CTC_FRAME_SAMPLES / ALIGNMENT_SAMPLE_RATE;
+const FRAME_END_SECONDS = 400 / ALIGNMENT_SAMPLE_RATE;
+const SMALL_NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = 'zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const SCALES = [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [100, 'hundred']];
+
+export function isTimedTranscript(text) {
+    return /^\s*\d[\d:.,]*[ \t]*-->/m.test(text);
+}
+
+function readCardinal(value) {
+    if (value < 20) return SMALL_NUMBERS[value];
+    if (value < 100) {
+        const remainder = value % 10;
+        return remainder ? `${TENS[Math.floor(value / 10)]} ${SMALL_NUMBERS[remainder]}` : TENS[value / 10];
+    }
+    const [scale, name] = SCALES.find(([threshold]) => value >= threshold);
+    const head = `${readCardinal(Math.floor(value / scale))} ${name}`;
+    return value % scale ? `${head} ${readCardinal(value % scale)}` : head;
+}
+
+function readSpokenNumber(text) {
+    const [whole, fraction] = text.replaceAll(',', '').split('.');
+    const byDigit = digits => [...digits].map(digit => SMALL_NUMBERS[Number(digit)]).join(' ');
+    const leadingZero = whole.startsWith('0') && whole.length > 1;
+    const spoken = leadingZero || whole.length > 12 ? byDigit(whole) : readCardinal(Number(whole));
+    return fraction ? `${spoken} point ${byDigit(fraction)}` : spoken;
+}
+
+export function prepareEnglishTranscript(text) {
+    if (isTimedTranscript(text)) throw new Error('Paste an untimed transcript to generate timestamps.');
+    const tokens = [];
+    const captions = [];
+    for (const line of text.split(/\r\n?|\n/)) {
+        let words = [];
+        let length = 0;
+        const addCaption = () => {
+            if (!words.length) return;
+            const display = words.join(' ');
+            const spoken = display.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'")
+                .replace(/\d+(?:,\d{3})*(?:\.\d+)?/g, match => ` ${readSpokenNumber(match)} `).toUpperCase()
+                .match(/[A-Z]+(?:'[A-Z]+)*/g)?.join('|');
+            if (!spoken) throw new Error('Each transcript line needs spoken English words.');
+            if (tokens.length) tokens.push(SPACE);
+            const start = tokens.length;
+            for (const character of spoken) tokens.push(character === '|' ? SPACE : TOKEN_IDS.get(character));
+            captions.push({ text: display, start, end: tokens.length });
+            words = [];
+            length = 0;
+        };
+        for (const word of line.trim().split(/\s+/).filter(Boolean)) {
+            if (word.length > 500) throw new Error('Break up unusually long words before generating timestamps.');
+            if (length && (words.length >= 12 || length + 1 + word.length > 78)) addCaption();
+            length += word.length + (words.length ? 1 : 0);
+            words.push(word);
+            if (words.length >= 4 && /[.!?]["'”’)]*$/.test(word)) addCaption();
+        }
+        addCaption();
+    }
+    if (!tokens.length) throw new Error('Paste an English transcript before generating timestamps.');
+    return { tokens, captions };
+}
+
+export function checkAlignmentSize(tokens, frames) {
+    const minimumFrames = tokens.length + tokens.filter((token, index) => token === tokens[index - 1]).length;
+    if (frames < minimumFrames) throw new Error('The transcript has too many words for this audio.');
+    if (frames * (2 * tokens.length + 1) > MAX_LATTICE_CELLS) {
+        throw new Error('This transcript and audio are too long to align together. Try a shorter clip.');
+    }
+}
+
+// CTC Viterbi alignment. Keep only two score rows and pack each traceback
+// choice into two bits so memory stays bounded for long clips.
+export function alignEnglishTranscript({ tokens, captions }, emissions, duration) {
+    const frames = emissions.length / CTC_VOCABULARY_SIZE;
+    checkAlignmentSize(tokens, frames);
+    const states = tokens.length * 2 + 1;
+    const labels = new Uint8Array(states);
+    const skips = new Uint8Array(states);
+    tokens.forEach((token, index) => {
+        const state = index * 2 + 1;
+        labels[state] = token;
+        skips[state] = index > 0 && token !== tokens[index - 1];
+    });
+    const trace = new Uint8Array(Math.ceil(frames * states / 4));
+    let previous = new Float32Array(states).fill(-Infinity);
+    let current = new Float32Array(states).fill(-Infinity);
+    previous[0] = 0;
+    for (let frame = 0; frame < frames; frame++) {
+        const offset = frame * CTC_VOCABULARY_SIZE;
+        const lastReachable = Math.min(states - 1, frame * 2 + 1);
+        for (let state = 0; state <= lastReachable; state++) {
+            let best = previous[state];
+            let step = 0;
+            if (state > 0 && previous[state - 1] > best) {
+                best = previous[state - 1];
+                step = 1;
+            }
+            if (skips[state] && previous[state - 2] > best) {
+                best = previous[state - 2];
+                step = 2;
+            }
+            current[state] = best + emissions[offset + labels[state]];
+            const cell = frame * states + state;
+            trace[cell >> 2] |= step << ((cell & 3) * 2);
+        }
+        [previous, current] = [current, previous];
+    }
+
+    let state = previous[states - 2] > previous[states - 1] ? states - 2 : states - 1;
+    if (!Number.isFinite(previous[state])) throw new Error('Could not align the transcript to this audio.');
+    const starts = new Int32Array(tokens.length);
+    const ends = new Int32Array(tokens.length).fill(-1);
+    const peaks = new Float32Array(tokens.length).fill(-Infinity);
+    for (let frame = frames - 1; frame >= 0; frame--) {
+        if (state % 2) {
+            const tokenIndex = (state - 1) / 2;
+            starts[tokenIndex] = frame;
+            if (ends[tokenIndex] < 0) ends[tokenIndex] = frame;
+            peaks[tokenIndex] = Math.max(peaks[tokenIndex], emissions[frame * CTC_VOCABULARY_SIZE + labels[state]]);
+        }
+        const cell = frame * states + state;
+        state -= (trace[cell >> 2] >> ((cell & 3) * 2)) & 3;
+    }
+
+    let weakTokens = 0;
+    let spokenTokens = 0;
+    const review = [];
+    const cues = captions.map((caption, index) => {
+        let weak = 0;
+        let count = 0;
+        for (let token = caption.start; token < caption.end; token++) {
+            if (tokens[token] === SPACE || tokens[token] === TOKEN_IDS.get("'")) continue;
+            count++;
+            if (peaks[token] < Math.log(0.2)) weak++;
+        }
+        spokenTokens += count;
+        weakTokens += weak;
+        if (weak > count * 0.3) review.push(index + 1);
+        const start = starts[caption.start] * FRAME_SECONDS;
+        const audioEnd = ends[caption.end - 1] * FRAME_SECONDS + FRAME_END_SECONDS;
+        const next = captions[index + 1];
+        const end = Math.min(duration, audioEnd, next ? starts[next.start] * FRAME_SECONDS : Infinity);
+        return { start, end, text: caption.text };
+    });
+    if (weakTokens > spokenTokens * 0.6) {
+        throw new Error('Most of the transcript could not be matched to the audio. Check that the words match the recording.');
+    }
+    return { cues, review };
+}

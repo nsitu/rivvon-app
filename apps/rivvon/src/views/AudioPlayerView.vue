@@ -26,6 +26,7 @@ const currentTime = ref(0);
 const captionsEnabled = ref(true);
 const editingCaptions = ref(false);
 const savingCaptions = ref(false);
+const aligningCaptions = ref(false);
 const transcript = ref('');
 const captionError = ref('');
 const activeCaption = computed(() => captionsEnabled.value ? getActiveCaption(audio.value?.captions, currentTime.value) : '');
@@ -66,7 +67,7 @@ function editCaptions() {
 }
 
 async function saveCaptions() {
-    if (savingCaptions.value) return;
+    if (savingCaptions.value || aligningCaptions.value) return;
     const { id, duration } = audio.value;
     savingCaptions.value = true;
     try {
@@ -146,13 +147,13 @@ onBeforeUnmount(() => audioElement.value?.pause());
         </div>
         <Dialog v-model:visible="editingCaptions" modal header="Edit audio captions" :style="{ width: 'min(36rem, 92vw)' }"
             :closable="!savingCaptions" :close-on-escape="!savingCaptions">
-            <form id="audio-captions-form" @submit.prevent="saveCaptions">
-                <AudioCaptionField v-model="transcript" timeline="the saved track"
-                    :disabled="savingCaptions" :error="captionError" />
+            <form v-if="editingCaptions" id="audio-captions-form" @submit.prevent="saveCaptions">
+                <AudioCaptionField v-model="transcript" v-model:aligning="aligningCaptions" timeline="the saved track"
+                    :audio-source="playbackUrl" :duration="audio?.duration" :disabled="savingCaptions" :error="captionError" />
             </form>
             <template #footer>
                 <Button type="button" severity="secondary" variant="text" :disabled="savingCaptions" @click="editingCaptions = false">Cancel</Button>
-                <Button type="submit" form="audio-captions-form" :loading="savingCaptions">Save captions</Button>
+                <Button type="submit" form="audio-captions-form" :loading="savingCaptions" :disabled="aligningCaptions">Save captions</Button>
             </template>
         </Dialog>
     </main>

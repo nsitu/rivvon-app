@@ -44,11 +44,12 @@ function formatTime(time) {
     return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
 }
 
-export function formatAudioCaptions(captions) {
-    return (captions ?? []).map(cue => {
+export function formatAudioCaptions(captions, { numbered = false } = {}) {
+    return (captions ?? []).map((cue, index) => {
         const start = Math.floor(cue.start * 1000) / 1000;
         const end = Math.ceil(cue.end * 1000) / 1000;
-        return `${formatTime(start)} --> ${formatTime(end)}\n${cue.text}`;
+        const number = numbered ? `${index + 1}\n` : '';
+        return `${number}${formatTime(start)} --> ${formatTime(end)}\n${cue.text}`;
     }).join('\n\n');
 }
 

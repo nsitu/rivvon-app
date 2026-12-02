@@ -95,6 +95,8 @@ export default defineConfig(({ mode }) => {
         },
         optimizeDeps: {
             exclude: ['@ffmpeg/ffmpeg'],
+            // Worker-only dynamic imports can otherwise trigger a dev reload on first use.
+            include: ['onnxruntime-web'],
             esbuildOptions: {
                 target: 'esnext',
             }

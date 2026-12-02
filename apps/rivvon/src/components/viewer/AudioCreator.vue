@@ -43,6 +43,7 @@ const filePickerResetKey = ref(0);
 const mediaElement = ref(null);
 const title = ref('');
 const transcript = ref('');
+const aligningCaptions = ref(false);
 const captionError = ref('');
 const sourceCaptions = computed(() => {
     try {
@@ -524,7 +525,7 @@ async function handleFileSelected(file) {
 }
 
 async function saveAudio() {
-    if (isSaving.value || !hasSource.value) return;
+    if (isSaving.value || aligningCaptions.value || !hasSource.value) return;
     if (!isAuthenticated.value) {
         login();
         return;
@@ -739,8 +740,9 @@ onBeforeUnmount(() => {
                         <label for="audio-title">Title</label>
                         <InputText id="audio-title" v-model="title" maxlength="120" :disabled="isSaving" required />
                     </div>
-                    <AudioCaptionField v-model="transcript" timeline="the original file before trimming or changing speed"
-                        :disabled="isSaving" :error="captionError" />
+                    <AudioCaptionField v-model="transcript" v-model:aligning="aligningCaptions"
+                        timeline="the original file before trimming or changing speed"
+                        :audio-source="sourceFile" :duration="sourceMetadata.duration" :disabled="isSaving" :error="captionError" />
                     <p class="audio-selection-summary">Selected {{ formatDuration(selectedDuration) }} from {{ formatDuration(start) }} to {{ formatDuration(end) }}. Saved output: {{ formatDuration(outputDuration) }} at {{ formattedPlaybackRate }}.</p>
                     <div v-if="status || error" class="audio-status" :class="{ error }" role="status">
                         <span class="material-symbols-outlined">{{ error ? 'warning' : 'cloud_upload' }}</span>
@@ -749,7 +751,7 @@ onBeforeUnmount(() => {
                     <progress v-if="isLoading || isSaving" :value="progress" max="1" aria-label="Audio processing progress"></progress>
                     <div class="audio-actions rivvon-action-row">
                         <Button severity="secondary" variant="outlined" :disabled="isSaving" @click="seekTo(start)"><span class="material-symbols-outlined">play_arrow</span>Preview start</Button>
-                        <Button :disabled="isSaving || selectedDuration < .05" @click="saveAudio"><span class="material-symbols-outlined">cloud_upload</span>{{ isAuthenticated ? 'Save to library' : 'Sign in to save' }}</Button>
+                        <Button :disabled="isSaving || aligningCaptions || selectedDuration < .05" @click="saveAudio"><span class="material-symbols-outlined">cloud_upload</span>{{ isAuthenticated ? 'Save to library' : 'Sign in to save' }}</Button>
                     </div>
                 </section>
 
