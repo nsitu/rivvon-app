@@ -109,6 +109,12 @@ describe('encoder selection and final reports', () => {
         source.add.mockImplementationOnce(() => expect(context.fillText).toHaveBeenCalledWith('Hello', 0, expect.any(Number)));
         await writer.add(0, 1 / 30);
         expect(context.font).toBe('300 7.68px "Roboto", sans-serif');
+        const [left, top, width, height] = context.fillRect.mock.calls[0];
+        const [, , baseline] = context.fillText.mock.calls[0];
+        expect(width).toBeCloseTo(47.68);
+        expect(left).toBeCloseTo(-width / 2);
+        expect(baseline - top).toBeCloseTo(6.72);
+        expect(top + height - baseline).toBeCloseTo(5.72);
         await writer.add(0.5, 1 / 30);
         expect(context.clearRect).toHaveBeenCalledTimes(2);
         expect(context.fillText).toHaveBeenCalledOnce();

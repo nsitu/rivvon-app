@@ -41,7 +41,9 @@ export async function createExportCaptionPainter(captionAt, width, height) {
     const font = `300 ${fontSize}px "Roboto", sans-serif`;
     // Canvas needs the web font before measuring the first cue.
     await document.fonts?.load(font).catch(() => {});
-    const padding = fontSize * 0.35;
+    const horizontalPadding = fontSize * 0.5;
+    const topPadding = fontSize * 0.25;
+    const bottomPadding = fontSize * 0.12;
     const lineHeight = fontSize * 1.25;
     let previous = '';
     let lines = [];
@@ -57,17 +59,19 @@ export async function createExportCaptionPainter(captionAt, width, height) {
         if (text !== previous) {
             previous = text;
             lines = wrapCaption(context, text, maxWidth);
-            lineWidths = lines.map(line => context.measureText(line).width + padding * 2);
+            lineWidths = lines.map(line => context.measureText(line).width + horizontalPadding * 2);
         }
-        const blockHeight = lines.length * lineHeight;
+        const blockHeight = topPadding + lines.length * lineHeight + bottomPadding;
         const scale = Math.min(1, height * 0.65 / blockHeight);
         context.translate(width / 2, height * 0.92 - blockHeight * scale);
         context.scale(scale, scale);
         lines.forEach((line, index) => {
-            const y = index * lineHeight;
+            const y = topPadding + index * lineHeight;
             const boxWidth = lineWidths[index];
+            const boxTop = index === 0 ? 0 : y;
+            const boxBottom = index === lines.length - 1 ? blockHeight : y + lineHeight;
             context.fillStyle = 'rgba(0, 0, 0, 0.55)';
-            context.fillRect(-boxWidth / 2, y, boxWidth, lineHeight);
+            context.fillRect(-boxWidth / 2, boxTop, boxWidth, boxBottom - boxTop);
             context.fillStyle = '#fff';
             context.fillText(line, 0, y + lineHeight / 2);
         });
