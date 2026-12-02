@@ -45,12 +45,28 @@ export function getBackgroundSceneLoopDuration(ctx) {
         : 1);
 }
 
+function getBackgroundCycleFrameCount(layerCount, variant) {
+    const count = Math.max(1, Math.floor(Number(layerCount) || 1));
+    if (count <= 1) return 0;
+    return variant === 'waves' ? count : 2 * (count - 1);
+}
+
+export function getBackgroundNaturalCycleDuration(layerCount, variant, fps = 30) {
+    return getBackgroundCycleFrameCount(layerCount, variant) / fps;
+}
+
+export function resolveBackgroundCycleDuration(app, naturalDuration, sceneLoopDuration) {
+    if (app.backgroundCycleDurationMode === 'natural' && naturalDuration > 0) return naturalDuration;
+    return app.backgroundAnimationSyncEnabled !== false
+        ? sceneLoopDuration
+        : normalizeBackgroundCycleDuration(app.backgroundCycleDuration);
+}
+
 // Interpolate along the sequence, including its closing segment. Array layers
 // themselves are discrete; the renderer must sample and mix these two layers.
 export function getBackgroundLayerFrame({ layerCount, variant, reversed = false, progress }) {
-    const count = Math.max(1, Math.floor(Number(layerCount) || 1));
-    if (count === 1) return { currentLayer: 0, nextLayer: 0, layerBlend: 0 };
-    const steps = variant === 'waves' ? count : 2 * (count - 1);
+    const steps = getBackgroundCycleFrameCount(layerCount, variant);
+    if (!steps) return { currentLayer: 0, nextLayer: 0, layerBlend: 0 };
     const position = modulo((reversed ? -1 : 1) * progress, 1) * steps;
     const index = Math.floor(position);
     const layerAt = (step) => {

@@ -20,7 +20,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     textureAnimationReversed: false, textureRepeatMode: 'mirrorTile',
     normalizeTextureOrientation: true, textureFlipVertical: false,
     animatedBackgroundEnabled: false, backgroundLayerIndex: 0,
-    backgroundAnimationSyncEnabled: true, backgroundCycleDuration: 12,
+    backgroundCycleDurationMode: 'custom', backgroundAnimationSyncEnabled: true, backgroundCycleDuration: 12,
     backgroundFlipVertical: false, backgroundFlipHorizontal: false,
     backgroundFlowEnabled: false, backgroundFlowSpeed: 0.25,
     backgroundBlurEnabled: true, backgroundBlurAmount: 150,
@@ -64,6 +64,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
 });
 
 const ENUMS = {
+    backgroundCycleDurationMode: ['natural', 'custom'],
     backgroundClipPlaybackMode: ['native', 'alignLoop'],
     artworkBlendMode: BLEND_MODES,
     backgroundTextureBlendMode: BLEND_MODES,

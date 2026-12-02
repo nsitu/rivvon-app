@@ -482,4 +482,27 @@ describe.each(['webgl', 'webgpu'])('background renderer uniforms (%s)', (rendere
         runtime.disposeBackground();
         expect(camera.children).toHaveLength(0);
     });
+
+    it.each([['waves', 4], ['planes', 6]])('uses the natural %s period for rendering and phase restoration', async (variant, frames) => {
+        const { runtime, camera, ctx, app } = fixture(rendererType);
+        ctx.tileManager.value.variant = variant;
+        app.backgroundCycleDurationMode = 'natural';
+        await runtime.setBackgroundFromTileManager();
+        const material = camera.children[0].material;
+        const readLayer = () => rendererType === 'webgl'
+            ? material.uniforms.uLayer.value
+            : material._layerUniform.value;
+        const duration = frames / 30;
+        expect(app.backgroundNaturalCycleDuration).toBeCloseTo(duration);
+        const exportOptions = { deterministicBackground: true, backgroundLoopDuration: 24 };
+        runtime.updateBackground({ ...exportOptions, timeSeconds: 1.5 / 30 });
+        expect(readLayer()).toBe(1);
+        runtime.updateBackground({ ...exportOptions, timeSeconds: duration });
+        expect(readLayer()).toBe(0);
+
+        runtime.restoreLayerProgress(0, 2);
+        runtime.updateBackground({ timeSeconds: 2 + 1.5 / 30 });
+        expect(readLayer()).toBe(1);
+        runtime.disposeBackground();
+    });
 });

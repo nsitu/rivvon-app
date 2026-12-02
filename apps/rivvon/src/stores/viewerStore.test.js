@@ -457,6 +457,34 @@ describe('viewer preferences', () => {
         expect(restored.backgroundCycleDuration).toBe(12);
     });
 
+    it('persists Natural mode without losing Custom timing', () => {
+        const store = useViewerStore();
+        expect(store.backgroundCycleDurationMode).toBe('custom');
+        store.setBackgroundAnimationSyncEnabled(false);
+        store.setBackgroundCycleDuration(24);
+        store.captureToolsPanelOriginalState();
+        store.setBackgroundCycleDurationMode('natural');
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const saved = store.getArtworkSettingsSnapshot();
+        expect(saved.backgroundCycleDurationMode).toBe('natural');
+
+        setActivePinia(createPinia());
+        const restored = useViewerStore();
+        expect(restored.getViewerSettingsSnapshot()).toMatchObject({
+            backgroundCycleDurationMode: 'natural',
+            backgroundAnimationSyncEnabled: false,
+            backgroundCycleDuration: 24,
+        });
+        restored.setBackgroundCycleDurationMode('custom');
+        expect(restored.backgroundAnimationSyncEnabled).toBe(false);
+        expect(restored.backgroundCycleDuration).toBe(24);
+        restored.applyArtworkSettingsSnapshot(saved);
+        expect(restored.backgroundCycleDurationMode).toBe('natural');
+        restored.applyArtworkSettingsSnapshot({ backgroundCycleDuration: 36 });
+        expect(restored.backgroundCycleDurationMode).toBe('custom');
+        expect(restored.backgroundCycleDuration).toBe(36);
+    });
+
     it('restores saturation transparency, range, and reverse after reload', () => {
         const store = useViewerStore();
         store.setTransparencyMethod('saturation');

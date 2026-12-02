@@ -14,6 +14,44 @@ const pixels = canvas => {
     return ctx.getImageData(0, 0, copy.width, copy.height).data;
 };
 const mae = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+async function checkBlurredFlowBoundaries(renderer, rendererType) {
+    const width = 96, height = 64;
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 1000);
+    const tiles = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]].map(color => {
+        const texture = new THREE.DataArrayTexture(new Uint8Array([...color, ...color, ...color, ...color]), 2, 2, 1);
+        texture.needsUpdate = true;
+        return texture;
+    });
+    const app = { rendererType, backgroundBlurEnabled: true, backgroundBlurAmount: 25, backgroundFlowEnabled: true };
+    const background = useSceneBackground({ app, renderer: { value: renderer }, scene: { value: scene },
+        camera: { value: camera }, backgroundTexture: { value: null }, tileManager: { value: { arrayTextures: tiles } } });
+    const draw = (timeSeconds, options) => {
+        background.updateBackground({ timeSeconds, deterministicBackground: true, ...options });
+        renderer.render(scene, camera);
+        return pixels(renderer.domElement);
+    };
+    try {
+        await background.setBackgroundFromTileManager();
+        for (const options of [{}, { blurMode: 'export', width, height }]) {
+            for (const speed of [1, 2]) {
+                app.backgroundFlowSpeed = speed;
+                const label = `${rendererType} ${options.blurMode ?? 'preview'} at ${speed} tiles/s`;
+                for (const boundary of [1, 2, 3]) {
+                    const error = mae(draw((boundary - 0.001) / speed, options), draw((boundary + 0.001) / speed, options));
+                    assert(error < 1, `${label} jumps at tile boundary ${boundary} (mean pixel difference ${error})`);
+                }
+                const midpoint = draw(0.5 / speed, options);
+                const left = (32 * width + 12) * 4, right = (32 * width + 83) * 4;
+                assert(midpoint[left] > midpoint[left + 1] + 20 && midpoint[right + 1] > midpoint[right] + 20,
+                    `${label} does not display adjacent tiles moving across the screen`);
+            }
+        }
+    } finally {
+        background.disposeBackground();
+        tiles.forEach(texture => texture.dispose());
+    }
+}
+
 const circleBounds = (data, width, height) => {
     let darkest = 255, lightest = 0;
     for (let offset = 0; offset < data.length; offset += 4) {
@@ -48,6 +86,7 @@ window.backgroundGradientTest = (async () => {
         const loader = new KTX2Loader().setTranscoderPath('/wasm/'); loader.detectSupport(renderer);
         let source, background;
         try {
+            await checkBlurredFlowBoundaries(renderer, rendererType);
             source = await loader.loadAsync('/tiles-ktx2-waves/0.ktx2');
             if (rendererType === 'webgpu') source = normalizeWebGPUArrayTexture(source);
             source.colorSpace = THREE.LinearSRGBColorSpace;

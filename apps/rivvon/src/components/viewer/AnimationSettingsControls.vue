@@ -137,6 +137,10 @@
         },
     });
 
+    const backgroundCycleDurationOptions = [
+        { label: 'Natural', value: 'natural' },
+        { label: 'Custom', value: 'custom' },
+    ];
     const backgroundSyncModel = computed({
         get: () => app.backgroundAnimationSyncEnabled,
         set: (value) => app.setBackgroundAnimationSyncEnabled(value),
@@ -721,36 +725,49 @@
                         </div>
 
                         <template v-if="animatedBackgroundModel && textureAnimationModel && backgroundLayerCount > 1">
-                            <div class="tools-toggle-row">
-                                <label class="tools-toggle-main" :for="getInputId('background-sync')">
-                                    <span class="material-symbols-outlined" aria-hidden="true">sync</span>
-                                    <span>Sync to Scene Loop</span>
-                                </label>
-                                <div class="tools-toggle-control">
-                                    <span class="tools-slider-note">{{ backgroundSyncModel ? 'On' : 'Off' }}</span>
-                                    <ToggleSwitch :inputId="getInputId('background-sync')" v-model="backgroundSyncModel" />
+                            <div class="tools-select-block">
+                                <label class="tools-select-label" :id="getInputId('background-duration-mode-label')">Background Cycle Duration</label>
+                                <Select
+                                    :input-id="getInputId('background-duration-mode')"
+                                    :aria-labelledby="getInputId('background-duration-mode-label')"
+                                    :model-value="app.backgroundCycleDurationMode"
+                                    :options="backgroundCycleDurationOptions"
+                                    option-label="label" option-value="value" class="tools-select"
+                                    :disabled="disabled"
+                                    @update:model-value="app.setBackgroundCycleDurationMode"
+                                />
+                                <div v-if="app.backgroundCycleDurationMode === 'natural' && app.backgroundNaturalCycleDuration > 0"
+                                    class="tools-slider-note">
+                                    {{ app.backgroundNaturalCycleDuration.toFixed(2) }} s per cycle
                                 </div>
                             </div>
-                            <div class="tools-slider-block">
-                                <div class="tools-slider-head">
-                                    <label class="tools-slider-label" :for="backgroundSyncModel ? undefined : getInputId('background-duration')">
-                                        <span class="material-symbols-outlined" aria-hidden="true">wallpaper</span>
-                                        <span>Background Cycle Duration</span>
+                            <div v-if="app.backgroundCycleDurationMode === 'custom'" class="tools-background-subitems">
+                                <div class="tools-toggle-row">
+                                    <label class="tools-toggle-main" :for="getInputId('background-sync')">
+                                        <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+                                        <span>Sync to Scene Loop</span>
                                     </label>
-                                    <span class="tools-slider-note">{{ backgroundDurationDisplay }}</span>
+                                    <div class="tools-toggle-control">
+                                        <span class="tools-slider-note">{{ backgroundSyncModel ? 'On' : 'Off' }}</span>
+                                        <ToggleSwitch :input-id="getInputId('background-sync')" v-model="backgroundSyncModel" :disabled="disabled" />
+                                    </div>
                                 </div>
-                                <Slider v-if="!backgroundSyncModel" v-model="backgroundDurationSlider"
-                                    :input-id="getInputId('background-duration')" :min="0" :max="100" :step="0.1"
-                                    aria-label="Background cycle duration"
-                                    :pt="{ handle: { 'aria-valuetext': backgroundDurationDisplay } }" />
-                                <div class="tools-slider-caption">
-                                    <template v-if="backgroundSyncModel">
-                                        <span>One background cycle per scene loop.</span>
-                                    </template>
-                                    <template v-else>
+                                <div v-if="backgroundSyncModel" class="tools-slider-block">
+                                    <div class="tools-slider-note">{{ backgroundDurationDisplay }}</div>
+                                    <div class="tools-slider-caption">One background cycle per scene loop.</div>
+                                </div>
+                                <div v-else class="tools-slider-block">
+                                    <div class="tools-slider-head">
+                                        <span class="tools-slider-label" :id="getInputId('background-duration-label')">Custom Duration</span>
+                                        <span class="tools-slider-note">{{ backgroundDurationDisplay }}</span>
+                                    </div>
+                                    <Slider v-model="backgroundDurationSlider" :min="0" :max="100" :step="0.1"
+                                        :aria-labelledby="getInputId('background-duration-label')" :disabled="disabled"
+                                        :pt="{ handle: { 'aria-valuetext': backgroundDurationDisplay } }" />
+                                    <div class="tools-slider-caption">
                                         <span>Faster · 0.25 s</span>
                                         <span>Slower · 120 s</span>
-                                    </template>
+                                    </div>
                                 </div>
                             </div>
                         </template>

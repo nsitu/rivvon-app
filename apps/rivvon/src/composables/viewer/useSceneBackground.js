@@ -20,8 +20,9 @@ import {
   createBackgroundLayerTimeline,
   getBackgroundImageMotionAngle,
   getBackgroundLayerFrame,
+  getBackgroundNaturalCycleDuration,
   getBackgroundSceneLoopDuration,
-  normalizeBackgroundCycleDuration,
+  resolveBackgroundCycleDuration,
 } from "../../modules/viewer/backgroundAnimation.js";
 import {
   createBackgroundSurfaceGeometry,
@@ -505,6 +506,7 @@ export function useSceneBackground(ctx) {
     ctx.onBackgroundImageCoverZoom?.(null);
     ctx.backgroundTexture.value = null;
     ctx.app.setBackgroundLayerCount?.(1);
+    ctx.app.backgroundNaturalCycleDuration = 0;
 
     if (ctx.scene.value) {
       ctx.scene.value.background = null;
@@ -694,9 +696,11 @@ export function useSceneBackground(ctx) {
   }
 
   function restoreLayerProgress(progress, timeSeconds) {
-    const duration = ctx.app.backgroundAnimationSyncEnabled !== false
-      ? getBackgroundSceneLoopDuration(ctx)
-      : normalizeBackgroundCycleDuration(ctx.app.backgroundCycleDuration);
+    const tileManager = ctx.tileManager.value;
+    const naturalDuration = getBackgroundNaturalCycleDuration(
+      getTextureAt(tileManager, 0)?.image?.depth, tileManager?.variant, tileManager?.getFps?.(),
+    );
+    const duration = resolveBackgroundCycleDuration(ctx.app, naturalDuration, getBackgroundSceneLoopDuration(ctx));
     ctx.backgroundLayerTimeline.restore(progress, timeSeconds, duration,
       !!ctx.app.animatedBackgroundEnabled && ctx.app.textureAnimationEnabled !== false);
     updateBackground({ timeSeconds });
@@ -804,6 +808,7 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
   if (renderOptions.backgroundFrame) return renderOptions.backgroundFrame;
   const tileManager = ctx.tileManager.value;
   const backgroundTexture = getTextureAt(tileManager, 0);
+  const layerCount = backgroundTexture?.image?.depth;
   const timeSeconds = getBackgroundTimeSeconds({
     timeSeconds: ctx.getBackgroundTime?.(),
     ...renderOptions,
@@ -811,9 +816,9 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
   const sceneLoopDuration = Math.max(0.1, Number(renderOptions.backgroundLoopDuration)
     || getBackgroundSceneLoopDuration(ctx));
   ctx.app.backgroundSceneLoopDuration = sceneLoopDuration;
-  const duration = ctx.app.backgroundAnimationSyncEnabled !== false
-    ? sceneLoopDuration
-    : normalizeBackgroundCycleDuration(ctx.app.backgroundCycleDuration);
+  const naturalDuration = getBackgroundNaturalCycleDuration(layerCount, tileManager?.variant, tileManager?.getFps?.());
+  ctx.app.backgroundNaturalCycleDuration = naturalDuration;
+  const duration = resolveBackgroundCycleDuration(ctx.app, naturalDuration, sceneLoopDuration);
   const animationEnabled = !!ctx.app.animatedBackgroundEnabled && ctx.app.textureAnimationEnabled !== false;
   const progress = ctx.backgroundLayerTimeline.getProgress(timeSeconds, duration, {
     deterministic: renderOptions.deterministicBackground === true,
@@ -822,7 +827,7 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
   });
   const fixedLayer = clampLayer(ctx.app.backgroundLayerIndex, backgroundTexture);
   const layerFrame = animationEnabled
-    ? getBackgroundLayerFrame({ layerCount: backgroundTexture?.image?.depth,
+    ? getBackgroundLayerFrame({ layerCount,
         variant: tileManager?.variant, reversed: !!ctx.app.textureAnimationReversed, progress })
     : { currentLayer: fixedLayer, nextLayer: fixedLayer, layerBlend: 0 };
   const backgroundFlow = getBackgroundFlowPosition(
@@ -902,7 +907,6 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
       uTime: { value: 0 },
       uOverlayColor: { value: new THREE.Color(0xffffff) },
       uOverlayOpacity: { value: 0 },
-      uSeamSafeBlend: { value: ctx.app.backgroundBlurEnabled ? 1 : 0 },
       uOpacity: { value: getBackgroundOpacity(options) },
     },
     vertexShader: /* glsl */ `
@@ -941,7 +945,6 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
             uniform float uTime;
             uniform vec3 uOverlayColor;
             uniform float uOverlayOpacity;
-            uniform int uSeamSafeBlend;
             uniform float uOpacity;
             ${STATIC_TEXTURE_ADJUSTMENTS_GLSL}
 
@@ -1056,14 +1059,13 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
 
                 vec4 currentColor = sampleTile(uTexArrayCurrent, vec2(shiftedU, backgroundUv.y), uMirrorCurrent);
                 vec4 nextColor = sampleTile(uTexArrayNext, vec2(nextShiftedU, backgroundUv.y), uMirrorNext);
-                vec4 seamSafeColor = mix(currentColor, nextColor, 0.5);
-                vec4 color = (uFlowActive == 1 && uSeamSafeBlend == 1)
-                    ? seamSafeColor
-                    : ((uFlowActive == 1)
+                // Assemble the scrolling tiles before the blur pass. At a whole-tile
+                // boundary the incoming tile becomes the current tile at the same UV.
+                vec4 color = uFlowActive == 1
                     ? ((uReverseFlow == 1)
                         ? (shiftedU < 0.0 ? nextColor : currentColor)
                         : (shiftedU >= 1.0 ? nextColor : currentColor))
-                    : currentColor);
+                    : currentColor;
 
                 if (uBaseEnabled == 0) {
                     color = vec4(0.5, 0.5, 0.5, 1.0);
@@ -1341,7 +1343,6 @@ function createProcessedTileBackgroundRuntimeWebGL(
       sourceMaterial.uniforms.uTexArrayCurrent.value = options.gradientCache.get(frame.currentTexture);
       sourceMaterial.uniforms.uTexArrayNext.value = options.gradientCache.get(frame.nextTexture || frame.currentTexture);
       sourceMaterial.uniforms.uBlurRadius.value = 0;
-      sourceMaterial.uniforms.uSeamSafeBlend.value = 0;
     }
     ensureRenderTargets(renderOptions);
 
@@ -1693,13 +1694,10 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
       : currentShiftedU
           .greaterThanEqual(float(1))
           .select(nextColor, currentColor);
-    const seamSafeFlowColor = currentColor.add(nextColor).mul(0.5);
-    const activeFlowColor = ctx.app.backgroundBlurEnabled && !options.gradientCache
-      ? seamSafeFlowColor
-      : flowColor;
+    // The blur pass receives the assembled scrolling tiles, as in WebGL.
     const color = flowActiveUniform
       .equal(1)
-      .select(activeFlowColor, currentColor);
+      .select(flowColor, currentColor);
 
     const baseColor = baseEnabledUniform.equal(1).select(color, vec4(0.5, 0.5, 0.5, 1));
     const outputColor = vec4(baseColor.rgb, baseColor.a.mul(opacityUniform));

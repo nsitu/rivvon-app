@@ -793,6 +793,7 @@ function getToolbarSettingsDefaults() {
     Background: {
       preferences: {
         animatedBackgroundEnabled: false,
+        backgroundCycleDurationMode: ARTWORK_DEFAULTS.backgroundCycleDurationMode,
         backgroundAnimationSyncEnabled: true,
         backgroundCycleDuration: DEFAULT_BACKGROUND_CYCLE_DURATION,
         backgroundLayerIndex: DEFAULT_BACKGROUND_LAYER_INDEX,
@@ -1096,6 +1097,9 @@ export const useViewerStore = defineStore("viewer", {
       backgroundLayerIndex: normalizeBackgroundLayerIndex(
         readViewerPreferences().backgroundLayerIndex,
       ),
+      backgroundCycleDurationMode: readViewerPreferences().backgroundCycleDurationMode === 'natural'
+        ? 'natural'
+        : ARTWORK_DEFAULTS.backgroundCycleDurationMode,
       backgroundAnimationSyncEnabled: normalizeViewerBooleanPreference(
         readViewerPreferences().backgroundAnimationSyncEnabled,
         true,
@@ -1104,6 +1108,7 @@ export const useViewerStore = defineStore("viewer", {
         readViewerPreferences().backgroundCycleDuration ?? DEFAULT_BACKGROUND_CYCLE_DURATION,
       ),
       // Runtime metadata for the currently loaded background and scene.
+      backgroundNaturalCycleDuration: 0,
       backgroundSceneLoopDuration: 3,
       backgroundLayerCount: 1,
       backgroundFlipVertical: normalizeViewerBooleanPreference(
@@ -1684,6 +1689,11 @@ export const useViewerStore = defineStore("viewer", {
       writeViewerPreferences({ backgroundLayerIndex: nextValue });
     },
 
+    setBackgroundCycleDurationMode(mode) {
+      this.backgroundCycleDurationMode = mode === 'natural' ? 'natural' : ARTWORK_DEFAULTS.backgroundCycleDurationMode;
+      writeViewerPreferences({ backgroundCycleDurationMode: this.backgroundCycleDurationMode });
+    },
+
     setBackgroundAnimationSyncEnabled(enabled) {
       this.backgroundAnimationSyncEnabled = !!enabled;
       writeViewerPreferences({ backgroundAnimationSyncEnabled: this.backgroundAnimationSyncEnabled });
@@ -2114,6 +2124,7 @@ export const useViewerStore = defineStore("viewer", {
         flowCycleAlignmentEnabled: this.flowCycleAlignmentEnabled,
         textureAnimationEnabled: this.textureAnimationEnabled,
         animatedBackgroundEnabled: this.animatedBackgroundEnabled,
+        backgroundCycleDurationMode: this.backgroundCycleDurationMode,
         backgroundAnimationSyncEnabled: this.backgroundAnimationSyncEnabled,
         backgroundCycleDuration: this.backgroundCycleDuration,
         backgroundLayerIndex: this.backgroundLayerIndex,
@@ -2284,6 +2295,7 @@ sphericalProjectionVerticalWrapAuto:
         this.flowCycleAlignmentEnabled !== original.flowCycleAlignmentEnabled ||
         this.textureAnimationEnabled !== original.textureAnimationEnabled ||
         this.animatedBackgroundEnabled !== original.animatedBackgroundEnabled ||
+        this.backgroundCycleDurationMode !== original.backgroundCycleDurationMode ||
         this.backgroundAnimationSyncEnabled !== original.backgroundAnimationSyncEnabled ||
         this.backgroundCycleDuration !== original.backgroundCycleDuration ||
         this.backgroundLayerIndex !== original.backgroundLayerIndex ||
