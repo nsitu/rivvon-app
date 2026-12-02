@@ -26,12 +26,9 @@ const INTERACTIVE_UI_SELECTOR = [
     '[role="button"]',
     '[role="dialog"]',
     '[role="menuitem"]',
-    '.toolbar-main-button',
-    '.toolbar-utility-button',
-    '.launcher-menu-action',
     '.tools-option',
     '.tools-inline-action',
-    '.launcher-panel',
+    '.compact-viewer-menu',
     '.tools-panel',
     '.about-panel',
     '.export-video-panel',
@@ -42,7 +39,7 @@ const INTERACTIVE_UI_SELECTOR = [
     '.p-toggleswitch',
 ].join(', ');
 
-const ACTIVE_OVERLAY_SELECTOR = '.launcher-panel.active, .tools-panel.active, .about-panel.active, .export-video-panel.active';
+const ACTIVE_OVERLAY_SELECTOR = '.tools-panel.active, .about-panel.active, .export-video-panel.active';
 
 function normalizeWheelDelta(delta, deltaMode) {
     if (deltaMode === 1) {

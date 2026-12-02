@@ -3725,7 +3725,7 @@
     }
 
     /* Animated preview fullscreen overlay */
-    /* ── Texture Preview Panel (in-place, shares AppHeader/BottomToolbar spacing) ── */
+    /* ── Texture Preview Panel (in-place) ── */
     .texture-preview-panel {
         position: relative;
         flex: 1;

@@ -242,7 +242,7 @@
     }
 
     :deep(.leaflet-bottom) {
-        bottom: 5.5rem;
+        bottom: var(--viewer-bottom-inset, 0px);
     }
 
     :deep(.leaflet-control-attribution) {

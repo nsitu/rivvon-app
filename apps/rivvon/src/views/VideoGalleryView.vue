@@ -631,7 +631,7 @@
     }
     .video-gallery-content { display: flex; flex: 1; min-height: 0; flex-direction: column; width: 100%; }
     .video-gallery-scroll { flex: 1; min-height: 0; width: 100%; }
-    .video-gallery-scroll :deep(.p-scrollpanel-content) { padding: 20px 20px var(--viewer-bottom-chrome-height); }
+    .video-gallery-scroll :deep(.p-scrollpanel-content) { padding: 20px; }
     .gallery-upload-login-notice { flex-shrink: 0; margin: 0; padding: .5rem 1rem; color: var(--rivvon-button-muted-color); font-size: .8rem; }
     .video-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 20px; }
     .video-card { overflow: hidden; border: 2px solid transparent; border-radius: 0; background: #252525; box-shadow: none; transition: all .2s ease; }

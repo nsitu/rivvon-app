@@ -52,7 +52,7 @@
 <style scoped>
     .countdown-progress-container {
         position: fixed;
-        bottom: var(--viewer-bottom-chrome-height, 6.4rem);
+        bottom: var(--viewer-bottom-inset, 0px);
         left: 0;
         right: 0;
         height: 4px;

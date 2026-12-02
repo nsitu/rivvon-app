@@ -34,15 +34,9 @@
 
 <style scoped>
     .technical-overlay {
-        position: fixed;
-        bottom: calc(var(--viewer-bottom-chrome-height, 6.4rem) + 0.5rem);
-        right: 12px;
-        z-index: 4;
         display: flex;
         flex-direction: column;
         gap: 8px;
-        width: min(26rem, calc(100vw - 24px));
-        max-width: calc(100vw - 24px);
         pointer-events: auto;
         user-select: none;
     }
@@ -103,13 +97,6 @@
     }
 
     @media (max-width: 640px) {
-        .technical-overlay {
-            left: 12px;
-            right: 12px;
-            width: auto;
-            max-width: none;
-        }
-
         .technical-overlay-header {
             align-self: stretch;
             justify-content: space-between;

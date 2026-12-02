@@ -39,11 +39,7 @@
 
 <style scoped>
     .texture-metadata-overlay {
-        position: absolute;
-        top: 6.25rem;
-        left: 1rem;
-        z-index: 2;
-        width: min(32rem, calc(100vw - 2rem));
+        position: relative;
         padding: 0.95rem 1rem;
         border: 1px solid rgba(148, 163, 184, 0.22);
         border-radius: 1rem;
@@ -52,7 +48,8 @@
         box-shadow: 0 18px 48px rgba(2, 6, 23, 0.28);
         backdrop-filter: blur(16px);
         color: rgba(241, 245, 249, 0.96);
-        pointer-events: none;
+        overflow-wrap: anywhere;
+        pointer-events: auto;
     }
 
     .texture-metadata-overlay::before {
@@ -88,9 +85,6 @@
 
     @media (max-width: 720px) {
         .texture-metadata-overlay {
-            top: 5.5rem;
-            left: 0.75rem;
-            width: calc(100vw - 1.5rem);
             padding: 0.9rem 0.95rem;
         }
 

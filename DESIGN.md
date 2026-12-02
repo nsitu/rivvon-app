@@ -33,7 +33,7 @@ Do not add `overflow-y: auto` directly to a product panel unless there is a docu
 
 The parent panel must provide a constrained flex layout (`height: 100%`, `min-height: 0`) so the scroll region can calculate its viewport. Content-specific padding belongs on the slotted content, not on the scroll component itself.
 
-When a full-screen panel sits beneath the shared app header and above the bottom toolbar, wrap its action bar and scroll region in a `viewer-chrome-panel-container`. That container owns the header/footer insets; the `ScrollPanel` must be the constrained flex child between those insets, so its viewport and scrollbar never extend underneath either piece of chrome. Do not compensate for missing insets with content-only padding on the scroll slot.
+Wrap a full-screen panel’s action bar and scroll region in a `viewer-chrome-panel-container`. The container clears the shared header and reserves the device’s bottom safe area. Use the `ScrollPanel` as the constrained flex child so the footer can sit at the bottom of the usable viewport. Do not compensate for missing insets with content-only padding on the scroll slot.
 
 ## Panel composition
 
@@ -50,7 +50,7 @@ The shared shell owns the panel's title, context, and close action. Do not repea
 
 ## Header navigation and action bars
 
-The application header has one global navigation contract: it presents the current context and a close (`X`) action. It does not present a second Back control. A close action may dismiss an overlay or exit a self-contained workflow; its accessible label should describe the scope.
+The hamburger menu in the application header provides Create, Browse, Settings, Share, and Account. The application header has one global navigation contract: it presents the current context and a close (`X`) action. It does not present a second Back control. A close action may dismiss an overlay or exit a self-contained workflow; its accessible label should describe the scope.
 
 Use a `PanelActionBar` for deliberate in-panel actions:
 
@@ -71,7 +71,7 @@ For a new panel, decide explicitly whether it is a self-contained context (heade
 
 ## Controls and interaction
 
-In the bottom toolbar’s Tools panel, hide controls and their help text when they do not apply to the current mode, content, or enabled settings. Keep applicable controls visible during temporary interruptions such as loading or playback.
+In the viewer’s Settings menu, hide controls and their help text when they do not apply to the current mode, content, or enabled settings. Keep applicable controls visible during temporary interruptions such as loading or playback.
 
 Applying a texture or opening a preset closes its browser immediately. Show loading progress in the shared overlay over the scene while the selection loads, and report failures with the existing error toast.
 
@@ -94,8 +94,6 @@ Choose a button's purpose before choosing its visual treatment. Purpose determin
 `ChromeButton` intentionally uses PrimeVue's `unstyled` mode because shell chrome has a product-specific surface independent of primary-button tokens. It forwards button attributes/events (including disabled/loading), accepts content through its default slot, and takes `active` for persistent context highlighting. Callers supply accessible names and the appropriate `aria-expanded`/`aria-pressed` state; `active` alone does not imply a toggle. Icon glyphs alongside an accessible label should be `aria-hidden="true"`.
 
 Shell components own placement, height, responsive sizing, and icon/label composition. Set `--rivvon-chrome-button-padding` for context-specific padding; keep colors and interaction states in `buttonPrimitives.css`. Do not reintroduce header/toolbar hover or border rules, or descendant selectors that style every button by location.
-
-On narrow screens the bottom toolbar uses equal-width slots with compact horizontal padding, including the conditional finish-capture action. Preserve at least `--rivvon-button-min-target-size` (44px) for each target instead of allowing desktop padding to overflow the screen.
 
 Other purposes should use the existing shared primitives rather than another button wrapper. Migrate remaining native standard actions to PrimeVue when touching them; retain native controls only for documented specialized behavior. Declare higher-order viewer action bars with `appearance="chrome"`; standard action bars and `rivvon-modal-actions` arrange ordinary actions without deciding severity. Finish capture retains workflow styling (`severity="success"`) because it creates content rather than dismissing a context.
 

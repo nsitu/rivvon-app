@@ -6,10 +6,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     import { ref, computed, watch, inject, onBeforeUnmount } from 'vue';
     import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
     import { EXPORT_AUDIO_BITRATE } from '../../modules/viewer/videoExportAudio.js';
-    import Accordion from 'primevue/accordion';
-    import AccordionPanel from 'primevue/accordionpanel';
-    import AccordionHeader from 'primevue/accordionheader';
-    import AccordionContent from 'primevue/accordioncontent';
+    import LoopDetails from './LoopDetails.vue';
     import Button from 'primevue/button';
     import Checkbox from 'primevue/checkbox';
     import Select from 'primevue/select';
@@ -28,8 +25,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     import {
         DEFAULT_SEAMLESS_LOOP_COUNT,
         SEAMLESS_LOOP_COUNT_OPTIONS,
-        normalizeMotionLoopDurationMultiplier,
     } from '../../modules/viewer/seamlessLoop.js';
+    import { describeAutoLoop, formatLoopDuration as formatDuration, getAutoLoopDuration } from '../../modules/viewer/loopReport.js';
 
     const app = useViewerStore();
     const viewerAudio = inject(VIEWER_AUDIO_KEY, null);
@@ -294,30 +291,9 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         return activeModeInfo.value?.recordedCameraMotionDuration || seamlessLoopDuration.value;
     });
 
-    const cycleDetails = computed(() => {
-        return activeModeInfo.value?.cycleDetails ?? [];
-    });
-
-    const loopSummaryLabel = computed(() => {
-        return activeModeInfo.value?.loopLabel || 'Seamless Material Loop';
-    });
-
-    const resolvedDuration = computed(() => {
-        if (durationMode.value === 'loop') {
-            if (!textureOnlyMode.value && artworkMotionMode.value === 'cinematic') {
-                return cinematicAutoDuration.value * cycleCount.value;
-            }
-            if (!textureOnlyMode.value && artworkMotionMode.value === 'recordedOrbit') {
-                return recordedCameraDuration.value * cycleCount.value;
-            }
-            const cyclicArtworkMotion = !textureOnlyMode.value
-                && ['circularTilt', 'circularOrbit', 'circularOrbitReverse', 'tumbleOrbit'].includes(artworkMotionMode.value);
-            const motionMultiplier = cyclicArtworkMotion
-                ? Math.max(1, normalizeMotionLoopDurationMultiplier(app.viewerMotionLoopCount)) : 1;
-            return seamlessLoopDuration.value * motionMultiplier * cycleCount.value;
-        }
-        return customDuration.value;
-    });
+    const resolvedDuration = computed(() => durationMode.value === 'loop'
+        ? getAutoLoopDuration(activeModeInfo.value, textureOnlyMode.value ? 'none' : artworkMotionMode.value, app.viewerMotionLoopCount) * cycleCount.value
+        : customDuration.value);
 
     const durationSummaryLabel = computed(() => {
         if (durationMode.value === 'custom') {
@@ -356,34 +332,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                 : `Base seamless loop is ${formatDuration(seamlessLoopDuration.value)}, but the export will run for ${formatDuration(resolvedDuration.value)}. Active cycles may be cut mid-loop.`;
         }
 
-        if (textureOnlyMode.value) {
-            return `Auto mode uses the ${formatDuration(seamlessLoopDuration.value)} seamless texture loop so tile placement, layer cycling, and conveyor flow land back on frame zero together.`;
-        }
-
-        if (artworkMotionMode.value === 'cinematic') {
-            if (activeModeInfo.value?.hasROIs) {
-                return `The authored camera loop is ${formatDuration(activeModeInfo.value?.cinematicDuration || 0)}. Auto mode aligns it to ${formatDuration(cinematicAutoDuration.value)} so camera and material cycles land together.`;
-            }
-
-            return `No authored camera loop is available, so auto mode uses the ${formatDuration(seamlessLoopDuration.value)} seamless material loop.`;
-        }
-        if (artworkMotionMode.value === 'recordedOrbit') {
-            return `Recorded camera motion, including its synthesized return path, repeats every ${formatDuration(recordedCameraDuration.value)} in auto mode.`;
-        }
-
-        if (artworkMotionMode.value === 'circularTilt') {
-            return `Elliptical Tilt retains the viewer's tilt angles and motion rate. Auto mode spans ${formatDuration(resolvedDuration.value)} so artwork and material cycles return together.`;
-        }
-
-        if (isCircularOrbitMovement(artworkMotionMode.value)) {
-            return `Circular Orbit (${getCircularOrbitDirectionLabel(artworkMotionMode.value)}) retains the viewer's motion rate. Auto mode spans ${formatDuration(resolvedDuration.value)} so artwork and material cycles return together.`;
-        }
-
-        if (artworkMotionMode.value === 'tumbleOrbit') {
-            return `Tumble Orbit retains the viewer's motion rate. Auto mode spans ${formatDuration(resolvedDuration.value)} so artwork and material cycles return together.`;
-        }
-
-        return `Auto mode uses the ${formatDuration(seamlessLoopDuration.value)} seamless material loop so enabled cycles return to frame zero together.`;
+        return describeAutoLoop(activeModeInfo.value, artworkMotionMode.value, resolvedDuration.value, textureOnlyMode.value);
     });
 
     const clipExportPeriod = computed(() => {
@@ -591,17 +540,6 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         emit('settings-change', getRememberedSettings());
     }, { deep: true });
 
-    function formatDuration(value) {
-        const numeric = Number(value);
-
-        if (!Number.isFinite(numeric) || numeric <= 0) {
-            return 'Off';
-        }
-
-        return `${numeric.toFixed(numeric >= 10 ? 1 : 2)}s`;
-    }
-
-    // --- Methods ---
     // Keep form choices independently of encoded output, including inactive
     // encoder preferences and values that have not passed preflight yet.
     function getRememberedSettings() {
@@ -1051,39 +989,10 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                             <small v-if="clipTiming.mode === 'alignLoop'">{{ clipTiming.repetitions }} full repetitions per {{ clipTiming.targetDuration.toFixed(3) }} s loop. The source clip's end-to-start cut remains visible if it is not seamless.</small>
                             <small v-else>Original speed repeats independently. The exported file may end partway through the clip. Enable “Speed up to align with loop” under Background Video to align it.</small>
                         </div>
-                        <Accordion class="loop-details-accordion">
-                            <AccordionPanel value="0">
-                                <AccordionHeader>
-                                    <span class="accordion-header-text">
-                                        <span class="material-symbols-outlined">schedule</span>
-                                        Loop Details
-                                    </span>
-                                </AccordionHeader>
-                                <AccordionContent>
-                                    <div class="loop-summary-card">
-                                        <div class="loop-summary-label">{{ loopSummaryLabel }}</div>
-                                        <div class="loop-summary-value">{{ formatDuration(seamlessLoopDuration) }}</div>
-                                        <div class="loop-summary-copy">{{ loopDetailsSummary }}</div>
-                                    </div>
-
-                                    <div class="loop-cycle-list">
-                                        <div
-                                            v-for="cycle in cycleDetails"
-                                            :key="cycle.key"
-                                            class="loop-cycle-row"
-                                        >
-                                            <div class="loop-cycle-top">
-                                                <span class="loop-cycle-label">{{ cycle.label }}</span>
-                                                <span class="loop-cycle-duration">{{ cycle.active ?
-                                                    formatDuration(cycle.duration) : cycle.statusLabel }}</span>
-                                            </div>
-                                            <div class="loop-cycle-detail">{{ cycle.detail }}</div>
-                                            <div class="loop-cycle-implication">{{ cycle.implication }}</div>
-                                        </div>
-                                    </div>
-                                </AccordionContent>
-                            </AccordionPanel>
-                        </Accordion>
+                        <LoopDetails
+                            :info="activeModeInfo"
+                            :summary="loopDetailsSummary"
+                        />
 
                     </div>
                     <ExportColourReport v-if="hasEncodedVideo && colourReport?.phase === 'complete'"
@@ -1527,103 +1436,6 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         font-size: 1rem;
         line-height: 1;
         flex-shrink: 0;
-    }
-
-    .loop-details-accordion {
-        width: 100%;
-        grid-column: 1 / -1;
-    }
-
-    .accordion-header-text {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        font-weight: 600;
-        font-size: 0.9rem;
-    }
-
-    .accordion-header-text .material-symbols-outlined {
-        font-size: 1.25rem;
-    }
-
-    .loop-summary-card {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-        padding: 0.85rem 1rem;
-        border-radius: 0.85rem;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .loop-summary-label {
-        font-size: 0.7rem;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: var(--p-text-muted-color, rgba(255, 255, 255, 0.55));
-    }
-
-    .loop-summary-value {
-        font-size: 1.1rem;
-        font-weight: 600;
-    }
-
-    .loop-summary-copy {
-        font-size: 0.8rem;
-        line-height: 1.5;
-        color: var(--p-text-muted-color, rgba(255, 255, 255, 0.68));
-    }
-
-    .loop-cycle-list {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-        margin-top: 0.85rem;
-    }
-
-    .loop-cycle-row {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        padding: 0.75rem 0 0;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .loop-cycle-row:first-child {
-        border-top: none;
-        padding-top: 0;
-    }
-
-    .loop-cycle-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 1rem;
-    }
-
-    .loop-cycle-label {
-        font-size: 0.86rem;
-        font-weight: 600;
-    }
-
-    .loop-cycle-duration {
-        font-size: 0.8rem;
-        font-weight: 600;
-        color: var(--p-primary-color, #6366f1);
-    }
-
-    .loop-cycle-detail,
-    .loop-cycle-implication {
-        font-size: 0.78rem;
-        line-height: 1.45;
-    }
-
-    .loop-cycle-detail {
-        color: var(--p-text-muted-color, rgba(255, 255, 255, 0.58));
-    }
-
-    .loop-cycle-implication {
-        color: var(--p-text-color, rgba(255, 255, 255, 0.86));
     }
 
     .toggle-row {

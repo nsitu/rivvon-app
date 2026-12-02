@@ -1,6 +1,5 @@
 :root {
     --viewer-header-chrome-height: 5.5rem;
-    --viewer-bottom-chrome-height: 6.4rem;
     --viewer-panel-background: #1a1a1aff;
 }
 
@@ -67,7 +66,7 @@
 
 .viewer-chrome-panel-container {
     padding-top: var(--viewer-header-chrome-height);
-    padding-bottom: var(--viewer-bottom-chrome-height);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root {
@@ -107,11 +106,6 @@
 .rivvon-scroll-panel .p-scrollpanel-bar:focus-visible {
     opacity: 0.9;
 }
-/* 
-.launcher-panel-content,
-.tools-panel-content {
-    background: var(--viewer-toolbar-panel-background);
-} */
 
 .tools-section {
     display: flex;

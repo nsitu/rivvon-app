@@ -16,6 +16,7 @@
     import { useViewerAudio } from '../composables/viewer/useViewerAudio.js';
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
+    import ViewerOverlayStack from '../components/viewer/ViewerOverlayStack.vue';
     import { createDefaultDrawingName, createDrawingDocument, createDrawingPayload, getKindLabel, inflateDrawingPaths, normalizeDrawingKind, serializeDrawingPaths } from '../modules/shared/drawingLibrary.js';
     import { createRenderSnapshot } from '../modules/shared/renderSnapshot.js';
     import { fetchPreset, preparePresetTextures, presetAssetUrl, presetShareUrl, savePreset } from '../services/presetService.js';
@@ -40,7 +41,7 @@
 
     // Components
     import AppHeader from '../components/viewer/AppHeader.vue';
-    import BottomToolbar from '../components/viewer/BottomToolbar.vue';
+    import ViewerMenu from '../components/viewer/ViewerMenu.vue';
     import ChromeButton from '../components/shared/ChromeButton.vue';
     import CountdownNumbers from '../components/viewer/CountdownNumbers.vue';
     import CountdownProgressBar from '../components/viewer/CountdownProgressBar.vue';
@@ -115,7 +116,6 @@
             applied: false, focus: document.activeElement,
         };
         app.toolsPanelVisible = false; // Keep the Tools original-state snapshot.
-        activeToolbarOverlay.value = null;
         void router.push({ name: libraryRoute, query: route.query });
     }
     function closeImageLibrary({ applied = false } = {}) {
@@ -338,7 +338,6 @@
         return 'Turn off camera';
     });
 
-    const activeToolbarOverlay = ref(null);
     const compactMenuPath = ref(null);
     const compactMenuTitle = computed(() => compactMenuPath.value
         ? compactMenuPath.value.at(-1) ?? 'Menu' : null);
@@ -369,23 +368,6 @@
         event.preventDefault();
         event.stopPropagation();
         compactMenuPath.value = null;
-    }
-
-const activeToolbarOverlayTitle = computed(() => {
-        if (activeToolbarOverlay.value === 'create') return 'Create';
-        if (activeToolbarOverlay.value === 'browse') return 'Browse';
-        if (activeToolbarOverlay.value === 'share') return 'Share';
-        return null;
-    });
-
-    function handleToolbarOverlayChange(nextOverlay) {
-        activeToolbarOverlay.value = ['create', 'browse', 'share'].includes(nextOverlay)
-            ? nextOverlay
-            : null;
-    }
-
-    function handleToolbarOverlayClose() {
-        activeToolbarOverlay.value = null;
     }
 
     let textToSvgInstance = null;
@@ -477,10 +459,9 @@ const activeToolbarOverlayTitle = computed(() => {
         returnToCreateTextureOnRealtimeClose.value = false;
         textureCreatorLaunchSource.value = source === 'google-photos' ? 'google-photos' : 'file';
         textureCreatorPhotosLaunch.value = photosLaunch;
-        textureCreatorReturnTarget.value = compactReturnPath ?? 'create';
+        textureCreatorReturnTarget.value = compactReturnPath;
 
         if (file) {
-            activeToolbarOverlay.value = null;
             await slyce.beginFileWorkflowWithFile(file);
         }
 
@@ -502,11 +483,7 @@ const activeToolbarOverlayTitle = computed(() => {
         textureCreatorNavigationState.value = null;
         app.hideTextureCreator();
 
-        if (Array.isArray(returnTarget)) {
-            compactMenuPath.value = returnTarget;
-        } else if (returnTarget) {
-            activeToolbarOverlay.value = returnTarget;
-        }
+        if (returnTarget) compactMenuPath.value = returnTarget;
     }
 
     function forceOrbitControls(options = {}) {
@@ -1396,10 +1373,9 @@ const activeToolbarOverlayTitle = computed(() => {
 
         if (ensureOrbitControlsForCameraMotion()) {
             // Recording needs the full canvas so the user can freely drag the
-            // OrbitControls. Close any toolbar panel before the capture starts;
+            // OrbitControls. Close the Tools panel before the capture starts;
             // the compact recording overlay below is the only UI left on top
             // of the canvas.
-            activeToolbarOverlay.value = null;
             app.hideToolsPanel();
             motion.startRecording();
         }
@@ -1997,6 +1973,13 @@ const activeToolbarOverlayTitle = computed(() => {
             mode: 'walk'
         });
     }
+
+    const showFinishCapture = computed(() => (
+        !app.isFullscreen
+        && !textureCreatorVisible.value
+        && !threeCanvasRef.value?.cameraMotion?.isRecording?.value
+        && (app.isWalkMode ? app.hasActiveWalkPath : app.isDrawingMode && app.hasActiveStrokes)
+    ));
 
     async function finishDrawing() {
         if (drawCanvasRef.value) {
@@ -3399,17 +3382,6 @@ const activeToolbarOverlayTitle = computed(() => {
         return null;
     });
     const activeNavigationOverlay = computed(() => {
-        if (activeToolbarOverlay.value) {
-            return {
-                id: 'toolbarOverlay',
-                label: activeToolbarOverlayTitle.value,
-                close: () => {
-                    handleToolbarOverlayClose();
-                    return true;
-                },
-            };
-        }
-
         if (app.toolsPanelVisible) {
             return {
                 id: 'tools',
@@ -3487,7 +3459,6 @@ const activeToolbarOverlayTitle = computed(() => {
     });
     const navigationCanExitWorkflow = computed(() => Boolean(primaryWorkflowNavigation.value?.canExit));
     const navigationHasActiveWorkflow = computed(() => Boolean(primaryWorkflowNavigation.value));
-    const navigationWorkflowGroup = computed(() => primaryWorkflowNavigation.value?.group ?? null);
     const headerNavigationModel = computed(() => {
         if (!navigationHasActiveWorkflow.value && !activeNavigationOverlay.value && !activeNavigationModal.value) {
             return null;
@@ -3579,7 +3550,6 @@ const activeToolbarOverlayTitle = computed(() => {
     const activePanelTitle = computed(() => activePanelContext.value?.title ?? null);
     const compactMenuAvailable = computed(() => (
         !app.isFullscreen
-        && !activeToolbarOverlay.value
         && !activePanelTitle.value
         && !activeNavigationModal.value
         && !primaryWorkflowNavigation.value
@@ -4144,6 +4114,32 @@ const activeToolbarOverlayTitle = computed(() => {
     const loadingMessage = ref('Loading...');
     const loadingStatusText = ref('');
 
+    const animationLoopInfo = shallowRef(null);
+    const animationSettingsOpen = computed(() =>
+        compactMenuPath.value?.[0] === 'Settings' && compactMenuPath.value[1] === 'Animation',
+    );
+
+    // TileManager is a shallow ref. Read its timing after the canvas has applied the
+    // settings, and refresh again when asynchronous scene changes finish.
+    watch(() => {
+        if (!animationSettingsOpen.value) return null;
+        const canvas = threeCanvasRef.value;
+        return [
+            canvas?.tileManager, canvas?.isInitialized, isReady.value, isLoadingTexture.value,
+            app.isRestoringPreset, app.isFlowTransitioning, app.isGeometryRebuilding,
+            app.flowState, app.flowSpeed, app.flowCycleAlignmentEnabled,
+            app.textureRepeatMode, app.textureAnimationEnabled, app.undulationEnabled, app.proceduralPathMode,
+            app.filmstripStyleEnabled, app.filmstripMotionEnabled, app.filmstripMotionSpeed,
+            app.filmstripGapLength, app.filmstripHoleLength,
+        ];
+    }, (dependencies) => {
+        if (!dependencies || !isReady.value || !threeCanvasRef.value?.isInitialized) {
+            animationLoopInfo.value = null;
+        } else if (!isLoadingTexture.value && !app.isRestoringPreset && !app.isFlowTransitioning && !app.isGeometryRebuilding) {
+            animationLoopInfo.value = threeCanvasRef.value.getExportInfo();
+        }
+    }, { flush: 'post' });
+
     function setTextureLoadingDisplay(message = 'Loading...', statusText = '') {
         loadingMessage.value = message;
         loadingStatusText.value = statusText;
@@ -4405,7 +4401,11 @@ const activeToolbarOverlayTitle = computed(() => {
 </script>
 
 <template>
-    <div class="ribbon-view" @keydown.esc="handleCompactMenuEscape">
+    <div
+        class="ribbon-view"
+        :class="{ 'ribbon-view--finishing-capture': showFinishCapture }"
+        @keydown.esc="handleCompactMenuEscape"
+    >
         <!-- Checkerboard for drawing mode -->
         <div
             class="checkerboard"
@@ -4423,7 +4423,6 @@ const activeToolbarOverlayTitle = computed(() => {
             :panel-title="activePanelTitle"
             :viewer-title="viewerHeaderTitle"
             :viewer-title-model="viewerHeaderTitleModel"
-            :toolbar-overlay-title="activeToolbarOverlayTitle"
             :compact-menu-available="compactMenuAvailable"
             :compact-menu-open="Boolean(compactMenuPath)"
             @request-toggle-compact-menu="compactMenuPath = compactMenuPath ? null : []"
@@ -4431,7 +4430,6 @@ const activeToolbarOverlayTitle = computed(() => {
             @request-navigation-exit="handleNavigationExit"
             @request-close-realtime-mode="handleRealtimeClose"
             @request-close-panel="handleHeaderPanelClose"
-            @request-close-toolbar-overlay="handleToolbarOverlayClose"
             @request-viewer-title-kind-activate="handleViewerTitleKindActivate"
             @request-viewer-title-drawing-activate="handleViewerTitleDrawingActivate"
             @request-viewer-title-texture-activate="handleViewerTitleTextureActivate"
@@ -4462,8 +4460,6 @@ const activeToolbarOverlayTitle = computed(() => {
             @initialized="handleThreeInitialized"
         />
 
-        <ViewerAudioControls :audio="viewerAudio" />
-
         <!-- Drawing canvas overlay -->
         <DrawCanvas
             ref="drawCanvasRef"
@@ -4482,8 +4478,19 @@ const activeToolbarOverlayTitle = computed(() => {
         <!-- Countdown progress bar -->
         <CountdownProgressBar />
 
-        <!-- Bottom toolbar; recording replaces it with a compact capture control. -->
-        <BottomToolbar
+        <Button
+            v-if="showFinishCapture"
+            type="button"
+            severity="success"
+            class="viewer-finish-capture rivvon-workflow-button"
+            :aria-label="app.isWalkMode ? 'Finish walk and create ribbon' : 'Finish drawing and create ribbons'"
+            @click="app.isWalkMode ? finishWalk() : finishDrawing()"
+        >
+            <span class="material-symbols-outlined" aria-hidden="true">check</span>
+            <span>{{ app.isWalkMode ? 'Finish walk' : 'Finish drawing' }}</span>
+        </Button>
+
+        <ViewerMenu
             v-if="!threeCanvasRef?.cameraMotion?.isRecording?.value"
             :cinematic-playing="threeCanvasRef?.cinematicCamera?.isPlaying?.value ?? false"
             :cinematic-roi-count="threeCanvasRef?.cinematicCamera?.roiCount?.value ?? 0"
@@ -4496,8 +4503,8 @@ const activeToolbarOverlayTitle = computed(() => {
             :camera-motion-sample-count="threeCanvasRef?.cameraMotion?.sampleCount?.value ?? 0"
             :camera-motion-closure-duration="threeCanvasRef?.cameraMotion?.closureDuration?.value ?? 0"
             :technical-overlay="showTechnicalOverlay"
-            :active-toolbar-overlay="activeToolbarOverlay"
             :compact-menu-path="compactMenuPath"
+            :animation-loop-info="animationLoopInfo"
             :fullscreen-available="viewerFullscreenAvailable"
             :background-reset-disabled="imageBusy || app.isApplyingBackgroundImage"
             :audio-creator-mode="audioCreatorMode"
@@ -4507,7 +4514,6 @@ const activeToolbarOverlayTitle = computed(() => {
             :navigation-can-go-back="navigationCanGoBack"
             :navigation-can-exit-workflow="navigationCanExitWorkflow"
             :navigation-has-active-workflow="navigationHasActiveWorkflow"
-            :navigation-workflow-group="navigationWorkflowGroup"
             @request-enter-draw-mode="enterDrawMode"
             @request-enter-walk-mode="enterWalkMode"
             @request-enter-contour-mode="enterContourMode"
@@ -4534,13 +4540,10 @@ const activeToolbarOverlayTitle = computed(() => {
             @request-share-view-url="handleShareCurrentViewUrl"
             @request-navigation-back="handleNavigationBack"
             @request-navigation-exit="handleNavigationExit"
-            @request-toolbar-overlay-change="handleToolbarOverlayChange"
             @request-compact-menu-navigation="compactMenuPath = $event"
             @request-fullscreen="toggleViewerFullscreen"
             @request-export-image="handleExportImage"
             @request-export-video="handleExportVideo"
-            @request-finish-drawing="finishDrawing"
-            @request-finish-walk="finishWalk"
             @request-cinematic-capture="handleCinematicCapture"
             @request-cinematic-toggle="handleCinematicToggle"
             @request-cinematic-clear="handleCinematicClear"
@@ -4573,11 +4576,23 @@ const activeToolbarOverlayTitle = computed(() => {
             </div>
         </Transition>
 
-        <TextureMetadataOverlay
-            :visible="showTextureMetadataOverlay"
-            :title="app.currentTextureName"
-            :description="app.currentTextureDescription"
-        />
+        <ViewerOverlayStack>
+            <TextureMetadataOverlay
+                :visible="showTextureMetadataOverlay"
+                :title="app.currentTextureName"
+                :description="app.currentTextureDescription"
+            />
+            <ViewerAudioControls :audio="viewerAudio" />
+            <ViewerTechnicalOverlay
+                :cinematic-camera="threeCanvasRef?.cinematicCamera"
+                :head-tracking="threeCanvasRef?.headTracking"
+                :viewer-control-mode="app.viewerControlMode"
+                :visible="showTechnicalOverlay"
+                :fps="threeCanvasRef?.fps ?? 0"
+                :perf-telemetry="threeCanvasRef?.perfTelemetry ?? null"
+                @dismiss="showTechnicalOverlay = false"
+            />
+        </ViewerOverlayStack>
 
         <!-- Hidden file input -->
         <input
@@ -4790,17 +4805,6 @@ const activeToolbarOverlayTitle = computed(() => {
 
         <Toast position="top-center" />
 
-        <!-- Contextual technical overlay (press D to toggle) -->
-        <ViewerTechnicalOverlay
-            :cinematic-camera="threeCanvasRef?.cinematicCamera"
-            :head-tracking="threeCanvasRef?.headTracking"
-            :viewer-control-mode="app.viewerControlMode"
-            :visible="showTechnicalOverlay"
-            :fps="threeCanvasRef?.fps ?? 0"
-            :perf-telemetry="threeCanvasRef?.perfTelemetry ?? null"
-            @dismiss="showTechnicalOverlay = false"
-        />
-
         <!-- Loading overlay for texture loading or viewer reinitialization -->
         <Transition name="fade">
             <div
@@ -4832,6 +4836,7 @@ const activeToolbarOverlayTitle = computed(() => {
 
 <style scoped>
     .ribbon-view {
+        --viewer-bottom-inset: env(safe-area-inset-bottom, 0px);
         position: fixed;
         top: 0;
         left: 0;
@@ -4842,12 +4847,15 @@ const activeToolbarOverlayTitle = computed(() => {
         pointer-events: none;
     }
 
+    .ribbon-view--finishing-capture {
+        --viewer-capture-button-height: var(--rivvon-button-height, 2.75rem);
+        --viewer-bottom-inset: calc(env(safe-area-inset-bottom, 0px) + var(--viewer-capture-button-height) + 0.5rem);
+    }
+
     /* Re-enable pointer events only on specific interactive containers */
     .ribbon-view :deep(.app-header),
-    .ribbon-view :deep(.bottom-toolbar),
     .ribbon-view :deep(.export-image-panel.active),
     .ribbon-view :deep(.export-video-panel.active),
-    .ribbon-view :deep(.launcher-panel.active),
     .ribbon-view :deep(.tools-panel.active),
     .ribbon-view :deep(.about-panel.active),
     .ribbon-view :deep(.text-input-panel.active),
@@ -4866,6 +4874,16 @@ const activeToolbarOverlayTitle = computed(() => {
     .ribbon-view :deep(.draw-canvas.active),
     .ribbon-view :deep(.walk-canvas.active),
     .ribbon-view .loading-overlay {
+        pointer-events: auto;
+    }
+
+    .viewer-finish-capture {
+        position: absolute;
+        inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+        inset-inline-start: 50%;
+        transform: translateX(-50%);
+        z-index: 10;
+        height: var(--viewer-capture-button-height);
         pointer-events: auto;
     }
 

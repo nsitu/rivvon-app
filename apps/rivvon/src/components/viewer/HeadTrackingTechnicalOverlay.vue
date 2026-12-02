@@ -338,7 +338,6 @@
         display: grid;
         grid-template-columns: 180px minmax(0, 1fr);
         gap: 8px;
-        width: 520px;
     }
 
     .head-tracking-card {
@@ -561,7 +560,6 @@
 
     @media (max-width: 720px) {
         .head-tracking-panel {
-            width: min(92vw, 520px);
             grid-template-columns: 1fr;
         }
     }

@@ -890,12 +890,6 @@
         flex-direction: column;
         height: 100%;
         width: 100%;
-        /* note, this is based on the button dimensions
-         in the app header and bottom toolbar, ie.
-        height: 1.5rem 
-        padding-top: 2rem 
-        padding-bottom 2rem
-         */
     }
 
     .texture-creator-scroll-content {

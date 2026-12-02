@@ -13,6 +13,7 @@
 import InputNumber from 'primevue/inputnumber';
     import ToggleSwitch from 'primevue/toggleswitch';
     import AnimationSettingsControls from './AnimationSettingsControls.vue';
+    import LoopDetails from './LoopDetails.vue';
     import AudioSettingsControls from './AudioSettingsControls.vue';
     import AboutPanel from './AboutPanel.vue';
     import GeometrySettingsControls from './GeometrySettingsControls.vue';
@@ -21,6 +22,7 @@ import InputNumber from 'primevue/inputnumber';
     import TransparencyMaskingControls from './TransparencyMaskingControls.vue';
     import ViewerSettingsControls from './ViewerSettingsControls.vue';
     import { EXPORT_LOGO_CORNER_OPTIONS } from '../../modules/viewer/exportLogoOverlay.js';
+    import { describeAutoLoop, getAutoLoopDuration } from '../../modules/viewer/loopReport.js';
     import {
         EXPORT_ASPECT_RATIO_OPTIONS,
         getExportResolutionOptions,
@@ -67,20 +69,6 @@ import InputNumber from 'primevue/inputnumber';
         logout();
     }
 
-    // Detect touch device to disable tooltips on mobile
-    // Uses pointer: coarse media query which is more reliable than touch event detection
-    const isTouchDevice = computed(() => {
-        if (typeof window === 'undefined') return false;
-        return window.matchMedia('(pointer: coarse)').matches;
-    });
-
-    // Helper to conditionally return tooltip text (null disables tooltip)
-    const tip = (text) => isTouchDevice.value ? null : text;
-
-    function closeLaunchers() {
-        emit('request-toolbar-overlay-change', null);
-    }
-
     function closeCompactMenu() {
         if (props.compactMenuPath) emit('request-compact-menu-navigation', null);
     }
@@ -88,29 +76,6 @@ import InputNumber from 'primevue/inputnumber';
     function requestCinematicAction(event) {
         closeCompactMenu();
         emit(event);
-    }
-
-    function hideAboutIfActive() {
-        if (isToolbarContextActive('about')) {
-            app.hideAboutPanel();
-        }
-    }
-
-    function toggleLauncher(name) {
-        const nextLauncher = props.activeToolbarOverlay === name ? null : name;
-
-        if (!nextLauncher) {
-            closeLaunchers();
-            return;
-        }
-
-        if (props.exportImageVisible || props.exportVideoVisible) {
-            return;
-        }
-
-        hideAboutIfActive();
-        app.hideToolsPanel();
-        emit('request-toolbar-overlay-change', nextLauncher);
     }
 
     const exportAspectRatioOptions = EXPORT_ASPECT_RATIO_OPTIONS;
@@ -184,37 +149,31 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     const buildTimestampDisplay = computed(() => formatBuildTimestamp(buildTimestampRaw));
 
     function handleImport(type) {
-        closeLaunchers();
         app.hideToolsPanel();
         emit('request-import-file', type);
     }
 
     function handleExportImage() {
-        closeLaunchers();
         app.hideToolsPanel();
         emit('request-export-image');
     }
 
     function handleExportVideo() {
-        closeLaunchers();
         app.hideToolsPanel();
         emit('request-export-video');
     }
 
     function handleShareViewUrl() {
-        closeLaunchers();
         app.hideToolsPanel();
         emit('request-share-view-url');
     }
 
     function handleOpenGallery() {
-        closeLaunchers();
         app.hideToolsPanel();
         router.push({ name: 'video-gallery' });
     }
 
     function handleOpenAudioLibrary() {
-        closeLaunchers();
         app.hideToolsPanel();
         router.push({ name: 'audio-library' });
     }
@@ -232,8 +191,8 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         cameraMotionSampleCount: { type: Number, default: 0 },
         cameraMotionClosureDuration: { type: Number, default: 0 },
         technicalOverlay: { type: Boolean, default: false },
-        activeToolbarOverlay: { type: String, default: null },
         compactMenuPath: { type: Array, default: null },
+        animationLoopInfo: { type: Object, default: null },
         fullscreenAvailable: Boolean,
         backgroundResetDisabled: Boolean,
         audioCreatorMode: {
@@ -247,7 +206,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         navigationCanGoBack: { type: Boolean, default: false },
         navigationCanExitWorkflow: { type: Boolean, default: false },
         navigationHasActiveWorkflow: { type: Boolean, default: false },
-        navigationWorkflowGroup: { type: String, default: null },
     });
 
     // Store-backed settings sections write directly to Pinia.
@@ -276,8 +234,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         'request-export-image',
         'request-export-video',
         'request-share-view-url',
-        'request-finish-drawing',
-        'request-finish-walk',
         'request-viewer-control-mode-change',
         'request-reset-settings',
         'request-cinematic-capture',
@@ -292,7 +248,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         'request-close-export-video',
         'request-navigation-back',
         'request-navigation-exit',
-        'request-toolbar-overlay-change',
         'request-compact-menu-navigation',
         'request-fullscreen',
     ]);
@@ -332,15 +287,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                 return true;
             }
         },
-        {
-            id: 'toolbarOverlay',
-            title: null,
-            isActive: () => Boolean(props.activeToolbarOverlay),
-            close: () => {
-                closeLaunchers();
-                return true;
-            }
-        },
         viewerToolbarContextMap.value.tools,
         {
             id: 'navigationBack',
@@ -369,7 +315,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     ].filter(Boolean)));
 
     const toolbarCloseAllContexts = computed(() => ([
-        ...toolbarBackContexts.value.filter((context) => ['exportImage', 'exportVideo', 'toolbarOverlay', 'tools'].includes(context.id)),
+        ...toolbarBackContexts.value.filter((context) => ['exportImage', 'exportVideo', 'tools'].includes(context.id)),
         {
             id: 'navigationExit',
             title: null,
@@ -442,7 +388,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
             }
 
             // Keep the shared panel open while changing its source workflow.
-            closeLaunchers();
             openAction();
             return;
         }
@@ -450,34 +395,8 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         activateContext(openAction);
     }
 
-    const createGroupActive = computed(() => (
-        props.navigationWorkflowGroup === 'draw'
-        || isToolbarContextActive('draw')
-        || isToolbarContextActive('walk')
-        || isToolbarContextActive('text')
-        || isToolbarContextActive('emoji')
-        || isToolbarContextActive('contour')
-        || isToolbarContextActive('sineWave')
-        || isToolbarContextActive('clock')
-        || isToolbarContextActive('mobius')
-        || isToolbarContextActive('textureCreator')
-        || isToolbarContextActive('realtimeSampler')
-        || props.activeToolbarOverlay === 'create'
-    ));
-
-    const browseGroupActive = computed(() => (
-        props.navigationWorkflowGroup === 'drawings'
-        || isToolbarContextActive('drawings')
-        || isToolbarContextActive('presets')
-        || isToolbarContextActive('textureBrowser')
-        || props.activeToolbarOverlay === 'browse'
-    ));
-
     const compactQuickLoad = computed(() => props.compactMenuPath?.[0] === 'Create'
         && props.compactMenuPath[1] === 'Quick Load');
-    const showVideoDropZone = computed(() => (
-        compactQuickLoad.value || (props.activeToolbarOverlay === 'create' && isFinePointerDevice.value)
-    ));
     const isVideoDragActive = ref(false);
     let videoDragDepth = 0;
 
@@ -491,7 +410,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     }
 
     function handleVideoDragEnter(event) {
-        if (!showVideoDropZone.value || !isFileDrag(event)) return;
+        if (!compactQuickLoad.value || !isFileDrag(event)) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -500,7 +419,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     }
 
     function handleVideoDragOver(event) {
-        if (!showVideoDropZone.value || !isFileDrag(event)) return;
+        if (!compactQuickLoad.value || !isFileDrag(event)) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -509,7 +428,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     }
 
     function handleVideoDragLeave(event) {
-        if (!showVideoDropZone.value || !isFileDrag(event)) return;
+        if (!compactQuickLoad.value || !isFileDrag(event)) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -520,7 +439,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     }
 
     function handleVideoDrop(event) {
-        if (!showVideoDropZone.value) return;
+        if (!compactQuickLoad.value) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -529,48 +448,20 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
 
         if (isVideoFile(file)) {
             emit('request-open-texture-file', { file });
-            if (compactQuickLoad.value) closeCompactMenu();
+            closeCompactMenu();
         }
     }
 
-    watch(showVideoDropZone, (visible) => {
+    watch(compactQuickLoad, (visible) => {
         if (!visible) {
             resetVideoDragState();
         }
     });
 
-    const showFinishCaptureButton = computed(() => {
-        if (app.isWalkMode) {
-            return app.hasActiveWalkPath;
-        }
-
-        return app.isDrawingMode && app.hasActiveStrokes;
-    });
-
-    const finishCaptureLabel = computed(() => {
-        if (app.isWalkMode) {
-            return 'Finish walk and create ribbon';
-        }
-
-        return 'Finish drawing and create ribbons';
-    });
-    const finishCaptureTooltip = computed(() => tip(finishCaptureLabel.value));
-
     const showToolsPanelCheckmark = computed(() => app.toolsPanelHasChanges);
-
-
 
     function handleToolsPanelCheckmark() {
         app.hideToolsPanel();
-    }
-
-    function handleFinishCapture() {
-        if (app.isWalkMode) {
-            emit('request-finish-walk');
-            return;
-        }
-
-        emit('request-finish-drawing');
     }
 
     /**
@@ -583,18 +474,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
 
     function activateContext(action) {
         if (!closeActiveContext()) return;
-        closeLaunchers();
         action();
-    }
-
-    function openToolsOverlay() {
-        if (props.exportImageVisible || props.exportVideoVisible) {
-            return;
-        }
-
-        closeLaunchers();
-        hideAboutIfActive();
-        app.showToolsPanel();
     }
 
     function toggleContextItem(contextId, openAction) {
@@ -620,7 +500,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     }
 
     function handleGlobalKeydown(event) {
-        if (event.key !== 'Escape') {
+        if (event.key !== 'Escape' || event.defaultPrevented) {
             return;
         }
 
@@ -672,7 +552,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     });
 
     // --- Panel masonry (span trick) ----------------------------------------
-    // The desktop tools and launcher panels use CSS Grid
+    // The desktop tools panel uses CSS Grid
     // (`repeat(auto-fill, minmax(24rem, 1fr))`)
     // for performance: CSS multi-column with `column-fill: balance` triggered a full
     // column reflow on every text mutation (~60ms per slider drag tick). A row-based
@@ -684,7 +564,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     // This packs each column independently, eliminating the gaps without giving up
     // grid's performance characteristics.
     const toolsPanelContentRef = ref(null);
-    const launcherPanelContentRef = ref(null);
     // Smaller row size → smaller worst-case gap overhead. Final gaps land in
     // [MASONRY_GAP_PX, MASONRY_GAP_PX + MASONRY_ROW_PX + MASONRY_GAP_PX).
     const MASONRY_ROW_PX = 2;
@@ -694,7 +573,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     let masonryRecomputePending = false;
 
     function getMasonryRoots() {
-        return [toolsPanelContentRef.value, launcherPanelContentRef.value].filter(Boolean);
+        return [toolsPanelContentRef.value].filter(Boolean);
     }
 
     function recomputePanelMasonry() {
@@ -745,7 +624,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                 schedulePanelMasonry();
             });
             for (const root of getMasonryRoots()) {
-                // Launcher sections can appear/disappear when the active overlay changes.
                 masonryMutationObserver.observe(root, { childList: true });
             }
             schedulePanelMasonry();
@@ -762,29 +640,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
             masonryMutationObserver = null;
         }
     }
-
-    const activeLauncherSections = computed(() => {
-        if (props.activeToolbarOverlay === 'create') {
-            return createLauncherSections.value;
-        }
-
-        if (props.activeToolbarOverlay === 'browse') {
-            return browseLauncherSections.value;
-        }
-
-        if (props.activeToolbarOverlay === 'share') {
-            return [{ label: 'Actions', items: shareLauncherItems.value }];
-        }
-
-        return [];
-    });
-
-const activeLauncherTitle = computed(() => {
-        if (props.activeToolbarOverlay === 'create') return 'Create';
-        if (props.activeToolbarOverlay === 'browse') return 'Browse';
-        if (props.activeToolbarOverlay === 'share') return 'Share';
-        return '';
-    });
 
     const freehandIcon = 'gesture';
     const drawLauncherSections = computed(() => [
@@ -992,8 +847,8 @@ const activeLauncherTitle = computed(() => {
     ]));
 
     const browseLauncherSections = computed(() => ([
-        { label: 'Clips', items: [{ label: 'Browse', contextLabel: 'Clips', description: 'Upload and choose looping background clips.', icon: 'movie', command: () => { closeLaunchers(); clipLibrary?.open(); } }] },
-        { label: 'Image', items: [{ label: 'Browse', contextLabel: 'Images', description: 'Upload and choose background images.', icon: 'image', command: () => { closeLaunchers(); imageLibrary?.open(); } }] },
+        { label: 'Clips', items: [{ label: 'Browse', contextLabel: 'Clips', description: 'Upload and choose looping background clips.', icon: 'movie', command: () => { clipLibrary?.open(); } }] },
+        { label: 'Image', items: [{ label: 'Browse', contextLabel: 'Images', description: 'Upload and choose background images.', icon: 'image', command: () => { imageLibrary?.open(); } }] },
         {
             label: 'Preset',
             items: [{ label: 'Browse', contextLabel: 'Presets', description: 'Reopen saved ribbons and complete scenes.',
@@ -1038,7 +893,7 @@ const activeLauncherTitle = computed(() => {
         {
             label: 'Save Preset', icon: 'bookmark_add', description: 'Save the complete ribbon and its scene settings.',
             disabled: !props.canShareViewUrl,
-            command: () => { closeLaunchers(); app.hideToolsPanel(); emit('request-save-preset'); },
+            command: () => { app.hideToolsPanel(); emit('request-save-preset'); },
         },
         {
             label: 'Export Image',
@@ -1071,6 +926,12 @@ const activeLauncherTitle = computed(() => {
     const compactMenuTarget = `#${compactMenuContentId}`;
     const compactSettingsSection = computed(() => (
         props.compactMenuPath?.[0] === 'Settings' ? props.compactMenuPath[1] : null
+    ));
+    const animationLoopDuration = computed(() => getAutoLoopDuration(
+        props.animationLoopInfo, app.artworkMotionMode, app.viewerMotionLoopCount,
+    ));
+    const animationLoopSummary = computed(() => describeAutoLoop(
+        props.animationLoopInfo, app.artworkMotionMode, animationLoopDuration.value,
     ));
     const geometry2dAvailable = computed(() => app.proceduralPathMode !== 'mobius'
         && (app.svgNodesAvailable || !app.proceduralPathMode));
@@ -1190,220 +1051,32 @@ const activeLauncherTitle = computed(() => {
         :show-section-headings="compactSettingsSection === 'Camera'"
         :content-id="compactMenuContentId"
         @navigate="emit('request-compact-menu-navigation', $event)"
-    />
-
-    <div
-        class="bottom-toolbar"
-        :class="{ hidden: app.isFullscreen || isToolbarContextActive('textureCreator') }"
     >
-        <div class="toolbar-launcher">
-            <ChromeButton
-                type="button"
-                class="toolbar-main-button"
-                :active="createGroupActive"
-                :aria-expanded="props.activeToolbarOverlay === 'create'"
-                aria-label="Create actions"
-                aria-haspopup="dialog"
-                @click="toggleLauncher('create')"
-            >
-                <span class="toolbar-button-content">
-                    <span class="material-symbols-outlined toolbar-button-icon" aria-hidden="true">add</span>
-                    <span class="toolbar-button-label">Create</span>
-                </span>
-            </ChromeButton>
-        </div>
-
-<div class="toolbar-launcher">
-            <ChromeButton
-                type="button"
-                class="toolbar-main-button"
-                :active="browseGroupActive"
-                :aria-expanded="props.activeToolbarOverlay === 'browse'"
-                aria-label="Browse actions"
-                aria-haspopup="dialog"
-                @click="toggleLauncher('browse')"
-            >
-                <span class="toolbar-button-content">
-                    <span class="material-symbols-outlined toolbar-button-icon" aria-hidden="true">grid_view</span>
-                    <span class="toolbar-button-label">Browse</span>
-                </span>
-            </ChromeButton>
-        </div>
-
-        <!-- Tools panel toggle -->
-        <ChromeButton
-            class="toolbar-utility-button"
-            :active="isToolbarContextActive('tools')"
-            :aria-expanded="isToolbarContextActive('tools')"
-            aria-label="Settings"
-            aria-haspopup="dialog"
-            @click="isToolbarContextActive('tools') ? handleBack() : openToolsOverlay()"
+        <div
+            v-if="compactQuickLoad"
+            class="tools-section video-drop-section"
         >
-            <span class="toolbar-button-content">
-                <span class="material-symbols-outlined toolbar-button-icon" aria-hidden="true">instant_mix</span>
-                <span class="toolbar-button-label">Settings</span>
-            </span>
-        </ChromeButton>
-
-        <div class="toolbar-launcher">
-            <ChromeButton
-                type="button"
-                class="toolbar-main-button"
-                :active="props.activeToolbarOverlay === 'share' || props.exportImageVisible || props.exportVideoVisible"
-                :aria-expanded="props.activeToolbarOverlay === 'share'"
-                aria-label="Share actions"
-                aria-haspopup="dialog"
-                @click="toggleLauncher('share')"
-            >
-                <span class="toolbar-button-content">
-                    <span class="material-symbols-outlined toolbar-button-icon" aria-hidden="true">share</span>
-                    <span class="toolbar-button-label">Share</span>
-                </span>
-            </ChromeButton>
-        </div>
-
-        <!-- Finish capture button (draw or walk mode) -->
-        <Button
-            v-if="showFinishCaptureButton"
-            severity="success"
-            class="toolbar-utility-button finish-drawing-btn rivvon-workflow-button"
-            v-tooltip.top="finishCaptureTooltip"
-            :aria-label="finishCaptureLabel"
-            @click="handleFinishCapture"
-        >
-            <span class="material-symbols-outlined" aria-hidden="true">check</span>
-        </Button>
-    </div>
-
-    <div
-        class="launcher-panel"
-        :inert="!props.activeToolbarOverlay"
-        :class="{
-            active: !!props.activeToolbarOverlay,
-            'create-launcher-panel': props.activeToolbarOverlay === 'create',
-            'share-launcher-panel': props.activeToolbarOverlay === 'share',
-        }"
-        role="dialog"
-        :aria-label="`${activeLauncherTitle} actions`"
-    >
-        <div class="launcher-panel-container viewer-chrome-panel-container">
-            <ScrollPanel class="rivvon-scroll-panel">
-                <div ref="launcherPanelContentRef" class="launcher-panel-content">
-                    <template
-                        v-for="entry in activeLauncherSections"
-                        :key="entry.type === 'column-group' ? entry.sections.map(s => s.label).join('-') : entry.label"
-                    >
-                        <!-- Column group: multiple sections share one flex column -->
-                        <div
-                            v-if="entry.type === 'column-group'"
-                            class="launcher-column-group"
-                        >
-                            <div
-                                v-for="section in entry.sections"
-                                :key="section.label"
-                                class="tools-section"
-                            >
-                                <div class="tools-section-label">{{ section.label }}</div>
-                                <div class="tools-section-items">
-                                    <button
-                                        v-for="item in section.items"
-                                        :key="`${props.activeToolbarOverlay}-${item.label}`"
-                                        type="button"
-                                        class="tools-option launcher-menu-action"
-                                        :class="{
-                                            selected: item.active,
-                                            'launcher-menu-action-rich': item.contextLabel || item.description,
-                                        }"
-                                        role="menuitem"
-                                        :disabled="item.disabled"
-                                        @click="item.command()"
-                                    >
-                                        <span class="material-symbols-outlined">{{ item.icon }}</span>
-                                        <span class="launcher-menu-copy">
-                                            <span
-                                                v-if="item.contextLabel"
-                                                class="launcher-menu-context-label"
-                                            >{{ item.label }}</span>
-                                            <span class="launcher-menu-primary-label">{{ item.contextLabel ?? item.label
-                                                }}</span>
-                                            <span
-                                                v-if="item.description"
-                                                class="launcher-menu-description"
-                                            >{{ item.description }}</span>
-                                        </span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Regular section -->
-                        <div
-                            v-else
-                            class="tools-section"
-                        >
-                            <div class="tools-section-label">{{ entry.label }}</div>
-                            <div class="tools-section-items">
-                                <button
-                                    v-for="item in entry.items"
-                                    :key="`${props.activeToolbarOverlay}-${item.label}`"
-                                    type="button"
-                                    class="tools-option launcher-menu-action"
-                                    :class="{
-                                        selected: item.active,
-                                        'launcher-menu-action-rich': item.contextLabel || item.description,
-                                    }"
-                                    role="menuitem"
-                                    :disabled="item.disabled"
-                                    @click="item.command()"
-                                >
-                                    <span class="material-symbols-outlined">{{ item.icon }}</span>
-                                    <span class="launcher-menu-copy">
-                                        <span
-                                            v-if="item.contextLabel"
-                                            class="launcher-menu-context-label"
-                                        >{{ item.label }}</span>
-                                        <span class="launcher-menu-primary-label">{{ item.contextLabel ?? item.label
-                                            }}</span>
-                                        <span
-                                            v-if="item.description"
-                                            class="launcher-menu-description"
-                                        >{{ item.description }}</span>
-                                    </span>
-                                </button>
-                            </div>
-                        </div>
-                    </template>
-
-                    <Teleport defer :to="compactMenuTarget" :disabled="!compactQuickLoad">
-                        <div
-                            v-if="showVideoDropZone"
-                            class="tools-section video-drop-section"
-                        >
-                            <div class="tools-section-label">Quick Load</div>
-                            <div class="tools-section-items video-drop-section-items">
-                                <div
-                                    class="video-drop-zone"
-                                    :class="{ active: isVideoDragActive }"
-                                    role="region"
-                                    aria-label="Drop a video file to create a texture"
-                                    @dragenter="handleVideoDragEnter"
-                                    @dragover="handleVideoDragOver"
-                                    @dragleave="handleVideoDragLeave"
-                                    @drop="handleVideoDrop"
-                                >
-                                    <span class="material-symbols-outlined video-drop-icon">upload_file</span>
-                                    <span class="video-drop-copy">
-                                        <span class="video-drop-title">Drop video here</span>
-                                        <span class="video-drop-description">Start a texture from a video file.</span>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </Teleport>
+            <div class="tools-section-label">Quick Load</div>
+            <div class="tools-section-items video-drop-section-items">
+                <div
+                    class="video-drop-zone"
+                    :class="{ active: isVideoDragActive }"
+                    role="region"
+                    aria-label="Drop a video file to create a texture"
+                    @dragenter="handleVideoDragEnter"
+                    @dragover="handleVideoDragOver"
+                    @dragleave="handleVideoDragLeave"
+                    @drop="handleVideoDrop"
+                >
+                    <span class="material-symbols-outlined video-drop-icon" aria-hidden="true">upload_file</span>
+                    <span class="video-drop-copy">
+                        <span class="video-drop-title">Drop video here</span>
+                        <span class="video-drop-description">Start a texture from a video file.</span>
+                    </span>
                 </div>
-            </ScrollPanel>
+            </div>
         </div>
-    </div>
+    </CompactViewerMenu>
 
     <!-- Tools panel (full-screen overlay, like TextureBrowser) -->
     <div
@@ -1620,6 +1293,13 @@ const activeLauncherTitle = computed(() => {
                             <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>
                             <span>Reset {{ compactSettingsSection }}</span>
                         </Button>
+                        <footer v-if="compactSettingsSection === 'Animation' && animationLoopInfo" class="animation-loop-footer">
+                            <LoopDetails
+                                :info="animationLoopInfo"
+                                :summary="animationLoopSummary"
+                                :expected-duration="animationLoopDuration"
+                            />
+                        </footer>
                     </div>
                 </Teleport>
             </ScrollPanel>
@@ -1647,191 +1327,20 @@ const activeLauncherTitle = computed(() => {
 </template>
 
 <style scoped>
+    .animation-loop-footer {
+        --p-accordion-header-background: transparent;
+        --p-accordion-header-active-background: transparent;
+        --p-accordion-header-hover-background: var(--rivvon-chrome-button-hover-background);
+        --p-accordion-header-active-hover-background: var(--rivvon-chrome-button-hover-background);
+        --p-accordion-content-background: transparent;
+        margin-block-start: 0.5rem;
+        border-block-start: 1px solid var(--rivvon-panel-divider-color);
+    }
+
     .compact-camera-settings {
         display: flex;
         flex-direction: column;
         gap: 0.75rem;
-    }
-
-    .bottom-toolbar {
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        z-index: 10;
-        display: flex;
-        height: var(--viewer-bottom-chrome-height);
-        min-height: var(--viewer-bottom-chrome-height);
-        background: var(--rivvon-chrome-bar-background);
-        justify-content: center;
-        align-items: center;
-        pointer-events: none;
-        padding: 0;
-        transition: opacity 0.3s ease, transform 0.3s ease;
-    }
-
-    .bottom-toolbar.hidden {
-        opacity: 0;
-        transform: translateY(100%);
-        pointer-events: none;
-    }
-
-    .toolbar-launcher {
-        position: relative;
-        pointer-events: auto;
-        display: flex;
-        height: 100%;
-        align-items: flex-end;
-    }
-
-    .toolbar-main-button,
-    .toolbar-utility-button {
-        height: 100%;
-        pointer-events: auto;
-    }
-
-    .finish-drawing-btn {
-        min-width: var(--rivvon-button-min-target-size);
-        padding: 2rem;
-        border-radius: 0;
-    }
-
-    .finish-drawing-btn .material-symbols-outlined {
-        font-size: 1.5rem;
-    }
-
-    .launcher-panel {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 8;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.3s ease;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .launcher-panel.active {
-        pointer-events: auto;
-        opacity: 1;
-    }
-
-    .launcher-panel-container {
-        display: flex;
-        flex-direction: column;
-        position: relative;
-        height: 100%;
-        min-height: 0;
-        width: 100%;
-        background: transparent;
-    }
-
-    .launcher-panel-content {
-        box-sizing: border-box;
-        padding: 1.5rem 1.25rem;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-end;
-        gap: 1.5rem;
-        min-height: 100%;
-    }
-
-@media (min-width: 769px) {
-        .launcher-panel-content {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
-            grid-auto-rows: 2px;
-            column-gap: 2rem;
-            row-gap: 20px;
-            justify-content: center;
-            align-content: end;
-            align-items: flex-start;
-        }
-
-        .launcher-panel-content>.tools-section,
-        .launcher-panel-content>.launcher-column-group {
-            min-width: 15rem;
-            width: 100%;
-            margin-bottom: 0;
-        }
-
-        .launcher-panel-content > .video-drop-section {
-            order: -1;
-            flex: 0 0 100%;
-        }
-
-        .launcher-column-group {
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-        }
-
-    }
-
-    .share-launcher-panel .launcher-panel-content {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-    }
-
-    .share-launcher-panel .launcher-panel-content > .tools-section {
-        width: min(100%, 24rem);
-    }
-
-    .toolbar-button-content {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.22rem;
-        line-height: 1;
-    }
-
-    .toolbar-button-icon {
-        font-size: 1.45rem;
-        line-height: 1;
-    }
-
-    .launcher-menu-action {
-        width: 100%;
-        pointer-events: auto;
-    }
-
-    .launcher-menu-action-rich {
-        align-items: flex-start;
-    }
-
-    .launcher-menu-copy {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.12rem;
-        min-width: 0;
-        text-align: left;
-    }
-
-    .launcher-menu-context-label {
-        font-size: 0.68rem;
-        line-height: 1.15;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.54);
-    }
-
-    .launcher-menu-primary-label {
-        font-size: 0.95rem;
-        line-height: 1.25;
-    }
-
-    .launcher-menu-description {
-        font-size: 0.78rem;
-        line-height: 1.35;
-        color: rgba(255, 255, 255, 0.66);
-        text-wrap: balance;
     }
 
     .video-drop-section-items {
@@ -1881,40 +1390,6 @@ const activeLauncherTitle = computed(() => {
         color: rgba(255, 255, 255, 0.62);
         font-size: 0.78rem;
         line-height: 1.35;
-    }
-
-    .toolbar-button-label {
-        font-size: 0.68rem;
-        line-height: 1.1;
-        text-align: center;
-    }
-
-    /* Mobile: buttons expand to fill available space */
-    @media (max-width: 768px) {
-
-        .bottom-toolbar {
-            --rivvon-chrome-button-padding: 0 0.5rem;
-            display: grid;
-            grid-auto-flow: column;
-            grid-auto-columns: minmax(var(--rivvon-button-min-target-size), 1fr);
-        }
-
-        .toolbar-launcher {
-            min-width: 0;
-            justify-content: center;
-        }
-
-        .toolbar-main-button {
-            width: 100%;
-        }
-
-        .finish-drawing-btn {
-            padding: 0 0.5rem;
-        }
-
-        .launcher-panel-content > .video-drop-section {
-            display: none;
-        }
     }
 
     /* ─── Tools panel (full-screen overlay) ─────────────────────── */

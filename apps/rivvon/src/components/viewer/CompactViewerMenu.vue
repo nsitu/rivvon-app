@@ -95,14 +95,14 @@
                         <small v-if="item.description">{{ item.description }}</small>
                     </span>
                 </Button>
+                <slot />
             </div>
         </ScrollPanel>
     </aside>
 </template>
 
 <style scoped>
-    /* The panel hugs the right on desktop and fills the available width on phones.
-       Its scroll area stays between the existing header and bottom toolbar. */
+    /* The panel hugs the right on desktop and fills the available width on phones. */
     .compact-viewer-menu {
         --rivvon-chrome-action-font-size: 1rem;
         position: absolute;
@@ -110,7 +110,7 @@
         inset-inline-end: 0;
         z-index: 9;
         inline-size: min(25rem, calc(100% - 1rem));
-        max-block-size: calc(100% - var(--viewer-header-chrome-height) - var(--viewer-bottom-chrome-height) - 1rem);
+        max-block-size: calc(100% - var(--viewer-header-chrome-height) - env(safe-area-inset-bottom, 0px) - 1rem);
         min-block-size: 0;
         display: flex;
         flex-direction: column;
