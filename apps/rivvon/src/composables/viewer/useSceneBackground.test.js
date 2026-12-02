@@ -18,7 +18,7 @@ function fixture(rendererType) {
 }
 
 describe('background replacement transactions', () => {
-    it.each(['webgl', 'webgpu'])('zooms a %s background image from cover to native size while keeping its vertical alignment', async rendererType => {
+    it.each(['webgl', 'webgpu'])('zooms and pans a %s background image within its cover and native sizes', async rendererType => {
         const loader = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation((_url, onLoad) => {
             const texture = new Texture({ width: 1600, height: 800 });
             onLoad(texture);
@@ -51,6 +51,36 @@ describe('background replacement transactions', () => {
 
             runtime.updateBackground();
             expect(scale.toArray()).toEqual([0.25, 0.5]);
+            app.backgroundImageMotion = {
+                mode: 'kenBurns', startPosition: 'topLeft', endPosition: 'bottomRight', startZoom: 1, endZoom: 0,
+            };
+            runtime.updateBackground({ timeSeconds: 0, backgroundLoopDuration: 24 });
+            expect(scale.toArray()).toEqual([0.25, 0.5]);
+            expect(offset.toArray()).toEqual([0, 0.5]);
+            runtime.updateBackground({ timeSeconds: 4, backgroundLoopDuration: 24, backgroundImageMotionDuration: 8 });
+            expect(scale.toArray()).toEqual([0.5, 1]);
+            expect(offset.toArray()).toEqual([0.5, 0]);
+            for (const timeSeconds of [2, 6]) {
+                runtime.updateBackground({ timeSeconds, backgroundImageMotionDuration: 8 });
+                expect(scale.x).toBeCloseTo(0.375);
+                expect(scale.y).toBeCloseTo(0.75);
+                expect(offset.x).toBeCloseTo(0.25);
+                expect(offset.y).toBeCloseTo(0.25);
+            }
+            runtime.updateBackground({ timeSeconds: 8, backgroundImageMotionDuration: 8 });
+            expect(scale.toArray()).toEqual([0.25, 0.5]);
+            expect(offset.toArray()).toEqual([0, 0.5]);
+            app.backgroundImageZoom = 0.6;
+            runtime.updateBackground({ timeSeconds: 0, backgroundImageMotionDuration: 8, blurMode: 'export', width: 600, height: 600 });
+            expect(scale.toArray()).toEqual([0.375, 0.75]);
+            expect(offset.toArray()).toEqual([0, 0.25]);
+            app.backgroundImageMotion.mode = 'off';
+            app.backgroundImageZoom = 0;
+            runtime.updateBackground({ timeSeconds: 8 });
+            expect(scale.toArray()).toEqual([0.5, 1]);
+            expect(offset.toArray()).toEqual([0.25, 0]);
+            app.backgroundImageMotion.mode = 'kenBurns';
+            app.backgroundImageZoom = 1;
             ctx.renderer.value.domElement = { width: 1000, height: 1000 };
             runtime.updateBackground();
             expect(onBackgroundImageCoverZoom).toHaveBeenLastCalledWith(1.25);

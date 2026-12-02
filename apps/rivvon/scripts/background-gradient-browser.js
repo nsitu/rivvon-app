@@ -210,6 +210,23 @@ window.backgroundGradientTest = (async () => {
                     }
                 }
                 app.backgroundTextureVerticalAlignment = 0.5;
+                renderer.setSize(96, 64); camera.aspect = 1.5; camera.updateProjectionMatrix();
+                app.backgroundImageZoom = 0.9;
+                app.backgroundImageMotion = {
+                    mode: 'kenBurns', startPosition: 'topCenter', endPosition: 'bottomCenter', startZoom: 0.85, endZoom: 1,
+                };
+                const loop = { backgroundLoopDuration: 4 };
+                const start = draw(0, loop);
+                const end = draw(2, loop);
+                const center = (32 * 96 + 48) * 4;
+                assert(start[center] > start[center + 2] + 20 && end[center + 2] > end[center] + 20,
+                    'Ken Burns did not pan from the top band to the bottom band');
+                assert(mae(draw(1, loop), draw(3, loop)) < 0.1, 'Ken Burns did not retrace its path');
+                assert(mae(start, draw(4, loop)) < 0.1, 'Ken Burns loop did not return to its first frame');
+                const exportedEnd = draw(2, { blurMode: 'export', width: 96, height: 64, backgroundImageMotionDuration: 4 });
+                assert(mae(end, exportedEnd) < 0.1, 'Ken Burns preview and export framed the same time differently');
+                app.backgroundImageMotion = { mode: 'off' };
+                app.backgroundImageZoom = 0;
             } finally {
                 THREE.TextureLoader.prototype.load = loadTexture;
                 renderer.setSize(96, 64); camera.aspect = 1.5; camera.updateProjectionMatrix();
@@ -328,12 +345,40 @@ window.backgroundGradientTest = (async () => {
         await nextTick();
         const zoom = findZoom();
         assert(zoom?.getAttribute('aria-valuetext') === '40%', 'Image zoom should start at fill');
+        const findMotion = () => host.querySelector('[role="combobox"][id$="background-image-motion"]');
+        assert(!findMotion(), 'Image motion requires zoom above fill');
         zoom.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
         await nextTick();
         assert(store.backgroundImageZoom === 1 && zoom.getAttribute('aria-valuetext') === '100%', 'Image zoom cannot reach 100%');
-        zoom.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+        const motion = findMotion();
+        assert(motion, 'Image motion control is missing when zoomed in');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
         await nextTick();
-        assert(store.backgroundImageZoom === 0 && zoom.getAttribute('aria-valuetext') === '40%', 'Image zoom cannot return to fill');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+        await nextTick();
+        assert(store.backgroundImageMotion.mode === 'kenBurns', 'Ken Burns could not be selected with the keyboard');
+        assert(!findZoom(), 'Static zoom should be replaced by the Ken Burns endpoints');
+        for (const endpoint of ['start', 'end']) {
+            const position = host.querySelector(`[role="combobox"][id$="${endpoint}Position"]`);
+            const slider = host.querySelector(`[role="slider"][aria-labelledby$="${endpoint}Zoom"]`);
+            assert(position && slider, `${endpoint} Ken Burns controls are missing`);
+            position.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+            await nextTick();
+            const positions = document.getElementById(position.getAttribute('aria-controls')).querySelectorAll('[role="option"]');
+            assert(positions.length === 9, 'Ken Burns positions should contain nine distinct anchors');
+            position.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+            position.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+            slider.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+            await nextTick();
+            assert(store.backgroundImageMotion[`${endpoint}Position`] === 'topLeft' && slider.getAttribute('aria-valuetext') === '40%',
+                `${endpoint} Ken Burns controls did not respond to the keyboard`);
+        }
+        store.setBackgroundImageMotion({ mode: 'off' });
+        await nextTick();
+        findZoom().dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+        await nextTick();
+        assert(store.backgroundImageZoom === 0 && findZoom().getAttribute('aria-valuetext') === '40%', 'Image zoom cannot return to fill');
         store.backgroundImageCoverZoom = 1.2;
         await nextTick();
         assert(!findZoom(), 'Zoom should be hidden when fill exceeds 100%');

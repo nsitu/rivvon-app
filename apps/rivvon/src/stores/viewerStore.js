@@ -1,5 +1,6 @@
 import { normalizeBlendMode, normalizeBlendStrength } from '../../../../packages/shared-types/src/blendModes.js';
 import { normalizeBackgroundSource } from '../../../../packages/shared-types/src/backgroundMediaSource.js';
+import { normalizeBackgroundImageMotion } from '../../../../packages/shared-types/src/backgroundImageMotion.js';
 // src/stores/viewerStore.js
 // Pinia store for rivvon viewer state
 
@@ -822,6 +823,7 @@ function getToolbarSettingsDefaults() {
         backgroundTextureSaturation: DEFAULT_SATURATION,
         backgroundTextureVerticalAlignment: DEFAULT_BACKGROUND_TEXTURE_VERTICAL_ALIGNMENT,
         backgroundImageZoom: 0,
+        backgroundImageMotion: normalizeBackgroundImageMotion(),
         backgroundBaseEnabled: DEFAULT_BACKGROUND_BASE_ENABLED,
         backgroundSphericalLayersEnabled: DEFAULT_BACKGROUND_SPHERICAL_LAYERS_ENABLED,
         backgroundCurvature: DEFAULT_BACKGROUND_CURVATURE,
@@ -1170,6 +1172,7 @@ export const useViewerStore = defineStore("viewer", {
       backgroundTextureSaturation: normalizeSaturation(readViewerPreferences().backgroundTextureSaturation),
       backgroundTextureVerticalAlignment: normalizeBackgroundTextureVerticalAlignment(readViewerPreferences().backgroundTextureVerticalAlignment),
       backgroundImageZoom: normalizeBackgroundImageZoom(readViewerPreferences().backgroundImageZoom),
+      backgroundImageMotion: normalizeBackgroundImageMotion(readViewerPreferences().backgroundImageMotion),
       backgroundImageCoverZoom: null,
       backgroundBaseEnabled: normalizeViewerBooleanPreference(
         readViewerPreferences().backgroundBaseEnabled,
@@ -1868,6 +1871,11 @@ export const useViewerStore = defineStore("viewer", {
       writeViewerPreferences({ backgroundImageZoom: this.backgroundImageZoom });
     },
 
+    setBackgroundImageMotion(patch) {
+      this.backgroundImageMotion = normalizeBackgroundImageMotion({ ...this.backgroundImageMotion, ...patch });
+      writeViewerPreferences({ backgroundImageMotion: this.backgroundImageMotion });
+    },
+
     setBackgroundBaseEnabled(enabled) {
       const nextValue = !!enabled;
       this.backgroundBaseEnabled = nextValue;
@@ -2131,6 +2139,7 @@ export const useViewerStore = defineStore("viewer", {
         backgroundTextureSaturation: this.backgroundTextureSaturation,
         backgroundTextureVerticalAlignment: this.backgroundTextureVerticalAlignment,
         backgroundImageZoom: this.backgroundImageZoom,
+        backgroundImageMotion: { ...this.backgroundImageMotion },
         backgroundBaseEnabled: this.backgroundBaseEnabled,
         backgroundSphericalLayersEnabled:
           this.backgroundSphericalLayersEnabled,
@@ -2299,6 +2308,7 @@ sphericalProjectionVerticalWrapAuto:
         this.backgroundTextureSaturation !== original.backgroundTextureSaturation ||
         this.backgroundTextureVerticalAlignment !== original.backgroundTextureVerticalAlignment ||
         this.backgroundImageZoom !== original.backgroundImageZoom ||
+        JSON.stringify(this.backgroundImageMotion) !== JSON.stringify(original.backgroundImageMotion) ||
         this.backgroundBaseEnabled !== original.backgroundBaseEnabled ||
         this.backgroundSphericalLayersEnabled !==
           original.backgroundSphericalLayersEnabled ||

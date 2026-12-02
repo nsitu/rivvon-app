@@ -13,6 +13,13 @@ export function normalizeBackgroundCycleDuration(value) {
 
 const modulo = (value, divisor) => ((value % divisor) + divisor) % divisor;
 
+export function getBackgroundImageMotionWeight(timeSeconds, loopDuration) {
+    if (!(loopDuration > 0) || !Number.isFinite(loopDuration) || !Number.isFinite(timeSeconds)) return 0;
+    // A cosine eases to a stop at both endpoints, including the loop seam.
+    const phase = modulo(timeSeconds, loopDuration) / loopDuration;
+    return (1 - Math.cos(2 * Math.PI * phase)) / 2;
+}
+
 // Shared with export. Camera alignment follows the existing export duration policy.
 export function alignSceneLoopDuration(cameraDuration, materialDuration, fps = 30) {
     if (!(cameraDuration > 0) || !(materialDuration > 0)) return cameraDuration;

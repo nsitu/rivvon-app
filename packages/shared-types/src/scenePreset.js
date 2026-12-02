@@ -1,5 +1,6 @@
 import { BLEND_MODES } from './blendModes.js';
 import { normalizeBackgroundSource } from './backgroundMediaSource.js';
+import { DEFAULT_BACKGROUND_IMAGE_MOTION, normalizeBackgroundImageMotion } from './backgroundImageMotion.js';
 import { normalizeSvgNodes } from './svgNodes.js';
 import { DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES, DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES, MIN_ARTWORK_TILT_DEGREES, MAX_ARTWORK_TILT_DEGREES } from './artworkTilt.js';
 import { DEFAULT_BACKGROUND_MODE, DEFAULT_BACKGROUND_GRADIENT_INFLUENCE, DEFAULT_BACKGROUND_GRADIENT_FALLOFF } from './backgroundGradient.js';
@@ -33,6 +34,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     backgroundTextureGradientMapStops: [{ position: 0, color: '#000000' }, { position: 0.5, color: '#ff7a00' }, { position: 1, color: '#ffffff' }],
     backgroundTextureContrast: 1, backgroundTextureSaturation: 1,
     backgroundTextureVerticalAlignment: 0.5, backgroundImageZoom: 0,
+    backgroundImageMotion: DEFAULT_BACKGROUND_IMAGE_MOTION,
     backgroundSphericalLayersEnabled: false, backgroundCurvature: 0.6,
     backgroundWaterEnabled: false, backgroundWaterColor: '#66c7d8', backgroundWaterFlow: 35,
     backgroundWaterScale: 8, backgroundWaterSpeed: 1, backgroundWaterStrength: 0.28,
@@ -115,6 +117,8 @@ export function normalizeArtworkSettings(input = {}) {
         const value = input[key] ?? clone(fallback);
         if (key === 'backgroundTextureSource') {
             result[key] = normalizeBackgroundSource(input[key], input.backgroundTexture);
+        } else if (key === 'backgroundImageMotion') {
+            result[key] = normalizeBackgroundImageMotion(value);
         } else if (key === 'gradientMapStops' || key === 'backgroundTextureGradientMapStops') {
             if (!Array.isArray(value) || value.length < 2 || value.length > 8) throw new Error('Invalid gradient map');
             const ids = new Set();

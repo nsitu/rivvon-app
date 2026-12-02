@@ -257,6 +257,17 @@ describe('scene video export timing and restoration', () => {
         expect(deps.renderScene.mock.calls.at(-1)[0].timeSeconds).toBeCloseTo(11 / 30);
     });
 
+    it.each([
+        [{ loopCount: 2 }, 13, 2],
+        [{ duration: 0.21 }, 7, 1],
+    ])('fits image pan and zoom to the encoded frames for %j', async (options, frames, loops) => {
+        const { ctx, deps, exporter } = fixture();
+        ctx.tileManager.value.getSeamlessLoopDuration = () => 0.21;
+        await exporter.exportVideo({ fps: 30, ...options });
+        expect(deps.renderScene.mock.calls).toHaveLength(frames);
+        expect(deps.renderScene.mock.calls[0][0].backgroundImageMotionDuration).toBeCloseTo(frames / 30 / loops);
+    });
+
     it('includes slower artwork motion in the synchronized export period', async () => {
         const { ctx, deps, exporter } = fixture();
         ctx.tileManager.value.getSeamlessLoopDuration = () => 0.2;

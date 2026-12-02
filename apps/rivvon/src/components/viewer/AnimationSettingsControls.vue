@@ -4,6 +4,7 @@
     import Select from 'primevue/select';
     import Slider from 'primevue/slider';
     import { BLEND_MODE_OPTIONS } from '../../../../../packages/shared-types/src/blendModes.js';
+    import { BACKGROUND_IMAGE_POSITIONS } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
     import { MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED } from '../../../../../packages/shared-types/src/scenePreset.js';
     import ToggleSwitch from 'primevue/toggleswitch';
     import GradientMapEditor from './GradientMapEditor.vue';
@@ -237,15 +238,29 @@
     const backgroundImageCoverZoom = computed(() => app.backgroundImageCoverZoom);
     const showBackgroundImageZoom = computed(() => activeBackgroundMedia.value === 'image'
         && backgroundImageCoverZoom.value !== null && backgroundImageCoverZoom.value < 1);
-    const backgroundImageZoom = computed(() => Math.max(backgroundImageCoverZoom.value, app.backgroundImageZoom));
-    const backgroundImageZoomLabel = computed(() => `${(backgroundImageZoom.value * 100).toFixed(1).replace(/\.0$/, '')}%`);
+    const showBackgroundImageMotion = computed(() => showBackgroundImageZoom.value
+        && (app.backgroundImageZoom > backgroundImageCoverZoom.value || app.backgroundImageMotion.mode === 'kenBurns'));
+    const kenBurnsEnabled = computed(() => showBackgroundImageMotion.value && app.backgroundImageMotion.mode === 'kenBurns');
+    const backgroundImageMotionOptions = [
+        { label: 'Off', value: 'off' },
+        { label: 'Ken Burns', value: 'kenBurns' },
+    ];
+    const backgroundImagePositionOptions = Object.entries(BACKGROUND_IMAGE_POSITIONS)
+        .map(([value, { label }]) => ({ label, value }));
+    const backgroundImageMotionEndpoints = [
+        { label: 'Start', position: 'startPosition', zoom: 'startZoom' },
+        { label: 'End', position: 'endPosition', zoom: 'endZoom' },
+    ];
+    const effectiveImageZoom = (zoom) => Math.max(backgroundImageCoverZoom.value, zoom);
+    const imageZoomLabel = (zoom) => `${(effectiveImageZoom(zoom) * 100).toFixed(1).replace(/\.0$/, '')}%`;
+    // Even slider steps across the available range give exact Fill and 100% endpoints.
+    const imageZoomToSlider = (zoom) => (effectiveImageZoom(zoom) - backgroundImageCoverZoom.value)
+        / (1 - backgroundImageCoverZoom.value) * 100;
+    const imageZoomFromSlider = (value) => value === 0 ? 0
+        : backgroundImageCoverZoom.value + (1 - backgroundImageCoverZoom.value) * value / 100;
     const backgroundImageZoomModel = computed({
-        // Even slider steps across the available range give exact Fill and 100% endpoints.
-        get: () => showBackgroundImageZoom.value
-            ? 100 * (backgroundImageZoom.value - backgroundImageCoverZoom.value) / (1 - backgroundImageCoverZoom.value)
-            : 0,
-        set: (value) => app.setBackgroundImageZoom(value === 0 ? 0
-            : backgroundImageCoverZoom.value + (1 - backgroundImageCoverZoom.value) * value / 100),
+        get: () => showBackgroundImageZoom.value ? imageZoomToSlider(app.backgroundImageZoom) : 0,
+        set: (value) => app.setBackgroundImageZoom(imageZoomFromSlider(value)),
     });
 
     const backgroundTextureGradientMapModel = computed({
@@ -949,22 +964,22 @@
                             <div class="tools-slider-note">0% uses Normal; 100% applies the selected blend fully.</div>
                         </div>
 
-                        <div v-if="showBackgroundImageZoom" class="tools-slider-block">
+                        <div v-if="showBackgroundImageZoom && !kenBurnsEnabled" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <span class="tools-slider-label" :id="getInputId('background-image-zoom-label')">Zoom</span>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundImageZoomLabel }}</span>
+                                <span class="tools-hint tools-slider-hint">{{ imageZoomLabel(app.backgroundImageZoom) }}</span>
                             </div>
                             <Slider
                                 v-model="backgroundImageZoomModel"
                                 :min="0" :max="100" :step="1"
                                 :disabled="disabled || app.isApplyingBackgroundImage"
                                 :aria-labelledby="getInputId('background-image-zoom-label')"
-                                :pt="{ handle: { 'aria-valuetext': backgroundImageZoomLabel } }"
+                                :pt="{ handle: { 'aria-valuetext': imageZoomLabel(app.backgroundImageZoom) } }"
                             />
                             <div class="tools-slider-caption"><span>Fill</span><span>100%</span></div>
                         </div>
 
-                        <div class="tools-slider-block">
+                        <div v-if="!kenBurnsEnabled" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <label class="tools-slider-label" :for="getInputId('static-texture-vertical-alignment')">Vertical Alignment</label>
                                 <span class="tools-hint tools-slider-hint">{{ Math.round(app.backgroundTextureVerticalAlignment * 100) }}%</span>
@@ -978,6 +993,49 @@
                             />
                             <div class="tools-slider-caption"><span>Top</span><span>Bottom</span></div>
                         </div>
+
+                        <div v-if="showBackgroundImageMotion" class="tools-select-block">
+                            <label class="tools-select-label" :for="getInputId('background-image-motion')">Pan / Zoom Animation</label>
+                            <Select
+                                :input-id="getInputId('background-image-motion')"
+                                :model-value="app.backgroundImageMotion.mode"
+                                :options="backgroundImageMotionOptions"
+                                option-label="label" option-value="value" class="tools-select"
+                                :disabled="disabled || app.isApplyingBackgroundImage"
+                                @update:model-value="app.setBackgroundImageMotion({ mode: $event })"
+                            />
+                        </div>
+
+                        <template v-if="kenBurnsEnabled">
+                            <template v-for="endpoint in backgroundImageMotionEndpoints" :key="endpoint.position">
+                                <div class="tools-select-block">
+                                    <label class="tools-select-label" :for="getInputId(endpoint.position)">{{ endpoint.label }} Position</label>
+                                    <Select
+                                        :input-id="getInputId(endpoint.position)"
+                                        :model-value="app.backgroundImageMotion[endpoint.position]"
+                                        :options="backgroundImagePositionOptions"
+                                        option-label="label" option-value="value" class="tools-select"
+                                        :disabled="disabled || app.isApplyingBackgroundImage"
+                                        @update:model-value="app.setBackgroundImageMotion({ [endpoint.position]: $event })"
+                                    />
+                                </div>
+                                <div class="tools-slider-block">
+                                    <div class="tools-slider-head">
+                                        <span class="tools-slider-label" :id="getInputId(endpoint.zoom)">{{ endpoint.label }} Zoom</span>
+                                        <span class="tools-hint tools-slider-hint">{{ imageZoomLabel(app.backgroundImageMotion[endpoint.zoom]) }}</span>
+                                    </div>
+                                    <Slider
+                                        :model-value="imageZoomToSlider(app.backgroundImageMotion[endpoint.zoom])"
+                                        :min="0" :max="100" :step="1"
+                                        :disabled="disabled || app.isApplyingBackgroundImage"
+                                        :aria-labelledby="getInputId(endpoint.zoom)"
+                                        :pt="{ handle: { 'aria-valuetext': imageZoomLabel(app.backgroundImageMotion[endpoint.zoom]) } }"
+                                        @update:model-value="app.setBackgroundImageMotion({ [endpoint.zoom]: imageZoomFromSlider($event) })"
+                                    />
+                                    <div class="tools-slider-caption"><span>Fill</span><span>100%</span></div>
+                                </div>
+                            </template>
+                        </template>
 
                         <div class="tools-toggle-row">
                             <label class="tools-toggle-main" :for="getInputId('static-texture-gradient-map')">

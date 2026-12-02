@@ -1181,6 +1181,7 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
             const clipPeriod = app.backgroundTextureEnabled && app.backgroundTextureSource?.kind === 'clip'
                 ? getClipExportPeriod(duration ?? seamlessLoopDuration, fps, normalizedLoopCount, duration != null) : null;
             const totalFrames = clipPeriod?.totalFrames ?? Math.ceil(exportDuration * fps);
+            const backgroundImageMotionDuration = totalFrames / fps / (duration == null ? normalizedLoopCount : 1);
             const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
             backgroundMediaExport = await sceneBackground.beginMediaExport({ targetDuration: clipPeriod?.targetDuration || exportDuration, playbackMode: app.backgroundClipPlaybackMode, signal });
             const deltaSec = 1 / fps;
@@ -1210,6 +1211,7 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
                 await backgroundMediaExport?.prepareFrame(time);
                 renderCurrentScene({ timeSeconds: time, deterministicBackground: true,
                     backgroundLoopDuration: duration != null ? duration : seamlessLoopDuration,
+                    backgroundImageMotionDuration,
                     blurMode: 'export', width, height });
                 logoPass?.render();
 
@@ -1313,7 +1315,7 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
 
     watch(
         () => [app.backgroundOverlayEnabled, app.backgroundOverlayColor, app.backgroundOverlayOpacity, app.backgroundGradientInfluence, app.backgroundGradientFalloff,
-            app.backgroundTextureBlendMode, app.backgroundTextureBlendStrength, app.backgroundTextureGradientMapEnabled, app.backgroundTextureGradientMapStops, app.backgroundTextureGradientMapMix, app.backgroundTextureContrast, app.backgroundTextureSaturation, app.backgroundTextureVerticalAlignment, app.backgroundImageZoom],
+            app.backgroundTextureBlendMode, app.backgroundTextureBlendStrength, app.backgroundTextureGradientMapEnabled, app.backgroundTextureGradientMapStops, app.backgroundTextureGradientMapMix, app.backgroundTextureContrast, app.backgroundTextureSaturation, app.backgroundTextureVerticalAlignment, app.backgroundImageZoom, app.backgroundImageMotion],
         () => {
             sceneBackground.updateBackground();
             renderCurrentScene();

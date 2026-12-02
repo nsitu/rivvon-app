@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BLEND_MODES_GLSL, createBlendNode } from './blendModes.js';
 import { getBlendModeIndex, normalizeBlendStrength } from '../../../../../packages/shared-types/src/blendModes.js';
+import { BACKGROUND_IMAGE_POSITIONS } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
 import { createGradientMapLut, serializeGradientMapStops, GRADIENT_MAP_LUT_SIZE, normalizeGradientMapMix } from './gradientMap.js';
 import { getBackgroundImageCoverZoom, getBackgroundTextureCoverScale, normalizeBackgroundImageZoom, normalizeBackgroundTextureVerticalAlignment } from './backgroundTextures.js';
 
@@ -60,7 +61,7 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null) {
     const nodeUniformSets = new Set();
     let gradientSignature = null;
 
-    function update(surfaceAspect = 1, viewWidth, viewHeight) {
+    function update(surfaceAspect = 1, viewWidth, viewHeight, motionWeight = 0) {
         uniforms.uStaticTextureBlendMode.value = getBlendModeIndex(app.backgroundTextureBlendMode, 'softLight');
         uniforms.uStaticTextureBlendStrength.value = normalizeBlendStrength(app.backgroundTextureBlendStrength);
         const image = sourceTexture?.image;
@@ -69,11 +70,27 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null) {
         const coverZoom = getBackgroundImageCoverZoom(imageWidth, imageHeight, viewWidth, viewHeight);
         const scale = uniforms.uStaticTextureUvScale.value;
         scale.set(...getBackgroundTextureCoverScale(imageWidth, imageHeight, surfaceAspect));
+        const offset = uniforms.uStaticTextureUvOffset.value;
         const zoom = normalizeBackgroundImageZoom(app.backgroundImageZoom);
-        if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
-        const alignment = normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment);
-        // Image UVs run from bottom to top. 0% selects the top crop, 100% the bottom.
-        uniforms.uStaticTextureUvOffset.value.set((1 - scale.x) * 0.5, (1 - scale.y) * (1 - alignment));
+        const motion = app.backgroundImageMotion;
+        if (motion?.mode === 'kenBurns' && coverZoom > 0 && coverZoom < 1) {
+            const [startX, startY] = BACKGROUND_IMAGE_POSITIONS[motion.startPosition].uv;
+            const [endX, endY] = BACKGROUND_IMAGE_POSITIONS[motion.endPosition].uv;
+            const startScale = coverZoom / Math.max(coverZoom, motion.startZoom);
+            const endScale = coverZoom / Math.max(coverZoom, motion.endZoom);
+            const { lerp } = THREE.MathUtils;
+            // Interpolate the two crop rectangles so the whole path stays within the image.
+            offset.set(
+                lerp((1 - scale.x * startScale) * startX, (1 - scale.x * endScale) * endX, motionWeight),
+                lerp((1 - scale.y * startScale) * startY, (1 - scale.y * endScale) * endY, motionWeight),
+            );
+            scale.multiplyScalar(lerp(startScale, endScale, motionWeight));
+        } else {
+            if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
+            const alignment = normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment);
+            // Image UVs run from bottom to top. 0% selects the top crop, 100% the bottom.
+            offset.set((1 - scale.x) * 0.5, (1 - scale.y) * (1 - alignment));
+        }
         uniforms.uStaticTextureContrast.value = normalizeAmount(app.backgroundTextureContrast);
         uniforms.uStaticTextureSaturation.value = normalizeAmount(app.backgroundTextureSaturation);
         uniforms.uStaticTextureGradientMapEnabled.value = !!app.backgroundTextureGradientMapEnabled;

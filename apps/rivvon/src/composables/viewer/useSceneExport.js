@@ -807,6 +807,8 @@ export function useSceneExport(ctx, deps = {}) {
         const clipPeriod = ctx.app.backgroundTextureEnabled && ctx.app.backgroundTextureSource?.kind === 'clip'
             ? getClipExportPeriod(backgroundLoopDuration, fps, normalizedLoopCount, duration != null) : null;
         const totalFrames = clipPeriod?.totalFrames ?? Math.ceil(exportDuration * fps);
+        // Align the pan/zoom seam to the encoded frame count, including rounded durations.
+        const backgroundImageMotionDuration = totalFrames / fps / (duration == null ? normalizedLoopCount : 1);
         const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
         const progress = createVideoExportProgress({ totalFrames: renderedFrames, onProgress, onStatus });
 
@@ -971,6 +973,7 @@ export function useSceneExport(ctx, deps = {}) {
 
                 const frameOptions = {
                     backgroundLoopDuration,
+                    backgroundImageMotionDuration,
                     blurMode: 'export',
                     width,
                     height,

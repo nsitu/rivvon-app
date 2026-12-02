@@ -18,6 +18,7 @@ import {
 } from "../../modules/viewer/backgroundGradient.js";
 import {
   createBackgroundLayerTimeline,
+  getBackgroundImageMotionWeight,
   getBackgroundLayerFrame,
   getBackgroundSceneLoopDuration,
   normalizeBackgroundCycleDuration,
@@ -578,10 +579,12 @@ export function useSceneBackground(ctx) {
       const disposeRuntime = runtime.dispose;
       const updateRuntime = runtime.update;
       runtime.update = (renderOptions = {}) => {
-        const clipPeriod = ctx.app.backgroundClipPreviewDuration || renderOptions.backgroundLoopDuration || getBackgroundSceneLoopDuration(ctx);
+        const sceneLoopDuration = renderOptions.backgroundLoopDuration || getBackgroundSceneLoopDuration(ctx);
+        const clipPeriod = ctx.app.backgroundClipPreviewDuration || sceneLoopDuration;
+        const timeSeconds = renderOptions.timeSeconds ?? ctx.getBackgroundTime?.() ?? getBackgroundTimeSeconds();
         if (textureLease?.duration && ctx.getBackgroundTime) ctx.app.backgroundClipLiveDuration = clipPeriod;
         textureLease?.update?.({
-          timeSeconds: Math.max(0, (renderOptions.timeSeconds ?? ctx.getBackgroundTime?.() ?? getBackgroundTimeSeconds()) - (clipTimeOrigin || 0)),
+          timeSeconds: Math.max(0, timeSeconds - (clipTimeOrigin || 0)),
           targetDuration: clipPeriod,
           playbackMode: ctx.app.backgroundClipPlaybackMode,
           paused: ctx.app.backgroundClipPaused,
@@ -592,9 +595,12 @@ export function useSceneBackground(ctx) {
           ? (camera.right - camera.left) / (camera.top - camera.bottom)
           : camera.aspect;
         const canvas = ctx.renderer.value.domElement;
+        const motionWeight = ctx.app.backgroundImageMotion?.mode === 'kenBurns'
+          ? getBackgroundImageMotionWeight(timeSeconds, renderOptions.backgroundImageMotionDuration ?? sceneLoopDuration)
+          : 0;
         const coverZoom = isBackgroundVideo
           ? textureAdjustments.update(aspect)
-          : textureAdjustments.update(aspect, renderOptions.width ?? canvas?.width, renderOptions.height ?? canvas?.height);
+          : textureAdjustments.update(aspect, renderOptions.width ?? canvas?.width, renderOptions.height ?? canvas?.height, motionWeight);
         updateRuntime(renderOptions);
         if (renderOptions.blurMode !== 'export') ctx.onBackgroundImageCoverZoom?.(coverZoom);
       };

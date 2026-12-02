@@ -573,6 +573,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         () => app.backgroundTextureGradientMapMix,
         () => app.backgroundTextureVerticalAlignment,
         () => app.backgroundImageZoom,
+        () => app.backgroundImageMotion,
         () => app.backgroundTextureSource,
         () => app.backgroundTextureBlendMode,
         () => app.backgroundTextureBlendStrength,

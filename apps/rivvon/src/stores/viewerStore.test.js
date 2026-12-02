@@ -246,6 +246,23 @@ describe('viewer preferences', () => {
         expect(store.backgroundTextureSource.kind).toBe('builtin');
     });
 
+    it('persists image motion endpoints in viewer preferences and artwork settings', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.setBackgroundImageMotion({ mode: 'kenBurns', startPosition: 'bottomCenter', endZoom: 0.85 });
+        const artwork = store.getArtworkSettingsSnapshot();
+        expect(artwork.backgroundImageMotion).toMatchObject({ mode: 'kenBurns', startPosition: 'bottomCenter', endZoom: 0.85 });
+        expect(store.hasToolsPanelChanges()).toBe(true);
+
+        setActivePinia(createPinia());
+        const restored = useViewerStore();
+        expect(restored.backgroundImageMotion).toEqual(artwork.backgroundImageMotion);
+        restored.resetToolbarSettingsToDefaults('Background');
+        expect(restored.backgroundImageMotion.mode).toBe('off');
+        restored.applyArtworkSettingsSnapshot(artwork);
+        expect(restored.backgroundImageMotion).toEqual(artwork.backgroundImageMotion);
+    });
+
     it.each(['gradientMapMix', 'backgroundTextureGradientMapMix', 'artworkBlendStrength', 'backgroundTextureBlendStrength'])('persists and restores independent %s including zero and legacy defaults', key => {
         const store = useViewerStore();
         const setter = `set${key[0].toUpperCase()}${key.slice(1)}`;
