@@ -321,6 +321,11 @@ window.backgroundGradientTest = (async () => {
         store.setBackgroundTextureEnabled(true);
         store.setBackgroundTextureGradientMapEnabled(true);
         await nextTick();
+        const imageToggle = host.querySelector('[role="switch"][id$="background-image"]').closest('.tools-toggle-row');
+        const videoToggle = host.querySelector('[role="switch"][id$="background-clip"]').closest('.tools-toggle-row');
+        const imageControls = imageToggle.nextElementSibling;
+        assert(imageControls.classList.contains('tools-background-subitems') && imageControls.nextElementSibling === videoToggle
+            && imageControls.querySelector('button')?.textContent.includes('Change image'), 'Image controls should sit under the image toggle before the video toggle');
         await checkBlendMenu(host, 'static-image-blend', 'backgroundTextureBlendMode');
         store.setBackgroundTextureBlendMode('multiply');
         await nextTick();
@@ -346,12 +351,18 @@ window.backgroundGradientTest = (async () => {
         const zoom = findZoom();
         assert(zoom?.getAttribute('aria-valuetext') === '40%', 'Image zoom should start at fill');
         const findMotion = () => host.querySelector('[role="combobox"][id$="background-image-motion"]');
-        assert(!findMotion(), 'Image motion requires zoom above fill');
+        const motion = findMotion();
+        assert(motion?.textContent.includes('Static'), 'Pan / Zoom should default to Static');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+        await nextTick();
+        const motionOptions = document.getElementById(motion.getAttribute('aria-controls')).querySelectorAll('[role="option"]');
+        assert(motionOptions[1]?.textContent.includes('Ken Burns') && motionOptions[1].getAttribute('aria-disabled') === 'true',
+            'Ken Burns should require zoom above fill');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+        await nextTick();
         zoom.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
         await nextTick();
         assert(store.backgroundImageZoom === 1 && zoom.getAttribute('aria-valuetext') === '100%', 'Image zoom cannot reach 100%');
-        const motion = findMotion();
-        assert(motion, 'Image motion control is missing when zoomed in');
         motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
         await nextTick();
         motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
@@ -385,11 +396,11 @@ window.backgroundGradientTest = (async () => {
         store.backgroundImageCoverZoom = 0.4;
         store.setBackgroundTextureSource({ kind: 'clip', id: 'test-clip' });
         await nextTick();
-        assert(!findZoom(), 'Zoom should be hidden for video');
-        store.setBackgroundTextureSource({ kind: 'builtin', id: 'card' });
-        await nextTick();
+        assert(!findZoom() && !findMotion(), 'Image Pan / Zoom should be hidden for video');
+        assert(videoToggle.nextElementSibling.classList.contains('tools-background-subitems')
+            && videoToggle.nextElementSibling.querySelector('button')?.textContent.includes('Change video'), 'Video controls should sit under the video toggle');
         const alignment = host.querySelector('[role="slider"][aria-label="Static texture vertical alignment"]');
-        assert(alignment && store.backgroundTextureVerticalAlignment === 0.5, 'Static vertical alignment did not default to center');
+        assert(alignment && store.backgroundTextureVerticalAlignment === 0.5, 'Video vertical alignment did not default to center');
         alignment.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
         await nextTick();
         assert(store.backgroundTextureVerticalAlignment === 0, 'Vertical alignment keyboard Home did not select top');
@@ -400,6 +411,17 @@ window.backgroundGradientTest = (async () => {
         await nextTick();
         assert(store.backgroundTextureVerticalAlignment === 0.99, 'Vertical alignment keyboard step failed');
         assert(alignment.getBoundingClientRect().right <= host.getBoundingClientRect().right + 1, 'Vertical alignment slider overflows narrow panel');
+        store.setBackgroundTextureSource({ kind: 'builtin', id: 'card' });
+        await nextTick();
+        const anchor = host.querySelector('[role="combobox"][id$="background-image-anchor"]');
+        assert(anchor?.textContent.includes('Saved alignment (99%)'), 'Static Anchor should preserve earlier vertical alignment settings');
+        anchor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+        await nextTick();
+        anchor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+        anchor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+        await nextTick();
+        assert(store.backgroundImageMotion.staticPosition === 'topLeft' && anchor.textContent.includes('Top left'),
+            'Static Anchor did not select a crop position with the keyboard');
         for (const [label, key] of [['Static texture contrast', 'backgroundTextureContrast'], ['Static texture saturation', 'backgroundTextureSaturation']]) {
             const slider = host.querySelector(`[role="slider"][aria-label="${label}"]`);
             assert(slider, `${label} is missing its accessible slider name`);

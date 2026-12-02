@@ -565,7 +565,7 @@ export function useSceneBackground(ctx) {
     const isWebGPU = ctx.app.rendererType === "webgpu";
     let runtime = null;
     let gradientCache = null;
-    const textureAdjustments = createBackgroundTextureAdjustments(ctx.app, textureOverlay);
+    const textureAdjustments = createBackgroundTextureAdjustments(ctx.app, textureOverlay, { isVideo: isBackgroundVideo });
 
     try {
       if (ctx.app.backgroundMode === 'gradient') {

@@ -79,8 +79,15 @@ describe('background replacement transactions', () => {
             runtime.updateBackground({ timeSeconds: 8 });
             expect(scale.toArray()).toEqual([0.5, 1]);
             expect(offset.toArray()).toEqual([0.25, 0]);
-            app.backgroundImageMotion.mode = 'kenBurns';
             app.backgroundImageZoom = 1;
+            app.backgroundImageMotion.staticPosition = 'bottomRight';
+            runtime.updateBackground();
+            expect(scale.toArray()).toEqual([0.25, 0.5]);
+            expect(offset.toArray()).toEqual([0.75, 0]);
+            app.backgroundImageMotion.staticPosition = 'topLeft';
+            runtime.updateBackground();
+            expect(offset.toArray()).toEqual([0, 0.5]);
+            app.backgroundImageMotion.mode = 'kenBurns';
             ctx.renderer.value.domElement = { width: 1000, height: 1000 };
             runtime.updateBackground();
             expect(onBackgroundImageCoverZoom).toHaveBeenLastCalledWith(1.25);

@@ -13,6 +13,7 @@ export const BACKGROUND_IMAGE_POSITIONS = {
 
 export const DEFAULT_BACKGROUND_IMAGE_MOTION = Object.freeze({
     mode: 'off',
+    staticPosition: null,
     startPosition: 'topLeft',
     endPosition: 'bottomRight',
     startZoom: 0,
@@ -25,6 +26,7 @@ export function normalizeBackgroundImageMotion(value) {
     const zoom = (key) => Number.isFinite(value?.[key]) ? Math.max(0, Math.min(1, value[key])) : defaults[key];
     return {
         mode: value?.mode === 'kenBurns' ? 'kenBurns' : defaults.mode,
+        staticPosition: position('staticPosition'),
         startPosition: position('startPosition'),
         endPosition: position('endPosition'),
         startZoom: zoom('startZoom'),

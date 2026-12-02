@@ -238,15 +238,24 @@
     const backgroundImageCoverZoom = computed(() => app.backgroundImageCoverZoom);
     const showBackgroundImageZoom = computed(() => activeBackgroundMedia.value === 'image'
         && backgroundImageCoverZoom.value !== null && backgroundImageCoverZoom.value < 1);
-    const showBackgroundImageMotion = computed(() => showBackgroundImageZoom.value
-        && (app.backgroundImageZoom > backgroundImageCoverZoom.value || app.backgroundImageMotion.mode === 'kenBurns'));
-    const kenBurnsEnabled = computed(() => showBackgroundImageMotion.value && app.backgroundImageMotion.mode === 'kenBurns');
-    const backgroundImageMotionOptions = [
-        { label: 'Off', value: 'off' },
-        { label: 'Ken Burns', value: 'kenBurns' },
-    ];
+    const kenBurnsEnabled = computed(() => app.backgroundImageMotion.mode === 'kenBurns');
+    const backgroundImageMotionOptions = computed(() => [
+        { label: 'Static', value: 'off' },
+        {
+            label: 'Ken Burns', value: 'kenBurns',
+            disabled: !kenBurnsEnabled.value && (!showBackgroundImageZoom.value
+                || app.backgroundImageZoom <= backgroundImageCoverZoom.value),
+        },
+    ]);
     const backgroundImagePositionOptions = Object.entries(BACKGROUND_IMAGE_POSITIONS)
         .map(([value, { label }]) => ({ label, value }));
+    const verticalAnchors = new Map([[0, 'topCenter'], [0.5, 'center'], [1, 'bottomCenter']]);
+    const legacyImageAnchor = computed(() => verticalAnchors.get(app.backgroundTextureVerticalAlignment));
+    const staticImagePosition = computed(() => app.backgroundImageMotion.staticPosition ?? legacyImageAnchor.value ?? 'legacy');
+    const staticImagePositionOptions = computed(() => legacyImageAnchor.value ? backgroundImagePositionOptions : [
+        ...backgroundImagePositionOptions,
+        { label: `Saved alignment (${Math.round(app.backgroundTextureVerticalAlignment * 100)}%)`, value: 'legacy' },
+    ]);
     const backgroundImageMotionEndpoints = [
         { label: 'Start', position: 'startPosition', zoom: 'startZoom' },
         { label: 'End', position: 'endPosition', zoom: 'endZoom' },
@@ -687,7 +696,7 @@
 
                     <div
                         v-if="backgroundBaseModel"
-                        class="tools-background-base-subitems"
+                        class="tools-background-subitems"
                     >
                         <div
                             v-if="textureAnimationModel && backgroundLayerCount > 1"
@@ -922,8 +931,8 @@
                     </div>
                 </div>
 
-                <div class="tools-background-independent-subitems">
-                    <div v-for="option in backgroundMediaOptions" :key="option.kind" class="tools-toggle-row">
+                <template v-for="option in backgroundMediaOptions" :key="option.kind">
+                    <div class="tools-toggle-row">
                         <label
                             class="tools-toggle-main"
                             :for="getInputId('background-' + option.kind)"
@@ -943,7 +952,7 @@
                         </div>
                     </div>
 
-                    <div v-if="activeBackgroundMedia">
+                    <div v-if="activeBackgroundMedia === option.kind" class="tools-background-subitems">
                         <BackgroundImageSelection :disabled="disabled || app.isApplyingBackgroundImage" />
                         <div class="tools-select-block">
                             <label class="tools-select-label" :for="getInputId('static-image-blend')">Blend</label>
@@ -964,6 +973,18 @@
                             <div class="tools-slider-note">0% uses Normal; 100% applies the selected blend fully.</div>
                         </div>
 
+                        <div v-if="option.kind === 'image'" class="tools-select-block">
+                            <label class="tools-select-label" :for="getInputId('background-image-motion')">Pan / Zoom</label>
+                            <Select
+                                :input-id="getInputId('background-image-motion')"
+                                :model-value="app.backgroundImageMotion.mode"
+                                :options="backgroundImageMotionOptions"
+                                option-label="label" option-value="value" option-disabled="disabled" class="tools-select"
+                                :disabled="disabled || app.isApplyingBackgroundImage"
+                                @update:model-value="app.setBackgroundImageMotion({ mode: $event })"
+                            />
+                        </div>
+
                         <div v-if="showBackgroundImageZoom && !kenBurnsEnabled" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <span class="tools-slider-label" :id="getInputId('background-image-zoom-label')">Zoom</span>
@@ -979,7 +1000,19 @@
                             <div class="tools-slider-caption"><span>Fill</span><span>100%</span></div>
                         </div>
 
-                        <div v-if="!kenBurnsEnabled" class="tools-slider-block">
+                        <div v-if="option.kind === 'image' && !kenBurnsEnabled" class="tools-select-block">
+                            <label class="tools-select-label" :for="getInputId('background-image-anchor')">Anchor</label>
+                            <Select
+                                :input-id="getInputId('background-image-anchor')"
+                                :model-value="staticImagePosition"
+                                :options="staticImagePositionOptions"
+                                option-label="label" option-value="value" class="tools-select"
+                                :disabled="disabled || app.isApplyingBackgroundImage"
+                                @update:model-value="app.setBackgroundImageMotion({ staticPosition: $event })"
+                            />
+                        </div>
+
+                        <div v-if="option.kind === 'clip'" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <label class="tools-slider-label" :for="getInputId('static-texture-vertical-alignment')">Vertical Alignment</label>
                                 <span class="tools-hint tools-slider-hint">{{ Math.round(app.backgroundTextureVerticalAlignment * 100) }}%</span>
@@ -994,19 +1027,7 @@
                             <div class="tools-slider-caption"><span>Top</span><span>Bottom</span></div>
                         </div>
 
-                        <div v-if="showBackgroundImageMotion" class="tools-select-block">
-                            <label class="tools-select-label" :for="getInputId('background-image-motion')">Pan / Zoom Animation</label>
-                            <Select
-                                :input-id="getInputId('background-image-motion')"
-                                :model-value="app.backgroundImageMotion.mode"
-                                :options="backgroundImageMotionOptions"
-                                option-label="label" option-value="value" class="tools-select"
-                                :disabled="disabled || app.isApplyingBackgroundImage"
-                                @update:model-value="app.setBackgroundImageMotion({ mode: $event })"
-                            />
-                        </div>
-
-                        <template v-if="kenBurnsEnabled">
+                        <template v-if="showBackgroundImageZoom && kenBurnsEnabled">
                             <template v-for="endpoint in backgroundImageMotionEndpoints" :key="endpoint.position">
                                 <div class="tools-select-block">
                                     <label class="tools-select-label" :for="getInputId(endpoint.position)">{{ endpoint.label }} Position</label>
@@ -1097,7 +1118,9 @@
                             <div class="tools-slider-caption"><span>Grayscale</span><span>Vivid</span></div>
                         </div>
                     </div>
+                </template>
 
+                <div class="tools-background-independent-subitems">
                     <div class="tools-toggle-row">
                         <label
                             class="tools-toggle-main"
@@ -1417,19 +1440,19 @@
         color: var(--p-text-color, #fff);
     }
 
-    .tools-background-base-subitems {
+    .tools-background-subitems {
         margin: 0 0.75rem 0.25rem 1.65rem;
         padding-left: 0.4rem;
         border-left: 1px solid rgba(255, 255, 255, 0.14);
     }
 
-    .tools-background-base-subitems .tools-toggle-row {
+    .tools-background-subitems .tools-toggle-row {
         padding-left: 0.6rem;
         padding-right: 0.25rem;
     }
 
-    .tools-background-base-subitems .tools-slider,
-    .tools-background-base-subitems .tools-slider-block {
+    .tools-background-subitems .tools-slider,
+    .tools-background-subitems .tools-slider-block {
         padding-left: 0.6rem;
         padding-right: 0.25rem;
     }

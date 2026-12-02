@@ -40,7 +40,7 @@ const normalizeAmount = value => Number.isFinite(Number(value))
 
 // One LUT per background runtime, shared by its source/display materials and
 // reused across preview and export. Adjust only the static sample before blend.
-export function createBackgroundTextureAdjustments(app, sourceTexture = null) {
+export function createBackgroundTextureAdjustments(app, sourceTexture = null, { isVideo = false } = {}) {
     const gradientTexture = new THREE.DataTexture(new Uint8Array(GRADIENT_MAP_LUT_SIZE * 4), GRADIENT_MAP_LUT_SIZE, 1);
     gradientTexture.name = 'RivvonBackgroundTextureGradientMapLUT';
     gradientTexture.colorSpace = THREE.SRGBColorSpace;
@@ -89,7 +89,8 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null) {
             if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
             const alignment = normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment);
             // Image UVs run from bottom to top. 0% selects the top crop, 100% the bottom.
-            offset.set((1 - scale.x) * 0.5, (1 - scale.y) * (1 - alignment));
+            const anchor = isVideo ? null : BACKGROUND_IMAGE_POSITIONS[motion?.staticPosition]?.uv;
+            offset.set((1 - scale.x) * (anchor?.[0] ?? 0.5), (1 - scale.y) * (anchor?.[1] ?? (1 - alignment)));
         }
         uniforms.uStaticTextureContrast.value = normalizeAmount(app.backgroundTextureContrast);
         uniforms.uStaticTextureSaturation.value = normalizeAmount(app.backgroundTextureSaturation);

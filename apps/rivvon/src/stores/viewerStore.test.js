@@ -249,9 +249,11 @@ describe('viewer preferences', () => {
     it('persists image motion endpoints in viewer preferences and artwork settings', () => {
         const store = useViewerStore();
         store.captureToolsPanelOriginalState();
-        store.setBackgroundImageMotion({ mode: 'kenBurns', startPosition: 'bottomCenter', endZoom: 0.85 });
+        store.setBackgroundImageMotion({ mode: 'kenBurns', staticPosition: 'bottomLeft', startPosition: 'bottomCenter', endZoom: 0.85 });
         const artwork = store.getArtworkSettingsSnapshot();
-        expect(artwork.backgroundImageMotion).toMatchObject({ mode: 'kenBurns', startPosition: 'bottomCenter', endZoom: 0.85 });
+        expect(artwork.backgroundImageMotion).toMatchObject({
+            mode: 'kenBurns', staticPosition: 'bottomLeft', startPosition: 'bottomCenter', endZoom: 0.85,
+        });
         expect(store.hasToolsPanelChanges()).toBe(true);
 
         setActivePinia(createPinia());
