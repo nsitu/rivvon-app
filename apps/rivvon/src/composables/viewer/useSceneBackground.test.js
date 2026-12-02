@@ -18,6 +18,55 @@ function fixture(rendererType) {
 }
 
 describe('background replacement transactions', () => {
+    it.each(['webgl', 'webgpu'])('rotates a %s background once per export loop while covering every view corner', async rendererType => {
+        const loader = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation((_url, onLoad) => {
+            const texture = new Texture({ width: 1600, height: 800 });
+            onLoad(texture);
+            return texture;
+        });
+        const { runtime, ctx, app, camera } = fixture(rendererType);
+        ctx.renderer.value.domElement = { width: 1600, height: 800 };
+        app.backgroundTextureEnabled = true;
+        app.backgroundImageMotion = { mode: 'rotation' };
+        try {
+            await runtime.setBackgroundFromTileManager();
+            const draw = (timeSeconds, width, height) => {
+                runtime.updateBackground({ blurMode: 'export', width, height, timeSeconds,
+                    backgroundLoopDuration: 12, backgroundImageMotionDuration: 8 });
+                const material = camera.children[0].material;
+                const uniforms = rendererType === 'webgl' ? material.uniforms : material._staticTextureAdjustmentUniforms;
+                const { value: scale } = uniforms.uStaticTextureUvScale;
+                const { value: cross } = uniforms.uStaticTextureUvCross;
+                const { value: offset } = uniforms.uStaticTextureUvOffset;
+                return (x, y) => [x * scale.x + y * cross.x + offset.x, y * scale.y + x * cross.y + offset.y];
+            };
+            for (const [width, height] of [[1600, 800], [800, 800], [800, 1600]]) {
+                camera.aspect = width / height;
+                const start = draw(0, width, height)(0, 0);
+                const quarterTurn = draw(2, width, height);
+                expect(quarterTurn(1, 0)[0]).toBeCloseTo(quarterTurn(0, 0)[0]);
+                expect(quarterTurn(1, 0)[1]).toBeGreaterThan(quarterTurn(0, 0)[1]);
+                for (const fraction of [1 / 8, 1 / 4, 3 / 8, 1 / 2, 5 / 8, 3 / 4, 7 / 8]) {
+                    const uv = draw(fraction * 8, width, height);
+                    expect(uv(0.5, 0.5)).toEqual([expect.closeTo(0.5), expect.closeTo(0.5)]);
+                    for (const [x, y] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+                        expect(uv(x, y).every(value => value >= -1e-8 && value <= 1 + 1e-8)).toBe(true);
+                    }
+                }
+                const limitingTime = 8 * Math.atan(camera.aspect) / (2 * Math.PI);
+                expect(draw(limitingTime, width, height)(1, 1)[1]).toBeCloseTo(1);
+                expect(draw(8, width, height)(0, 0)).toEqual(start);
+            }
+            app.backgroundImageMotion = { mode: 'off' };
+            const staticUv = draw(2, 800, 1600);
+            expect(staticUv(1, 0)[1]).toBe(staticUv(0, 0)[1]);
+            expect(staticUv(1, 0)[0]).toBeGreaterThan(staticUv(0, 0)[0]);
+        } finally {
+            runtime.disposeBackground();
+            loader.mockRestore();
+        }
+    });
+
     it.each(['webgl', 'webgpu'])('zooms and pans a %s background image within its cover and native sizes', async rendererType => {
         const loader = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation((_url, onLoad) => {
             const texture = new Texture({ width: 1600, height: 800 });

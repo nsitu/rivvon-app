@@ -15,10 +15,11 @@ export const STATIC_TEXTURE_ADJUSTMENTS_GLSL = /* glsl */ `
     uniform float uStaticTextureGradientMapMix;
     uniform sampler2D uStaticTextureGradientMap;
     uniform vec2 uStaticTextureUvScale;
+    uniform vec2 uStaticTextureUvCross;
     uniform vec2 uStaticTextureUvOffset;
 
     vec2 getStaticTextureUv(vec2 uv) {
-        return uv * uStaticTextureUvScale + uStaticTextureUvOffset;
+        return uv * uStaticTextureUvScale + uv.yx * uStaticTextureUvCross + uStaticTextureUvOffset;
     }
 
     vec3 adjustStaticTexture(vec3 color) {
@@ -56,12 +57,13 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
         uStaticTextureGradientMapMix: { value: 1 },
         uStaticTextureGradientMap: { value: gradientTexture },
         uStaticTextureUvScale: { value: new THREE.Vector2(1, 1) },
+        uStaticTextureUvCross: { value: new THREE.Vector2(0, 0) },
         uStaticTextureUvOffset: { value: new THREE.Vector2(0, 0) },
     };
     const nodeUniformSets = new Set();
     let gradientSignature = null;
 
-    function update(surfaceAspect = 1, viewWidth, viewHeight, motionWeight = 0) {
+    function update(surfaceAspect = 1, viewWidth, viewHeight, motionAngle = 0) {
         uniforms.uStaticTextureBlendMode.value = getBlendModeIndex(app.backgroundTextureBlendMode, 'softLight');
         uniforms.uStaticTextureBlendStrength.value = normalizeBlendStrength(app.backgroundTextureBlendStrength);
         const image = sourceTexture?.image;
@@ -69,28 +71,32 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
         const imageHeight = image?.naturalHeight || image?.height;
         const coverZoom = getBackgroundImageCoverZoom(imageWidth, imageHeight, viewWidth, viewHeight);
         const scale = uniforms.uStaticTextureUvScale.value;
-        scale.set(...getBackgroundTextureCoverScale(imageWidth, imageHeight, surfaceAspect));
+        const cross = uniforms.uStaticTextureUvCross.value;
         const offset = uniforms.uStaticTextureUvOffset.value;
-        const zoom = normalizeBackgroundImageZoom(app.backgroundImageZoom);
         const motion = app.backgroundImageMotion;
-        if (motion?.mode === 'kenBurns' && coverZoom > 0 && coverZoom < 1) {
-            const [startX, startY] = BACKGROUND_IMAGE_POSITIONS[motion.startPosition].uv;
-            const [endX, endY] = BACKGROUND_IMAGE_POSITIONS[motion.endPosition].uv;
-            const startScale = coverZoom / Math.max(coverZoom, motion.startZoom);
-            const endScale = coverZoom / Math.max(coverZoom, motion.endZoom);
-            const { lerp } = THREE.MathUtils;
-            // Interpolate the two crop rectangles so the whole path stays within the image.
-            offset.set(
-                lerp((1 - scale.x * startScale) * startX, (1 - scale.x * endScale) * endX, motionWeight),
-                lerp((1 - scale.y * startScale) * startY, (1 - scale.y * endScale) * endY, motionWeight),
-            );
-            scale.multiplyScalar(lerp(startScale, endScale, motionWeight));
+        if (!isVideo && motion?.mode === 'rotation' && coverZoom > 0 && surfaceAspect > 0 && Number.isFinite(surfaceAspect)) {
+            // The view's corners sweep a circle. Fitting its diameter inside the
+            // shorter image side gives the smallest fixed zoom for the whole turn.
+            const imageUnitsPerViewHeight = Math.min(imageWidth, imageHeight) / Math.hypot(surfaceAspect, 1);
+            const u = imageUnitsPerViewHeight / imageWidth;
+            const v = imageUnitsPerViewHeight / imageHeight;
+            const cos = Math.cos(motionAngle), sin = Math.sin(motionAngle);
+            scale.set(cos * surfaceAspect * u, cos * v);
+            cross.set(-sin * u, sin * surfaceAspect * v);
+            offset.set((1 - scale.x - cross.x) * 0.5, (1 - scale.y - cross.y) * 0.5);
         } else {
-            if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
-            const [x, y] = isVideo
-                ? [0.5, 1 - normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment)]
-                : BACKGROUND_IMAGE_POSITIONS[resolveBackgroundImagePosition(motion?.staticPosition, app.backgroundTextureVerticalAlignment)].uv;
-            offset.set((1 - scale.x) * x, (1 - scale.y) * y);
+            scale.set(...getBackgroundTextureCoverScale(imageWidth, imageHeight, surfaceAspect));
+            cross.set(0, 0);
+            if (!isVideo && motion?.mode === 'kenBurns' && coverZoom > 0 && coverZoom < 1) {
+                applyKenBurnsCrop(motion, coverZoom, motionAngle, scale, offset);
+            } else {
+                const zoom = normalizeBackgroundImageZoom(app.backgroundImageZoom);
+                if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
+                const [x, y] = isVideo
+                    ? [0.5, 1 - normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment)]
+                    : BACKGROUND_IMAGE_POSITIONS[resolveBackgroundImagePosition(motion?.staticPosition, app.backgroundTextureVerticalAlignment)].uv;
+                offset.set((1 - scale.x) * x, (1 - scale.y) * y);
+            }
         }
         uniforms.uStaticTextureContrast.value = normalizeAmount(app.backgroundTextureContrast);
         uniforms.uStaticTextureSaturation.value = normalizeAmount(app.backgroundTextureSaturation);
@@ -108,6 +114,28 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
         return coverZoom;
     }
 
+    function applyKenBurnsCrop(motion, coverZoom, angle, scale, offset) {
+        const [startX, startY] = BACKGROUND_IMAGE_POSITIONS[motion.startPosition].uv;
+        const [endX, endY] = BACKGROUND_IMAGE_POSITIONS[motion.endPosition].uv;
+        const startScale = coverZoom / Math.max(coverZoom, motion.startZoom);
+        const endScale = coverZoom / Math.max(coverZoom, motion.endZoom);
+        const { lerp } = THREE.MathUtils;
+        // A cosine eases to a stop at both ends of the path, including the loop seam.
+        const motionWeight = (1 - Math.cos(angle)) / 2;
+        // Interpolate the two crop rectangles so the whole path stays within the image.
+        offset.set(
+            lerp((1 - scale.x * startScale) * startX, (1 - scale.x * endScale) * endX, motionWeight),
+            lerp((1 - scale.y * startScale) * startY, (1 - scale.y * endScale) * endY, motionWeight),
+        );
+        scale.multiplyScalar(lerp(startScale, endScale, motionWeight));
+    }
+
+    function getStaticTextureNodeUv(sourceUv, nodes) {
+        return sourceUv.mul(nodes.uStaticTextureUvScale)
+            .add(sourceUv.yx.mul(nodes.uStaticTextureUvCross))
+            .add(nodes.uStaticTextureUvOffset);
+    }
+
     function createNode(tsl, sourceUv, material) {
         const { uniform, dot, vec2, vec3, mix, texture } = tsl;
         const nodes = Object.fromEntries(Object.entries(uniforms)
@@ -116,7 +144,7 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
         nodeUniformSets.add(nodes);
         material._staticTextureAdjustmentUniforms = nodes;
         material.addEventListener('dispose', () => nodeUniformSets.delete(nodes));
-        const sampleUv = sourceUv.mul(nodes.uStaticTextureUvScale).add(nodes.uStaticTextureUvOffset);
+        const sampleUv = getStaticTextureNodeUv(sourceUv, nodes);
         const color = texture(sourceTexture, sampleUv).rgb;
         const weights = vec3(0.2126, 0.7152, 0.0722);
         const luminance = dot(color, weights);
@@ -131,7 +159,7 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
     function compositeNode(tsl, sourceUv, material, base, softLightBlend) {
         const adjusted = createNode(tsl, sourceUv, material);
         const nodes = material._staticTextureAdjustmentUniforms;
-        const sampleUv = sourceUv.mul(nodes.uStaticTextureUvScale).add(nodes.uStaticTextureUvOffset);
+        const sampleUv = getStaticTextureNodeUv(sourceUv, nodes);
         const alpha = tsl.texture(sourceTexture, sampleUv).a;
         const selected = createBlendNode(tsl, base, adjusted, nodes.uStaticTextureBlendMode, nodes.uStaticTextureBlendStrength);
         // Preserve the legacy background Soft Light node graph for existing presets.

@@ -29,10 +29,11 @@ export function resolveBackgroundImagePosition(position, legacyVerticalAlignment
 
 export function normalizeBackgroundImageMotion(value) {
     const defaults = DEFAULT_BACKGROUND_IMAGE_MOTION;
+    const mode = value?.mode;
     const position = (key) => Object.hasOwn(BACKGROUND_IMAGE_POSITIONS, value?.[key]) ? value[key] : defaults[key];
     const zoom = (key) => Number.isFinite(value?.[key]) ? Math.max(0, Math.min(1, value[key])) : defaults[key];
     return {
-        mode: value?.mode === 'kenBurns' ? 'kenBurns' : defaults.mode,
+        mode: mode === 'kenBurns' || mode === 'rotation' ? mode : defaults.mode,
         staticPosition: position('staticPosition'),
         startPosition: position('startPosition'),
         endPosition: position('endPosition'),

@@ -226,6 +226,13 @@ window.backgroundGradientTest = (async () => {
                 assert(mae(start, draw(4, loop)) < 0.1, 'Ken Burns loop did not return to its first frame');
                 const exportedEnd = draw(2, { blurMode: 'export', width: 96, height: 64, backgroundImageMotionDuration: 4 });
                 assert(mae(end, exportedEnd) < 0.1, 'Ken Burns preview and export framed the same time differently');
+                app.backgroundImageMotion = { mode: 'rotation' };
+                const rotationStart = draw(0, loop);
+                const rotationQuarter = draw(1, loop);
+                assert(mae(rotationStart, rotationQuarter) > 1, 'Rotation did not turn the image');
+                assert(mae(rotationStart, draw(4, loop)) < 0.1, 'Rotation did not return to its first frame');
+                const rotationExport = draw(1, { blurMode: 'export', width: 96, height: 64, backgroundImageMotionDuration: 4 });
+                assert(mae(rotationQuarter, rotationExport) < 0.1, 'Rotation preview and export differed at the same phase');
                 app.backgroundImageMotion = { mode: 'off' };
                 app.backgroundImageZoom = 0;
             } finally {
@@ -369,19 +376,14 @@ window.backgroundGradientTest = (async () => {
         motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
         await nextTick();
         const motionOptions = document.getElementById(motion.getAttribute('aria-controls')).querySelectorAll('[role="option"]');
-        assert(motionOptions[1]?.textContent.includes('Ken Burns') && motionOptions[1].getAttribute('aria-disabled') === 'true',
-            'Ken Burns should require zoom above fill');
-        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
-        await nextTick();
-        zoom.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
-        await nextTick();
-        assert(store.backgroundImageZoom === 1 && zoom.getAttribute('aria-valuetext') === '100%', 'Image zoom cannot reach 100%');
-        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
-        await nextTick();
-        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
+        assert(motionOptions[1]?.textContent.includes('Ken Burns') && motionOptions[1].getAttribute('aria-disabled') !== 'true',
+            'Ken Burns should be selectable when Static is at Fill');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown', bubbles: true }));
         motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
         await nextTick();
-        assert(store.backgroundImageMotion.mode === 'kenBurns', 'Ken Burns could not be selected with the keyboard');
+        assert(store.backgroundImageMotion.mode === 'kenBurns' && store.backgroundImageZoom === 0,
+            'Ken Burns could not be selected with the keyboard independently of Static zoom');
         assert(!findZoom(), 'Static zoom should be replaced by the Ken Burns endpoints');
         for (const endpoint of ['start', 'end']) {
             const position = host.querySelector(`[role="combobox"][id$="${endpoint}Position"]`);
@@ -393,6 +395,10 @@ window.backgroundGradientTest = (async () => {
             assert(positions.length === 9, 'Ken Burns positions should contain nine distinct anchors');
             position.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
             position.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+            slider.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
+            await nextTick();
+            assert(store.backgroundImageMotion[`${endpoint}Zoom`] === 1 && store.backgroundImageZoom === 0,
+                `${endpoint} Ken Burns zoom should reach 100% independently of Static zoom`);
             slider.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
             await nextTick();
             assert(store.backgroundImageMotion[`${endpoint}Position`] === 'topLeft' && slider.getAttribute('aria-valuetext') === '40%',
@@ -400,12 +406,34 @@ window.backgroundGradientTest = (async () => {
         }
         store.setBackgroundImageMotion({ mode: 'off' });
         await nextTick();
+        findZoom().dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
+        await nextTick();
+        assert(store.backgroundImageZoom === 1 && findZoom().getAttribute('aria-valuetext') === '100%', 'Image zoom cannot reach 100%');
         findZoom().dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
         await nextTick();
         assert(store.backgroundImageZoom === 0 && findZoom().getAttribute('aria-valuetext') === '40%', 'Image zoom cannot return to fill');
         store.backgroundImageCoverZoom = 1.2;
         await nextTick();
         assert(!findZoom(), 'Zoom should be hidden when fill exceeds 100%');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+        await nextTick();
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown', bubbles: true }));
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+        await nextTick();
+        assert(store.backgroundImageMotion.mode === 'kenBurns'
+            && motion.closest('.tools-select-block').textContent.includes('Ken Burns stays at Fill'),
+            'Ken Burns should remain selectable and explain the zoom limit when fill exceeds 100%');
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+        await nextTick();
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'End', bubbles: true }));
+        motion.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+        await nextTick();
+        assert(store.backgroundImageMotion.mode === 'rotation' && !findZoom()
+            && !host.querySelector('.background-anchor-field')
+            && !host.querySelector('[aria-labelledby$="startZoom"], [aria-labelledby$="endZoom"]'),
+            'Rotation should be selectable and use automatic framing when fill exceeds 100%');
+        store.setBackgroundImageMotion({ mode: 'off' });
         store.backgroundImageCoverZoom = 0.4;
         store.setBackgroundTextureSource({ kind: 'clip', id: 'test-clip' });
         await nextTick();
@@ -439,6 +467,15 @@ window.backgroundGradientTest = (async () => {
         const target = anchor.querySelector(`label[for="${topLeft.id}"]`);
         assert(target.getBoundingClientRect().height >= 44 && anchor.getBoundingClientRect().right <= host.getBoundingClientRect().right + 1,
             'Static Anchor targets should fit the narrow panel');
+        assert(anchor.querySelector('legend').textContent.trim() === 'Anchor Position', 'The Anchor Position group should have a visible label');
+        const grid = anchor.querySelector('.background-anchor-grid');
+        const narrowWidth = grid.getBoundingClientRect().width;
+        host.style.width = '480px';
+        const wideGrid = grid.getBoundingClientRect();
+        const gridContainer = grid.parentElement.getBoundingClientRect();
+        assert(wideGrid.width > narrowWidth && Math.abs(wideGrid.right - gridContainer.right) <= 1,
+            'The Anchor Position grid should spread out and align to the right in a wider panel');
+        host.style.width = '320px';
         target.click();
         await nextTick();
         assert(store.backgroundImageMotion.staticPosition === 'topLeft' && topLeft.checked && !centerAnchor.checked

@@ -18,7 +18,7 @@ import {
 } from "../../modules/viewer/backgroundGradient.js";
 import {
   createBackgroundLayerTimeline,
-  getBackgroundImageMotionWeight,
+  getBackgroundImageMotionAngle,
   getBackgroundLayerFrame,
   getBackgroundSceneLoopDuration,
   normalizeBackgroundCycleDuration,
@@ -595,12 +595,12 @@ export function useSceneBackground(ctx) {
           ? (camera.right - camera.left) / (camera.top - camera.bottom)
           : camera.aspect;
         const canvas = ctx.renderer.value.domElement;
-        const motionWeight = ctx.app.backgroundImageMotion?.mode === 'kenBurns'
-          ? getBackgroundImageMotionWeight(timeSeconds, renderOptions.backgroundImageMotionDuration ?? sceneLoopDuration)
-          : 0;
         const coverZoom = isBackgroundVideo
           ? textureAdjustments.update(aspect)
-          : textureAdjustments.update(aspect, renderOptions.width ?? canvas?.width, renderOptions.height ?? canvas?.height, motionWeight);
+          : textureAdjustments.update(
+            aspect, renderOptions.width ?? canvas?.width, renderOptions.height ?? canvas?.height,
+            getBackgroundImageMotionAngle(timeSeconds, renderOptions.backgroundImageMotionDuration ?? sceneLoopDuration),
+          );
         updateRuntime(renderOptions);
         if (renderOptions.blurMode !== 'export') ctx.onBackgroundImageCoverZoom?.(coverZoom);
       };

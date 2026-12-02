@@ -241,14 +241,12 @@
     const showBackgroundImageZoom = computed(() => activeBackgroundMedia.value === 'image'
         && backgroundImageCoverZoom.value !== null && backgroundImageCoverZoom.value < 1);
     const kenBurnsEnabled = computed(() => app.backgroundImageMotion.mode === 'kenBurns');
-    const backgroundImageMotionOptions = computed(() => [
+    const staticImageFraming = computed(() => app.backgroundImageMotion.mode === 'off');
+    const backgroundImageMotionOptions = [
         { label: 'Static', value: 'off' },
-        {
-            label: 'Ken Burns', value: 'kenBurns',
-            disabled: !kenBurnsEnabled.value && (!showBackgroundImageZoom.value
-                || app.backgroundImageZoom <= backgroundImageCoverZoom.value),
-        },
-    ]);
+        { label: 'Ken Burns', value: 'kenBurns' },
+        { label: 'Rotation', value: 'rotation' },
+    ];
     const backgroundImagePositionOptions = Object.entries(BACKGROUND_IMAGE_POSITIONS)
         .map(([value, { label }]) => ({ label, value }));
     const anchorRows = ['Top', 'Center', 'Bottom'];
@@ -983,13 +981,19 @@
                                 :input-id="getInputId('background-image-motion')"
                                 :model-value="app.backgroundImageMotion.mode"
                                 :options="backgroundImageMotionOptions"
-                                option-label="label" option-value="value" option-disabled="disabled" class="tools-select"
+                                option-label="label" option-value="value" class="tools-select"
                                 :disabled="disabled || app.isApplyingBackgroundImage"
                                 @update:model-value="app.setBackgroundImageMotion({ mode: $event })"
                             />
+                            <div v-if="kenBurnsEnabled && backgroundImageCoverZoom >= 1" class="tools-slider-note">
+                                Ken Burns stays at Fill when the image needs 100% zoom or more to cover the view.
+                            </div>
+                            <div v-else-if="app.backgroundImageMotion.mode === 'rotation'" class="tools-slider-note">
+                                One full turn per loop. Zoom is set automatically to keep the view filled.
+                            </div>
                         </div>
 
-                        <div v-if="showBackgroundImageZoom && !kenBurnsEnabled" class="tools-slider-block">
+                        <div v-if="showBackgroundImageZoom && staticImageFraming" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <span class="tools-slider-label" :id="getInputId('background-image-zoom-label')">Zoom</span>
                                 <span class="tools-slider-note">{{ imageZoomLabel(app.backgroundImageZoom) }}</span>
@@ -1004,9 +1008,9 @@
                             <div class="tools-slider-caption"><span>Fill</span><span>100%</span></div>
                         </div>
 
-                        <fieldset v-if="option.kind === 'image' && !kenBurnsEnabled" class="tools-select-block background-anchor-field"
+                        <fieldset v-if="option.kind === 'image' && staticImageFraming" class="tools-select-block background-anchor-field"
                             :disabled="disabled || app.isApplyingBackgroundImage">
-                            <legend class="tools-select-label">Anchor</legend>
+                            <legend class="tools-select-label">Anchor Position</legend>
                             <RadioButtonGroup
                                 :name="anchorGroupId"
                                 :model-value="staticImagePosition"
@@ -1395,7 +1399,9 @@
         display: grid;
         grid-template-columns: max-content repeat(3, minmax(0, 1fr));
         grid-template-rows: auto repeat(3, var(--rivvon-button-min-target-size, 44px));
-        max-inline-size: 17rem;
+        inline-size: 100%;
+        max-inline-size: 24rem;
+        margin-inline-start: auto;
         align-items: center;
     }
 
