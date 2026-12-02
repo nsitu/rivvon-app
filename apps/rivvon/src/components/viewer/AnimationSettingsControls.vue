@@ -1,9 +1,10 @@
 ﻿<script setup>
-    import { computed, getCurrentInstance, ref, watch } from 'vue';
+    import { computed, getCurrentInstance } from 'vue';
     import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
     import Select from 'primevue/select';
     import Slider from 'primevue/slider';
     import { BLEND_MODE_OPTIONS } from '../../../../../packages/shared-types/src/blendModes.js';
+    import { MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED } from '../../../../../packages/shared-types/src/scenePreset.js';
     import ToggleSwitch from 'primevue/toggleswitch';
     import GradientMapEditor from './GradientMapEditor.vue';
     import { useViewerStore } from '../../stores/viewerStore';
@@ -18,6 +19,7 @@
 
     defineProps({
         showUndulation: { type: Boolean, default: true },
+        section: { type: String, default: null },
         disabled: Boolean,
     });
 
@@ -26,6 +28,14 @@
     const app = useViewerStore();
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
     const inputIdPrefix = `animation-settings-${instanceUid}`;
+    const tubeJoinOffsetAnimation = computed({
+        get: () => app.tubeJoinOffsetAnimationEnabled,
+        set: (enabled) => app.setTubeJoinOffsetAnimationEnabled(enabled),
+    });
+    const tubeJoinOffsetSpeed = computed({
+        get: () => app.tubeJoinOffsetSpeed,
+        set: (speed) => app.setTubeJoinOffsetSpeed(speed),
+    });
 
     const artworkMotionOptions = ARTWORK_MOTION_OPTIONS;
 
@@ -81,34 +91,18 @@
         return `${option.pathCount} full ${motionLabel}s span 1 seamless material loop.`;
     });
 
-    const lastFlowDirection = ref(app.flowState === 'backward' ? 'backward' : 'forward');
-
     const flowSpeedDisplay = computed(() => `${app.flowSpeed.toFixed(2)} tiles/s`);
-
-    watch(
-        () => app.flowState,
-        (state) => {
-            if (state === 'forward' || state === 'backward') {
-                lastFlowDirection.value = state;
-            }
-        },
-        { immediate: true }
-    );
 
     const flowEnabledModel = computed({
         get: () => app.flowState !== 'off',
         set: (enabled) => {
-            app.setFlowState(enabled ? lastFlowDirection.value : 'off');
+            app.setFlowState(enabled ? app.lastFlowDirection : 'off');
         },
     });
 
     const reverseFlowModel = computed({
-        get: () => lastFlowDirection.value === 'backward',
-        set: (value) => {
-            const nextDirection = value ? 'backward' : 'forward';
-            lastFlowDirection.value = nextDirection;
-            app.setFlowState(nextDirection);
-        },
+        get: () => app.lastFlowDirection === 'backward',
+        set: value => app.setFlowState(value ? 'backward' : 'forward'),
     });
 
     const undulationModel = computed({
@@ -371,7 +365,7 @@
 
 <template>
     <div class="animation-settings-controls">
-        <div class="tools-section">
+        <div v-show="section !== 'Background'" class="tools-section">
             <div class="tools-section-label">Animation</div>
             <div class="tools-section-items">
                 <div class="tools-select-block">
@@ -494,6 +488,34 @@
                     </div>
                 </div>
 
+                <template v-if="app.surfaceMode === 'tube' && app.proceduralPathMode !== 'mobius'">
+                    <div class="tools-toggle-row">
+                        <label class="tools-toggle-main" :for="getInputId('animate-join-offset')">
+                            <span class="material-symbols-outlined" aria-hidden="true">rotate_right</span>
+                            <span>Animate Join Offset</span>
+                        </label>
+                        <ToggleSwitch
+                            :input-id="getInputId('animate-join-offset')"
+                            v-model="tubeJoinOffsetAnimation"
+                        />
+                    </div>
+                    <div v-if="tubeJoinOffsetAnimation" class="tools-slider-block">
+                        <div class="tools-slider-head">
+                            <span :id="getInputId('join-offset-speed')" class="tools-slider-label">Join Offset Speed</span>
+                            <span class="tools-hint tools-slider-hint" aria-hidden="true">{{ tubeJoinOffsetSpeed }}°/s</span>
+                        </div>
+                        <Slider
+                            v-model="tubeJoinOffsetSpeed"
+                            :min="MIN_TUBE_JOIN_OFFSET_SPEED"
+                            :max="MAX_TUBE_JOIN_OFFSET_SPEED"
+                            :step="5"
+                            :aria-labelledby="getInputId('join-offset-speed')"
+                            :pt="{ handle: { 'aria-valuetext': `${tubeJoinOffsetSpeed} degrees per second` } }"
+                            class="tools-range-slider"
+                        />
+                    </div>
+                </template>
+
                 <div class="tools-toggle-row">
                     <label
                         class="tools-toggle-main"
@@ -555,7 +577,7 @@
             </div>
         </div>
 
-        <div class="tools-section">
+        <div v-show="section !== 'Animation'" class="tools-section">
             <div class="tools-section-label">Background</div>
             <div class="tools-section-items">
                 <div class="tools-toggle-row">

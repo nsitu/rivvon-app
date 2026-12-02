@@ -941,14 +941,14 @@ export class RibbonSeries {
   /**
    * Update all ribbons (for animation)
    * Uses efficient in-place position updates instead of full geometry rebuild
-   * @param {number} time - Animation time
+   * @param {number|null} time - Wave time, or null when scroll controls the wave phase
+   * @param {number|null} tubeJoinOffsetDegrees - Animated seam angle, or null for the manual angle
    */
-  update(time) {
+  update(time, tubeJoinOffsetDegrees = null) {
     if (this.ribbons.length === 0) return;
 
-    // Use efficient in-place wave animation update
     for (const ribbon of this.ribbons) {
-      ribbon.updateWaveAnimation(time);
+      ribbon.updateWaveAnimation(time, tubeJoinOffsetDegrees);
     }
   }
 

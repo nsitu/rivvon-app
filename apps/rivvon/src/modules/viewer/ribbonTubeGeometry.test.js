@@ -179,4 +179,35 @@ describe("tube ribbon geometry", () => {
     ribbon.dispose();
     material.dispose();
   });
+
+  it("rotates the join in place with undulation off and restores the manual angle", () => {
+    const ribbon = new Ribbon(new THREE.Scene());
+    const material = new THREE.MeshBasicMaterial();
+    ribbon.setTileManager({ getMaterial: () => material });
+    ribbon.setHelixOptions({
+      surfaceMode: "tube",
+      tubeTextureJoinOffsetDegrees: 90,
+      undulationEnabled: false,
+    });
+    ribbon.buildFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)], 1, 0);
+    const geometry = ribbon.meshSegments[0].geometry;
+    const seamPosition = () => new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, 0);
+    const manualPosition = seamPosition();
+
+    ribbon.updateWaveAnimation(0, 0);
+    const startPosition = seamPosition();
+    expect(startPosition.distanceTo(manualPosition)).toBeGreaterThan(0.1);
+
+    ribbon.updateWaveAnimation(1, 90);
+    expect(seamPosition().distanceTo(manualPosition)).toBeLessThan(1e-6);
+    expect(ribbon.meshSegments[0].geometry).toBe(geometry);
+
+    ribbon.updateWaveAnimation(4, 360);
+    expect(seamPosition().distanceTo(startPosition)).toBeLessThan(1e-6);
+
+    ribbon.updateWaveAnimation(null, null);
+    expect(seamPosition().distanceTo(manualPosition)).toBeLessThan(1e-6);
+
+    ribbon.dispose();
+  });
 });

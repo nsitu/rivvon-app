@@ -4,6 +4,8 @@ import {
     clampAudioValue, getAmplitudeTarget, getAudioRms, smoothAudioAmplitude,
 } from '../../modules/viewer/audioReactivity.js';
 
+const defaultReactivity = { reactiveEnabled: false, sensitivity: 3, amount: 0.2 };
+
 export function createViewerAudioController({
     createMedia = () => new Audio(),
     createContext = () => {
@@ -21,7 +23,7 @@ export function createViewerAudioController({
     const state = reactive({
         track: null, playing: false, pending: false, buffering: false,
         currentTime: 0, duration: 0, volume: 0.8, muted: false, loop: true,
-        reactiveEnabled: false, sensitivity: 3, amount: 0.2, level: 0,
+        ...defaultReactivity, level: 0,
         error: '', analysisError: '', blocked: false,
         microphoneActive: false, microphonePending: false, microphoneName: '',
         microphoneError: '', microphoneNotice: '',
@@ -358,6 +360,12 @@ export function createViewerAudioController({
         return amplitude;
     }
 
+    function resetSettings() {
+        pause();
+        stopMicrophone();
+        Object.assign(state, defaultReactivity);
+    }
+
     function remove() {
         stopMicrophone();
         pause();
@@ -385,7 +393,7 @@ export function createViewerAudioController({
     }
 
     return { state, activate, play, pause, seek, remove, dispose, tick, setVolume, setMuted,
-        setLoop, setBlocked, startMicrophone, stopMicrophone,
+        setLoop, setBlocked, startMicrophone, stopMicrophone, resetSettings,
         getAmplitude: () => state.reactiveEnabled && !state.blocked ? amplitude : 0 };
 }
 

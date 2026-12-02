@@ -199,6 +199,25 @@ describe('scene preset contract', () => {
         expect([...preferences]).toEqual(before);
     });
 
+    it('saves Join Offset animation settings and only activates them for Tube', () => {
+        const store = useViewerStore();
+        store.setSurfaceMode('tube');
+        store.captureToolsPanelOriginalState();
+        expect(store.hasToolsPanelChanges()).toBe(false);
+        store.setTubeJoinOffsetAnimationEnabled(true);
+        store.setTubeJoinOffsetSpeed(120);
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        expect(store.isTubeJoinOffsetAnimating).toBe(true);
+
+        const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
+        store.setSurfaceMode('ribbon');
+        expect(store.isTubeJoinOffsetAnimating).toBe(false);
+        store.applyArtworkSettingsSnapshot(artwork);
+        expect(store.isTubeJoinOffsetAnimating).toBe(true);
+        expect(store.tubeJoinOffsetSpeed).toBe(120);
+        expect(normalizeScenePreset(sampleScene()).artwork.tubeJoinOffsetAnimationEnabled).toBe(false);
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };

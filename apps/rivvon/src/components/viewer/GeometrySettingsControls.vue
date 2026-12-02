@@ -6,6 +6,11 @@
     import { useViewerStore } from '../../stores/viewerStore';
     import { MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT, MIN_GRID_REPEAT_SPACING, MAX_GRID_REPEAT_SPACING } from '../../../../../packages/shared-types/src/gridRepeat.js';
 
+    defineProps({
+        show2d: { type: Boolean, default: true },
+        show3d: { type: Boolean, default: true },
+    });
+
     const app = useViewerStore();
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
     const inputIdPrefix = `geometry-settings-${instanceUid}`;
@@ -111,15 +116,8 @@
 
 <template>
     <div class="geometry-settings-controls">
-        <div v-if="app.proceduralPathMode === 'mobius'" class="tools-section">
-            <div class="tools-section-label">Möbius Geometry</div>
-            <div class="tools-hint tools-surface-hint">
-                Use the Möbius panel to change radius, width, handedness, and twist phase.
-                Caps, tube, helix, grid repeat, projection, and undulation are disabled to keep the band closed.
-            </div>
-        </div>
-        <div v-else class="tools-section">
-            <div class="tools-section-label">Geometry</div>
+        <div v-show="show2d" class="tools-section">
+            <div class="tools-section-label">2D Geometry</div>
             <div class="tools-section-items">
                 <div v-if="app.svgNodesAvailable" class="tools-geometry-group">
                     <div class="tools-toggle-row">
@@ -226,6 +224,16 @@
                     </div>
                     <div v-if="app.gridRepeatError" role="alert" class="tools-hint tools-surface-hint">{{ app.gridRepeatError }}</div>
                 </div>
+            </div>
+        </div>
+
+        <div v-show="show3d" class="tools-section">
+            <div class="tools-section-label">3D Geometry</div>
+            <div v-if="app.proceduralPathMode === 'mobius'" class="tools-hint tools-surface-hint">
+                Use the Möbius panel to change radius, width, handedness, and twist phase.
+                Caps, tube, helix, grid repeat, projection, and undulation are disabled to keep the band closed.
+            </div>
+            <div v-else class="tools-section-items">
                 <div class="tools-select-block">
                     <label class="tools-select-label">Surface</label>
                     <div class="tools-select-wrap">
@@ -287,7 +295,7 @@
                             @input="app.setTubeRadialSegments(parseInt($event.target.value, 10))"
                         />
                     </div>
-                    <div class="tools-slider">
+                    <div v-if="!app.isTubeJoinOffsetAnimating" class="tools-slider">
                         <label>Join Offset <span class="tools-slider-value">{{ tubeJoinOffsetDegreesLabel
                                 }}</span></label>
                         <input
@@ -461,6 +469,9 @@
 
 <style scoped>
     .geometry-settings-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
         width: 100%;
     }
 

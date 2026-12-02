@@ -59,7 +59,7 @@
 
     .panel-action-bar-top {
         padding: 0 0 0.85rem;
-        border-bottom: 1px solid var(--panel-action-bar-border-color);
+        border-bottom: 1px solid var(--rivvon-panel-divider-color);
     }
 
     .panel-action-bar-leading {
@@ -110,7 +110,7 @@
         min-height: var(--rivvon-chrome-action-height);
         flex-direction: row;
         gap: var(--rivvon-chrome-action-gap);
-        font-size: 0.875rem;
+        font-size: var(--rivvon-chrome-action-font-size, 0.875rem);
         line-height: 1.25;
         white-space: normal;
         overflow-wrap: anywhere;

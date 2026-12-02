@@ -158,7 +158,7 @@ const VIEWER_CONTEXT_DEFINITIONS = {
         },
     },
     tools: {
-        title: 'Tools',
+        title: 'Settings',
         isActive: (app) => isViewerPanelVisible(app, 'tools'),
         close: (app) => {
             app.hideToolsPanel();

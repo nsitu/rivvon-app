@@ -311,7 +311,7 @@
 
 <template>
     <section class="tools-section" :aria-labelledby="getInputId('heading')">
-        <div :id="getInputId('heading')" class="tools-section-label">Transparency and Masking</div>
+        <div :id="getInputId('heading')" class="tools-section-label">Transparency</div>
         <div class="tools-section-items">
             <div class="tools-toggle-row">
                 <label

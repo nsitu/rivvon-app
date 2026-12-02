@@ -15,6 +15,7 @@
         showPreferredResolution: { type: Boolean, default: false },
         showDuotoneFilter: { type: Boolean, default: false },
         showVerticalFlip: { type: Boolean, default: true },
+        section: { type: String, default: null },
         disabled: Boolean,
     });
 
@@ -138,8 +139,8 @@
 
 <template>
     <div class="texture-settings-controls">
-        <div class="tools-section">
-            <div class="tools-section-label">Texture and Materials</div>
+        <div v-show="section !== 'Scene'" class="tools-section">
+            <div class="tools-section-label">Texture</div>
 
             <div class="tools-section-items">
                 <div class="tools-toggle-row">
@@ -234,7 +235,7 @@
             </div>
         </div>
 
-        <div class="tools-section">
+        <div v-show="section !== 'Texture'" class="tools-section">
             <div class="tools-section-label">Scene</div>
 
             <div class="tools-section-items">

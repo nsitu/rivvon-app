@@ -34,13 +34,14 @@
     import { isVideoFile, VIDEO_FILE_ACCEPT } from '../modules/slyce/videoFile.js';
     import Toast from 'primevue/toast';
     import Button from 'primevue/button';
-    import { getProceduralSourceFrame, normalizeProceduralSourceType } from '../modules/viewer/proceduralPaths.js';
+    import { DEFAULT_MOBIUS_SETTINGS, getProceduralSourceFrame, normalizeProceduralSourceType } from '../modules/viewer/proceduralPaths.js';
     import { useToast } from 'primevue/usetoast';
     import * as THREE from 'three';
 
     // Components
     import AppHeader from '../components/viewer/AppHeader.vue';
     import BottomToolbar from '../components/viewer/BottomToolbar.vue';
+    import ChromeButton from '../components/shared/ChromeButton.vue';
     import CountdownNumbers from '../components/viewer/CountdownNumbers.vue';
     import CountdownProgressBar from '../components/viewer/CountdownProgressBar.vue';
     import LoadingIndicator from '../components/shared/LoadingIndicator.vue';
@@ -109,7 +110,10 @@
     function openClipLibrary() { openImageLibrary('clip-library'); }
     function openImageLibrary(libraryRoute = 'image-library') {
         if (exportAbortController.value || imageBusy.value || isImageLibraryRoute.value) return;
-        imageReturn = { location: route.fullPath, tools: app.toolsPanelVisible, applied: false, focus: document.activeElement };
+        imageReturn = {
+            location: route.fullPath, tools: app.toolsPanelVisible, compactMenuPath: compactMenuPath.value,
+            applied: false, focus: document.activeElement,
+        };
         app.toolsPanelVisible = false; // Keep the Tools original-state snapshot.
         activeToolbarOverlay.value = null;
         void router.push({ name: libraryRoute, query: route.query });
@@ -123,6 +127,9 @@
             const previous = imageReturn; imageReturn = null;
             const returnedToCaller = route.fullPath === previous.location;
             if (previous.tools && !previous.applied && returnedToCaller) app.toolsPanelVisible = true;
+            if (previous.compactMenuPath && !previous.applied && returnedToCaller) {
+                compactMenuPath.value = previous.compactMenuPath;
+            }
             if (previous.applied || !returnedToCaller) app.toolsPanelOriginalState = null;
             nextTick(() => { if (returnedToCaller && previous.focus?.isConnected) previous.focus.focus(); });
         }
@@ -321,6 +328,38 @@
     });
 
     const activeToolbarOverlay = ref(null);
+    const compactMenuPath = ref(null);
+    const compactMenuTitle = computed(() => compactMenuPath.value
+        ? compactMenuPath.value.at(-1) ?? 'Menu' : null);
+
+    function syncViewerFullscreen() {
+        app.setFullscreen(document.fullscreenElement === document.documentElement);
+    }
+
+    const viewerFullscreenAvailable = Boolean(globalThis.document?.fullscreenEnabled);
+
+    async function toggleViewerFullscreen() {
+        try {
+            if (app.isFullscreen) await document.exitFullscreen();
+            else if (viewerFullscreenAvailable) await document.documentElement.requestFullscreen();
+        } catch {
+            toast.add({ severity: 'warn', summary: 'Fullscreen unavailable', life: 3000 });
+        }
+    }
+
+    onMounted(() => {
+        document.addEventListener('fullscreenchange', syncViewerFullscreen);
+        syncViewerFullscreen();
+    });
+    onUnmounted(() => document.removeEventListener('fullscreenchange', syncViewerFullscreen));
+
+    function handleCompactMenuEscape(event) {
+        if (!compactMenuPath.value || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        compactMenuPath.value = null;
+    }
+
 const activeToolbarOverlayTitle = computed(() => {
         if (activeToolbarOverlay.value === 'create') return 'Create';
         if (activeToolbarOverlay.value === 'browse') return 'Browse';
@@ -391,12 +430,13 @@ const activeToolbarOverlayTitle = computed(() => {
     const returnToCreateTextureOnRealtimeClose = ref(false);
     const textureCreatorLaunchSource = ref(null);
     const textureCreatorPhotosLaunch = shallowRef(null);
-    const textureCreatorReturnOverlay = ref(null);
+    const textureCreatorReturnTarget = ref(null);
+    let textureVideoPickerReturnPath = null;
 
     function openCreateTextureMode() {
         returnToCreateTextureOnRealtimeClose.value = false;
         textureCreatorLaunchSource.value = null;
-        textureCreatorReturnOverlay.value = null;
+        textureCreatorReturnTarget.value = null;
         app.showTextureCreator();
     }
 
@@ -412,9 +452,11 @@ const activeToolbarOverlayTitle = computed(() => {
             file = null,
             source = 'file',
             photosLaunch = null,
+            compactReturnPath = compactMenuPath.value,
         } = options;
 
         if (directBrowse && !file) {
+            textureVideoPickerReturnPath = compactReturnPath;
             openTextureVideoPicker();
             return;
         }
@@ -422,7 +464,7 @@ const activeToolbarOverlayTitle = computed(() => {
         returnToCreateTextureOnRealtimeClose.value = false;
         textureCreatorLaunchSource.value = source === 'google-photos' ? 'google-photos' : 'file';
         textureCreatorPhotosLaunch.value = photosLaunch;
-        textureCreatorReturnOverlay.value = 'create';
+        textureCreatorReturnTarget.value = compactReturnPath ?? 'create';
 
         if (file) {
             activeToolbarOverlay.value = null;
@@ -434,21 +476,23 @@ const activeToolbarOverlayTitle = computed(() => {
 
     async function openCreateTextureCameraMode() {
         textureCreatorLaunchSource.value = null;
-        textureCreatorReturnOverlay.value = null;
+        textureCreatorReturnTarget.value = null;
         await enterRealtimeMode();
     }
 
     function closeCreateTextureMode(options = {}) {
-        const { reopenToolbarOverlay = null } = options;
+        const { returnTarget = null } = options;
         try { textureCreatorPhotosLaunch.value?.popup?.close(); } catch { /* isolated window */ }
         textureCreatorPhotosLaunch.value = null;
         textureCreatorLaunchSource.value = null;
-        textureCreatorReturnOverlay.value = null;
+        textureCreatorReturnTarget.value = null;
         textureCreatorNavigationState.value = null;
         app.hideTextureCreator();
 
-        if (reopenToolbarOverlay) {
-            activeToolbarOverlay.value = reopenToolbarOverlay;
+        if (Array.isArray(returnTarget)) {
+            compactMenuPath.value = returnTarget;
+        } else if (returnTarget) {
+            activeToolbarOverlay.value = returnTarget;
         }
     }
 
@@ -526,20 +570,41 @@ const activeToolbarOverlayTitle = computed(() => {
         app.requestHeadTrackingRecenter();
     }
 
-    function handleViewerReset() {
+    async function handleSettingsReset(section) {
+        if ((!section || section === 'Background') && (imageBusy.value || app.isApplyingBackgroundImage)) return;
+
         const canvas = threeCanvasRef.value;
-        if (!canvas?.resetCamera) {
-            return;
+        const resetViewer = !section || section === 'Viewer';
+        const resetMobius = app.proceduralPathMode === 'mobius' && (!section || section === '3D Geometry');
+        const previousPixelRatio = app.renderPixelRatio;
+
+        if (resetViewer) {
+            handleViewerControlModeChange('orbit');
+            showTechnicalOverlay.value = false;
+        }
+        if (!section || !resetMobius) app.resetToolbarSettingsToDefaults(section);
+
+        if (resetViewer && canvas?.renderer && app.renderPixelRatio !== previousPixelRatio) {
+            canvas.renderer.setPixelRatio(app.renderPixelRatio);
+            canvas.renderer.setSize(window.innerWidth, window.innerHeight);
         }
 
-        const headTrackingController = canvas.headTracking?.cameraController?.value
-            ?? canvas.headTracking?.cameraController
-            ?? null;
+        if (!section || section === 'Audio') viewerAudio.resetSettings();
 
-        app.resetToolbarSettingsToDefaults();
-        handleViewerControlModeChange('orbit');
-        headTrackingController?.restoreBaseline?.();
-        canvas.resetCamera();
+        if (!section || section === 'Camera') {
+            canvas?.cinematicCamera?.stopPlayback?.();
+            canvas?.cameraMotion?.resetPlayback?.();
+            canvas?.resetCamera?.();
+        }
+
+        if (resetMobius) {
+            if (canvas?.updateProceduralRibbonSettings) {
+                await canvas.updateProceduralRibbonSettings({ type: 'mobius', settings: DEFAULT_MOBIUS_SETTINGS });
+                setCurrentViewShareState({ kind: 'unshareable' });
+            } else {
+                app.resetMobiusSettings();
+            }
+        }
     }
 
     async function enterRealtimeMode(options = {}) {
@@ -2106,13 +2171,15 @@ const activeToolbarOverlayTitle = computed(() => {
 
     async function handleTextureVideoImport(event) {
         const file = event.target.files?.[0];
+        const compactReturnPath = textureVideoPickerReturnPath;
+        textureVideoPickerReturnPath = null;
         event.target.value = '';
 
         if (!isVideoFile(file)) {
             return;
         }
 
-        await openCreateTextureFileMode({ file });
+        await openCreateTextureFileMode({ file, compactReturnPath });
     }
 
     async function handleFileImport(event) {
@@ -3198,11 +3265,11 @@ const activeToolbarOverlayTitle = computed(() => {
                 canGoBack: textureCreatorNavigationState.value?.canGoBack === true,
                 back: () => {
                     if (
-                        textureCreatorReturnOverlay.value
+                        textureCreatorReturnTarget.value
                         && textureCreatorLaunchSource.value === 'file'
                         && textureCreatorNavigationState.value?.canGoBack === true
                     ) {
-                        closeCreateTextureMode({ reopenToolbarOverlay: textureCreatorReturnOverlay.value });
+                        closeCreateTextureMode({ returnTarget: textureCreatorReturnTarget.value });
                         return true;
                     }
 
@@ -3331,7 +3398,7 @@ const activeToolbarOverlayTitle = computed(() => {
         if (app.toolsPanelVisible) {
             return {
                 id: 'tools',
-                label: 'Tools',
+                label: 'Settings',
                 close: () => {
                     app.hideToolsPanel();
                     return true;
@@ -3367,6 +3434,17 @@ const activeToolbarOverlayTitle = computed(() => {
                 label: 'Clock',
                 close: () => {
                     app.hideClockPanel();
+                    return true;
+                },
+            };
+        }
+
+        if (compactMenuTitle.value) {
+            return {
+                id: 'compactMenu',
+                label: compactMenuTitle.value,
+                close: () => {
+                    compactMenuPath.value = null;
                     return true;
                 },
             };
@@ -3484,6 +3562,21 @@ const activeToolbarOverlayTitle = computed(() => {
         },
     ]));
     const activePanelTitle = computed(() => activePanelContext.value?.title ?? null);
+    const compactMenuAvailable = computed(() => (
+        !app.isFullscreen
+        && !activeToolbarOverlay.value
+        && !activePanelTitle.value
+        && !activeNavigationModal.value
+        && !primaryWorkflowNavigation.value
+        && !presetSaveVisible.value
+        && !app.betaModalVisible
+        && !threeCanvasRef.value?.cameraMotion?.isRecording?.value
+        && !Object.values(VIEWER_PANEL_KEYS).some(key => app[key])
+    ));
+
+    watch(compactMenuAvailable, available => {
+        if (!available) compactMenuPath.value = null;
+    });
 
     function handleExportPanelClose() {
         showExportDialog.value = false;
@@ -4297,7 +4390,7 @@ const activeToolbarOverlayTitle = computed(() => {
 </script>
 
 <template>
-    <div class="ribbon-view">
+    <div class="ribbon-view" @keydown.esc="handleCompactMenuEscape">
         <!-- Checkerboard for drawing mode -->
         <div
             class="checkerboard"
@@ -4316,6 +4409,9 @@ const activeToolbarOverlayTitle = computed(() => {
             :viewer-title="viewerHeaderTitle"
             :viewer-title-model="viewerHeaderTitleModel"
             :toolbar-overlay-title="activeToolbarOverlayTitle"
+            :compact-menu-available="compactMenuAvailable"
+            :compact-menu-open="Boolean(compactMenuPath)"
+            @request-toggle-compact-menu="compactMenuPath = compactMenuPath ? null : []"
             @request-navigation-dismiss="handleNavigationDismiss"
             @request-navigation-exit="handleNavigationExit"
             @request-close-realtime-mode="handleRealtimeClose"
@@ -4326,6 +4422,16 @@ const activeToolbarOverlayTitle = computed(() => {
             @request-viewer-title-texture-activate="handleViewerTitleTextureActivate"
             @request-turn-off-camera="handleTurnOffCamera"
         />
+
+        <ChromeButton
+            v-if="app.isFullscreen"
+            type="button"
+            class="viewer-exit-fullscreen"
+            aria-label="Exit fullscreen"
+            @click="toggleViewerFullscreen"
+        >
+            <span class="material-symbols-outlined" aria-hidden="true">fullscreen_exit</span>
+        </ChromeButton>
 
         <PresetBrowser v-if="presetBrowserVisible" :busy="presetBusy" :revision="presetLibraryRevision"
             @request-close="app.hidePresetBrowser" @request-open="handlePresetOpen" @request-save="openPresetSave()" @request-copy="copyPresetLink" />
@@ -4375,6 +4481,9 @@ const activeToolbarOverlayTitle = computed(() => {
             :camera-motion-closure-duration="threeCanvasRef?.cameraMotion?.closureDuration?.value ?? 0"
             :technical-overlay="showTechnicalOverlay"
             :active-toolbar-overlay="activeToolbarOverlay"
+            :compact-menu-path="compactMenuPath"
+            :fullscreen-available="viewerFullscreenAvailable"
+            :background-reset-disabled="imageBusy || app.isApplyingBackgroundImage"
             :audio-creator-mode="audioCreatorMode"
             :can-share-view-url="canShareCurrentViewUrl"
             :export-image-visible="showExportImageDialog"
@@ -4395,7 +4504,7 @@ const activeToolbarOverlayTitle = computed(() => {
             @request-open-texture-camera="openCreateTextureCameraMode"
             @request-close-realtime-mode="handleRealtimeClose"
             @request-viewer-control-mode-change="handleViewerControlModeChange"
-            @request-reset-viewer="handleViewerReset"
+            @request-reset-settings="handleSettingsReset"
             @request-toggle-flow="toggleFlow"
             @request-open-text-panel="app.showTextPanel"
             @request-open-emoji-picker="app.showEmojiPicker"
@@ -4410,6 +4519,8 @@ const activeToolbarOverlayTitle = computed(() => {
             @request-navigation-back="handleNavigationBack"
             @request-navigation-exit="handleNavigationExit"
             @request-toolbar-overlay-change="handleToolbarOverlayChange"
+            @request-compact-menu-navigation="compactMenuPath = $event"
+            @request-fullscreen="toggleViewerFullscreen"
             @request-export-image="handleExportImage"
             @request-export-video="handleExportVideo"
             @request-finish-drawing="finishDrawing"
@@ -4740,6 +4851,16 @@ const activeToolbarOverlayTitle = computed(() => {
     .ribbon-view :deep(.walk-canvas.active),
     .ribbon-view .loading-overlay {
         pointer-events: auto;
+    }
+
+    .viewer-exit-fullscreen {
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline-end: 0;
+        z-index: 10;
+        pointer-events: auto;
+        --rivvon-chrome-button-padding: var(--rivvon-chrome-action-padding);
+        background-color: var(--rivvon-chrome-bar-background);
     }
 
     .camera-motion-recording-overlay {

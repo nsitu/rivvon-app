@@ -19,6 +19,82 @@ describe('viewer preferences', () => {
 
     afterEach(() => vi.unstubAllGlobals());
 
+    it('resets Animation without changing other sections in memory or storage', () => {
+        const store = useViewerStore();
+        store.setFlowState('backward');
+        store.setFlowSpeed(1.5);
+        store.setArtworkMotionMode('circularTilt');
+        store.setTextureAnimationEnabled(false);
+        store.setAnimatedBackgroundEnabled(true);
+        store.setTransparentShadowsEnabled(true);
+        store.setContrast(1.2);
+
+        store.resetToolbarSettingsToDefaults('Animation');
+
+        expect(store).toMatchObject({
+            flowState: 'off',
+            lastFlowDirection: 'forward',
+            isFlowTransitioning: false,
+            flowSpeed: 0.25,
+            artworkMotionMode: 'none',
+            textureAnimationEnabled: true,
+            animatedBackgroundEnabled: true,
+            transparentShadowsEnabled: true,
+            contrast: 1.2,
+        });
+        setActivePinia(createPinia());
+        expect(useViewerStore()).toMatchObject({
+            artworkMotionMode: 'none',
+            textureAnimationEnabled: true,
+            animatedBackgroundEnabled: true,
+            transparentShadowsEnabled: true,
+            contrast: 1.2,
+        });
+    });
+
+    it('resets 2D and 3D Geometry independently and keeps Transparency settings', () => {
+        const store = useViewerStore();
+        store.setRibbonWidthScale(1.5);
+        store.setRibbonPathAlignmentMode('outside');
+        store.setSphericalProjectionEnabled(true);
+        store.setGridRepeatEnabled(true);
+        store.setGridRepeatCount('gridRepeatColumns', 6);
+        store.svgSmoothNodesEnabled = true;
+        store.setCapStyle('square');
+        store.setFilmstripStyleEnabled(true);
+
+        store.resetToolbarSettingsToDefaults('2D Geometry');
+        expect(store).toMatchObject({
+            gridRepeatEnabled: false,
+            gridRepeatColumns: 3,
+            svgSmoothNodesEnabled: false,
+            ribbonWidthScale: 1.5,
+            ribbonPathAlignmentMode: 'outside',
+            sphericalProjectionEnabled: true,
+        });
+
+        store.setGridRepeatEnabled(true);
+        store.setGridRepeatCount('gridRepeatColumns', 6);
+        store.svgSmoothNodesEnabled = true;
+        store.resetToolbarSettingsToDefaults('3D Geometry');
+        expect(store).toMatchObject({
+            gridRepeatEnabled: true,
+            gridRepeatColumns: 6,
+            svgSmoothNodesEnabled: true,
+            ribbonWidthScale: 1,
+            ribbonPathAlignmentMode: 'center',
+            sphericalProjectionEnabled: false,
+            capStyle: 'square',
+            filmstripStyleEnabled: true,
+        });
+        setActivePinia(createPinia());
+        expect(useViewerStore()).toMatchObject({
+            ribbonWidthScale: 1,
+            ribbonPathAlignmentMode: 'center',
+            filmstripStyleEnabled: true,
+        });
+    });
+
     it('initializes and resets export dimensions to square 2160', () => {
         const store = useViewerStore();
         expect(store.exportAspectRatioPreset).toBe('square');

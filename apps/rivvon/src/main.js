@@ -29,7 +29,7 @@ loadMaterialSymbols([
     'account_circle', 'crop', 'save', 'folder','texture','arrow_back', 'arrow_forward', 'video_camera_back_add','arrow_back_ios','check','done_outline','visibility','hard_drive','cloud_upload','folder_zip','menu','add','animation','deployed_code',
     'polyline','file_export','share','image','airwave','videocam','content_copy','delete','edit','instant_mix','visibility_off','collections_bookmark','bookmark_add',
     'cancel','restart_alt','center_focus_strong','theaters','stop','delete_sweep','close','mood','progress_activity',
-    'genetics','rounded_corner','change_history','face','3d_rotation','open_with','360',
+    'genetics','rounded_corner','change_history','face','3d_rotation','view_in_ar','open_with','360',
     'checklist','check_box','check_box_outline_blank','monitoring',
     'stop_circle','cameraswitch','construction','check_circle','memory','movie','camera_video','schedule','directions_walk',
     'play_circle','download_done','line_curve','crop_free','layers','content_cut','tag','aspect_ratio','cloud_done','subtitles','sync_alt',

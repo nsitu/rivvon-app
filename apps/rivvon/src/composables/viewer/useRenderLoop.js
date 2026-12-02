@@ -106,6 +106,7 @@ export function useRenderLoop(ctx, deps = {}) {
     let renderCallback = null;
     let renderLoopPaused = false;
     let lastFrameTime = 0;
+    let tubeJoinOffsetDegrees = null;
     let pausedByVisibility = false; // tracks tab-hidden pausing (separate from texture processing)
     let artworkTimeOffset = 0;
     const getArtworkTime = () => performance.now() / 1000 + artworkTimeOffset;
@@ -527,9 +528,13 @@ export function useRenderLoop(ctx, deps = {}) {
             if (ctx.ribbonSeries.value) {
                 ctx.ribbonSeries.value.updateProcedural?.(elapsedTime);
             }
-            if (ctx.ribbonSeries.value && !scrollTiltDrivesUndulation) {
-                ctx.ribbonSeries.value.update(elapsedTime);
+            if (ctx.app.isTubeJoinOffsetAnimating) {
+                tubeJoinOffsetDegrees = tubeJoinOffsetDegrees === null ? 0
+                    : (tubeJoinOffsetDegrees + ctx.app.tubeJoinOffsetSpeed * deltaSec) % 360;
+            } else {
+                tubeJoinOffsetDegrees = null;
             }
+            ctx.ribbonSeries.value?.update(scrollTiltDrivesUndulation ? null : elapsedTime, tubeJoinOffsetDegrees);
             ribbonUpdateMs = performance.now() - ribbonUpdateStartMs;
             
             // Cinematic camera tick (when playing, controls are disabled)
@@ -623,6 +628,7 @@ export function useRenderLoop(ctx, deps = {}) {
         renderLoopPaused = false;
         pausedByVisibility = false;
         lastFrameTime = 0;
+        tubeJoinOffsetDegrees = null;
         resetPerfTelemetry(performance.now());
     }
 

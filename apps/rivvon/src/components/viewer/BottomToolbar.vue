@@ -1,9 +1,10 @@
 <script setup>
-    import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, inject } from 'vue';
+    import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, inject, useId } from 'vue';
     import { CLIP_LIBRARY_KEY } from '../../services/clipService.js';
     import { IMAGE_LIBRARY_KEY } from '../../services/imageService.js';
     import Button from 'primevue/button';
     import ChromeButton from '../shared/ChromeButton.vue';
+    import CompactViewerMenu from './CompactViewerMenu.vue';
     import PanelActionBar from '../shared/PanelActionBar.vue';
     import CinematicCameraControls from './CinematicCameraControls.vue';
     import CameraMotionControls from './CameraMotionControls.vue';
@@ -38,7 +39,7 @@ import InputNumber from 'primevue/inputnumber';
     const app = useViewerStore();
     const slyce = useSlyceStore();
     const router = useRouter();
-    const { user, isAdmin, isAuthenticated, login, logout } = useGoogleAuth();
+    const { user, isAuthenticated, logout } = useGoogleAuth();
 
     const showInfoDialog = ref(false);
     const isFinePointerDevice = ref(false);
@@ -49,16 +50,19 @@ import InputNumber from 'primevue/inputnumber';
     }
 
     function handleAbout() {
+        closeCompactMenu();
         app.hideToolsPanel();
         app.showAboutPanel();
     }
 
     function handleLoginClick() {
+        closeCompactMenu();
         app.hideToolsPanel();
         app.showBetaModal();
     }
 
     function handleLogout() {
+        closeCompactMenu();
         app.hideToolsPanel();
         logout();
     }
@@ -75,6 +79,15 @@ import InputNumber from 'primevue/inputnumber';
 
     function closeLaunchers() {
         emit('request-toolbar-overlay-change', null);
+    }
+
+    function closeCompactMenu() {
+        if (props.compactMenuPath) emit('request-compact-menu-navigation', null);
+    }
+
+    function requestCinematicAction(event) {
+        closeCompactMenu();
+        emit(event);
     }
 
     function hideAboutIfActive() {
@@ -220,6 +233,9 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         cameraMotionClosureDuration: { type: Number, default: 0 },
         technicalOverlay: { type: Boolean, default: false },
         activeToolbarOverlay: { type: String, default: null },
+        compactMenuPath: { type: Array, default: null },
+        fullscreenAvailable: Boolean,
+        backgroundResetDisabled: Boolean,
         audioCreatorMode: {
             type: String,
             default: 'file',
@@ -263,7 +279,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         'request-finish-drawing',
         'request-finish-walk',
         'request-viewer-control-mode-change',
-        'request-reset-viewer',
+        'request-reset-settings',
         'request-cinematic-capture',
         'request-cinematic-toggle',
         'request-cinematic-clear',
@@ -276,7 +292,9 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         'request-close-export-video',
         'request-navigation-back',
         'request-navigation-exit',
-        'request-toolbar-overlay-change'
+        'request-toolbar-overlay-change',
+        'request-compact-menu-navigation',
+        'request-fullscreen',
     ]);
 
     const isSlyceProcessing = computed(() => Object.keys(slyce.status).length > 0);
@@ -455,8 +473,10 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         || props.activeToolbarOverlay === 'browse'
     ));
 
+    const compactQuickLoad = computed(() => props.compactMenuPath?.[0] === 'Create'
+        && props.compactMenuPath[1] === 'Quick Load');
     const showVideoDropZone = computed(() => (
-        props.activeToolbarOverlay === 'create' && isFinePointerDevice.value
+        compactQuickLoad.value || (props.activeToolbarOverlay === 'create' && isFinePointerDevice.value)
     ));
     const isVideoDragActive = ref(false);
     let videoDragDepth = 0;
@@ -509,6 +529,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
 
         if (isVideoFile(file)) {
             emit('request-open-texture-file', { file });
+            if (compactQuickLoad.value) closeCompactMenu();
         }
     }
 
@@ -765,6 +786,7 @@ const activeLauncherTitle = computed(() => {
         return '';
     });
 
+    const freehandIcon = 'gesture';
     const drawLauncherSections = computed(() => [
         {
             label: 'Create',
@@ -814,7 +836,7 @@ const activeLauncherTitle = computed(() => {
                     contextLabel: 'Freehand',
                     label: 'Gesture',
                     description: 'Draw on screen with touch or mouse.',
-                    icon: 'gesture',
+                    icon: freehandIcon,
                     active: isToolbarContextActive('draw'),
                     command: () => toggleContextItem('draw', () => emit('request-enter-draw-mode'))
                 },
@@ -857,7 +879,7 @@ const activeLauncherTitle = computed(() => {
                     items: [
                         {
                             label: 'Browse',
-                            contextLabel: 'Shape Library',
+                            contextLabel: 'Shapes',
                             description: 'Browse and load saved drawing shapes.',
                             icon: 'grid_view',
                             active: isToolbarContextActive('drawings'),
@@ -918,7 +940,7 @@ const activeLauncherTitle = computed(() => {
             label: 'Explore',
             items: [
                 {
-                    contextLabel: 'Texture Library',
+                    contextLabel: 'Textures',
                     label: 'Browse...',
                     description: 'Explore and load saved textures from your library.',
                     icon: 'grid_view',
@@ -932,18 +954,22 @@ const activeLauncherTitle = computed(() => {
     const createLauncherSections = computed(() => ([
         {
             label: 'Drawing',
+            icon: freehandIcon,
             items: drawLauncherSections.value[0].items,
         },
         {
             label: 'Procedural Art',
+            icon: 'airwave',
             items: drawLauncherSections.value[1].sections[0].items,
         },
         {
             label: 'Texture',
+            icon: 'texture',
             items: textureLauncherSections.value[0].items,
         },
         {
             label: 'Audio',
+            icon: 'equalizer',
             items: [
                 {
                     contextLabel: 'Audio File',
@@ -966,8 +992,8 @@ const activeLauncherTitle = computed(() => {
     ]));
 
     const browseLauncherSections = computed(() => ([
-        { label: 'Clips', items: [{ label: 'Browse', contextLabel: 'Clip Library', description: 'Upload and choose looping background clips.', icon: 'movie', command: () => { closeLaunchers(); clipLibrary?.open(); } }] },
-        { label: 'Image', items: [{ label: 'Browse', contextLabel: 'Image Library', description: 'Upload and choose background images.', icon: 'image', command: () => { closeLaunchers(); imageLibrary?.open(); } }] },
+        { label: 'Clips', items: [{ label: 'Browse', contextLabel: 'Clips', description: 'Upload and choose looping background clips.', icon: 'movie', command: () => { closeLaunchers(); clipLibrary?.open(); } }] },
+        { label: 'Image', items: [{ label: 'Browse', contextLabel: 'Images', description: 'Upload and choose background images.', icon: 'image', command: () => { closeLaunchers(); imageLibrary?.open(); } }] },
         {
             label: 'Preset',
             items: [{ label: 'Browse', contextLabel: 'Presets', description: 'Reopen saved ribbons and complete scenes.',
@@ -987,7 +1013,7 @@ const activeLauncherTitle = computed(() => {
             items: [
                 {
                     label: 'Browse',
-                    contextLabel: 'Video Gallery',
+                    contextLabel: 'Videos',
                     description: 'View and play published videos.',
                     icon: 'video_library',
                     command: () => handleOpenGallery(),
@@ -999,7 +1025,7 @@ const activeLauncherTitle = computed(() => {
             items: [
                 {
                     label: 'Browse',
-                    contextLabel: 'Audio Library',
+                    contextLabel: 'Audio',
                     description: 'Play and manage your saved audio.',
                     icon: 'equalizer',
                     command: () => handleOpenAudioLibrary(),
@@ -1040,9 +1066,132 @@ const activeLauncherTitle = computed(() => {
             }
         }
     ]));
+
+    const compactMenuContentId = `viewer-menu-content-${useId()}`;
+    const compactMenuTarget = `#${compactMenuContentId}`;
+    const compactSettingsSection = computed(() => (
+        props.compactMenuPath?.[0] === 'Settings' ? props.compactMenuPath[1] : null
+    ));
+    const geometry2dAvailable = computed(() => app.proceduralPathMode !== 'mobius'
+        && (app.svgNodesAvailable || !app.proceduralPathMode));
+    const toolSections = computed(() => [
+        { label: 'Viewer', icon: '3d_rotation' },
+        { label: 'Animation', icon: 'animation' },
+        { label: 'Background', icon: 'wallpaper' },
+        { label: 'Audio', icon: 'equalizer' },
+        { label: 'Texture', icon: 'texture' },
+        { label: 'Scene', icon: 'panorama' },
+        { label: 'Transparency', icon: 'opacity' },
+        { label: 'Export', icon: 'file_export' },
+        ...(geometry2dAvailable.value ? [{ label: '2D Geometry', icon: 'polyline' }] : []),
+        { label: '3D Geometry', icon: 'view_in_ar' },
+        { label: 'Lighting', icon: 'lightbulb' },
+        { label: 'Camera', icon: 'camera_video' },
+    ]);
+    const compactMenuGroups = [
+        { label: 'Create', icon: 'add' },
+        { label: 'Browse', icon: 'grid_view' },
+        { label: 'Settings', icon: 'instant_mix' },
+        { label: 'Share', icon: 'share' },
+        { label: 'Account', icon: 'account_circle' },
+    ];
+    const compactCreateSections = computed(() => [
+        ...createLauncherSections.value,
+        { label: 'Quick Load', icon: 'upload_file', items: [], visible: isFinePointerDevice.value },
+    ]);
+    const compactBreadcrumbs = computed(() => {
+        const [group, section] = props.compactMenuPath ?? [];
+        const breadcrumbs = [{ label: 'Menu', icon: 'menu' }];
+        if (group) {
+            const icon = compactMenuGroups.find(entry => entry.label === group)?.icon;
+            breadcrumbs.push({ label: group, icon });
+        }
+        if (section) {
+            const sections = group === 'Create' ? compactCreateSections.value : toolSections.value;
+            const icon = sections.find(entry => entry.label === section)?.icon;
+            breadcrumbs.push({ label: section, icon });
+        }
+        return breadcrumbs;
+    });
+
+    function showToolSection(...labels) {
+        return !compactSettingsSection.value || labels.includes(compactSettingsSection.value);
+    }
+
+    function compactMenuLink(label, path, icon) {
+        return { label, icon, command: () => emit('request-compact-menu-navigation', path) };
+    }
+
+    function compactMenuAction(item) {
+        return {
+            ...item,
+            label: item.contextLabel ?? item.label,
+            command: () => {
+                item.command();
+                closeCompactMenu();
+            },
+        };
+    }
+
+    const compactMenuItems = computed(() => {
+        if (!props.compactMenuPath) return [];
+        const [group, section] = props.compactMenuPath;
+
+        switch (group) {
+            case 'Create': {
+                if (section) {
+                    return compactCreateSections.value.find(entry => entry.label === section)
+                        ?.items.map(compactMenuAction) ?? [];
+                }
+                return compactCreateSections.value
+                    .filter(entry => entry.visible !== false)
+                    .map(({ label, icon }) => compactMenuLink(label, [group, label], icon));
+            }
+            case 'Browse':
+                return browseLauncherSections.value.map(entry => compactMenuAction(entry.items[0]));
+            case 'Settings':
+                if (section) return [];
+                return [
+                    ...toolSections.value.map(({ label, icon }) => compactMenuLink(label, [group, label], icon)),
+                    compactMenuAction({
+                        label: 'Reset All', icon: 'restart_alt', disabled: props.backgroundResetDisabled,
+                        command: () => emit('request-reset-settings'),
+                    }),
+                ];
+            case 'Share':
+                return shareLauncherItems.value.map(compactMenuAction);
+            case 'Account':
+                return [
+                    { label: 'About Rivvon', icon: 'info', command: handleAbout },
+                    ...(isAuthenticated.value ? [
+                        { label: user.value?.name || user.value?.email || 'User', icon: 'account_circle', disabled: true },
+                        { label: 'Sign Out', icon: 'logout', command: handleLogout },
+                    ] : [
+                        { label: 'Sign In with Google', icon: 'login', command: handleLoginClick },
+                    ]),
+                ];
+            default:
+                return [
+                    ...compactMenuGroups.map(({ label, icon }) => compactMenuLink(label, [label], icon)),
+                    compactMenuAction({
+                        label: 'Fullscreen', icon: 'fullscreen', disabled: !props.fullscreenAvailable,
+                        command: () => emit('request-fullscreen'),
+                    }),
+                ];
+        }
+    });
 </script>
 
 <template>
+    <CompactViewerMenu
+        :path="props.compactMenuPath"
+        :items="compactMenuItems"
+        :breadcrumbs="compactBreadcrumbs"
+        :show-section-headings="compactSettingsSection === 'Camera'"
+        :content-id="compactMenuContentId"
+        @navigate="emit('request-compact-menu-navigation', $event)"
+    />
+
     <div
         class="bottom-toolbar"
         :class="{ hidden: app.isFullscreen || isToolbarContextActive('textureCreator') }"
@@ -1086,13 +1235,13 @@ const activeLauncherTitle = computed(() => {
             class="toolbar-utility-button"
             :active="isToolbarContextActive('tools')"
             :aria-expanded="isToolbarContextActive('tools')"
-            aria-label="Tools"
+            aria-label="Settings"
             aria-haspopup="dialog"
             @click="isToolbarContextActive('tools') ? handleBack() : openToolsOverlay()"
         >
             <span class="toolbar-button-content">
                 <span class="material-symbols-outlined toolbar-button-icon" aria-hidden="true">instant_mix</span>
-                <span class="toolbar-button-label">Tools</span>
+                <span class="toolbar-button-label">Settings</span>
             </span>
         </ChromeButton>
 
@@ -1128,6 +1277,7 @@ const activeLauncherTitle = computed(() => {
 
     <div
         class="launcher-panel"
+        :inert="!props.activeToolbarOverlay"
         :class="{
             active: !!props.activeToolbarOverlay,
             'create-launcher-panel': props.activeToolbarOverlay === 'create',
@@ -1224,30 +1374,32 @@ const activeLauncherTitle = computed(() => {
                         </div>
                     </template>
 
-                    <div
-                        v-if="showVideoDropZone"
-                        class="tools-section video-drop-section"
-                    >
-                        <div class="tools-section-label">Quick Load</div>
-                        <div class="tools-section-items video-drop-section-items">
-                            <div
-                                class="video-drop-zone"
-                                :class="{ active: isVideoDragActive }"
-                                role="region"
-                                aria-label="Drop a video file to create a texture"
-                                @dragenter="handleVideoDragEnter"
-                                @dragover="handleVideoDragOver"
-                                @dragleave="handleVideoDragLeave"
-                                @drop="handleVideoDrop"
-                            >
-                                <span class="material-symbols-outlined video-drop-icon">upload_file</span>
-                                <span class="video-drop-copy">
-                                    <span class="video-drop-title">Drop video here</span>
-                                    <span class="video-drop-description">Start a texture from a video file.</span>
-                                </span>
+                    <Teleport defer :to="compactMenuTarget" :disabled="!compactQuickLoad">
+                        <div
+                            v-if="showVideoDropZone"
+                            class="tools-section video-drop-section"
+                        >
+                            <div class="tools-section-label">Quick Load</div>
+                            <div class="tools-section-items video-drop-section-items">
+                                <div
+                                    class="video-drop-zone"
+                                    :class="{ active: isVideoDragActive }"
+                                    role="region"
+                                    aria-label="Drop a video file to create a texture"
+                                    @dragenter="handleVideoDragEnter"
+                                    @dragover="handleVideoDragOver"
+                                    @dragleave="handleVideoDragLeave"
+                                    @drop="handleVideoDrop"
+                                >
+                                    <span class="material-symbols-outlined video-drop-icon">upload_file</span>
+                                    <span class="video-drop-copy">
+                                        <span class="video-drop-title">Drop video here</span>
+                                        <span class="video-drop-description">Start a texture from a video file.</span>
+                                    </span>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </Teleport>
                 </div>
             </ScrollPanel>
         </div>
@@ -1257,231 +1409,219 @@ const activeLauncherTitle = computed(() => {
     <div
         class="tools-panel"
         :class="{ active: isToolbarContextActive('tools') }"
+        :inert="!isToolbarContextActive('tools')"
     >
         <div class="tools-panel-container viewer-chrome-panel-container">
             <ScrollPanel class="rivvon-scroll-panel">
-                <div ref="toolsPanelContentRef" class="tools-panel-content">
-                    <div class="tools-section-host">
-                        <ViewerSettingsControls
-                            :technical-overlay="props.technicalOverlay"
-                            @request-viewer-control-mode-change="emit('request-viewer-control-mode-change', $event)"
-                            @request-reset-viewer="emit('request-reset-viewer')"
-                            @request-technical-overlay-toggle="emit('request-technical-overlay-toggle')"
-                        />
-                    </div>
+                <!-- Reuse the live controls in either surface without remounting them. -->
+                <Teleport defer :to="compactMenuTarget" :disabled="!compactSettingsSection">
+                    <div
+                        ref="toolsPanelContentRef"
+                        :class="{
+                            'tools-panel-content': !compactSettingsSection,
+                            'compact-camera-settings': compactSettingsSection === 'Camera',
+                        }"
+                    >
+                        <div v-show="showToolSection('Viewer')" class="tools-section-host">
+                            <ViewerSettingsControls
+                                :technical-overlay="props.technicalOverlay"
+                                @request-viewer-control-mode-change="emit('request-viewer-control-mode-change', $event)"
+                                @request-technical-overlay-toggle="emit('request-technical-overlay-toggle')"
+                            />
+                        </div>
 
-                    <div class="tools-section-host">
-                        <AnimationSettingsControls
-                            @request-viewer-control-mode-change="emit('request-viewer-control-mode-change', $event)"
-                        />
-                    </div>
+                        <div v-show="showToolSection('Animation', 'Background')" class="tools-section-host">
+                            <AnimationSettingsControls
+                                :section="compactSettingsSection"
+                                @request-viewer-control-mode-change="emit('request-viewer-control-mode-change', $event)"
+                            />
+                        </div>
 
-                    <div class="tools-section-host">
-                        <AudioSettingsControls v-if="isToolbarContextActive('tools')" />
-                    </div>
+                        <div v-show="showToolSection('Audio')" class="tools-section-host">
+                            <AudioSettingsControls v-if="isToolbarContextActive('tools') || compactSettingsSection === 'Audio'" />
+                        </div>
 
-                    <div class="tools-section-host">
-                        <TextureSettingsControls
-                            :show-preferred-resolution="true"
-                            :show-duotone-filter="true"
-                        />
-                    </div>
+                        <div v-show="showToolSection('Texture', 'Scene')" class="tools-section-host">
+                            <TextureSettingsControls
+                                :section="compactSettingsSection"
+                                :show-preferred-resolution="true"
+                                :show-duotone-filter="true"
+                            />
+                        </div>
 
-                    <div class="tools-section-host">
-                        <TransparencyMaskingControls />
-                    </div>
+                        <div v-show="showToolSection('Transparency')" class="tools-section-host">
+                            <TransparencyMaskingControls />
+                        </div>
 
-                    <div class="tools-section">
-                        <div class="tools-section-label">Export Preferences</div>
-                        <div class="tools-section-items">
-                            <div class="tools-select-block">
-                                <label class="tools-select-label">Aspect Ratio</label>
-                                <div class="tools-select-wrap">
-                                    <Select
-                                        v-model="exportAspectRatioPresetModel"
-                                        :options="exportAspectRatioOptions"
-                                        option-label="label"
-                                        option-value="value"
-                                        class="tools-select"
-                                    >
-                                        <template #value="slotProps">
-                                            <div
-                                                v-if="slotProps.value"
-                                                class="tools-select-row"
-                                            >
-                                                <span class="material-symbols-outlined tools-select-icon">{{
-                                                    exportAspectRatioOptions.find((option) => option.value ===
-                                                        slotProps.value)?.icon}}</span>
-                                                <span>{{exportAspectRatioOptions.find((option) => option.value ===
-                                                    slotProps.value)?.label}}</span>
-                                            </div>
-                                            <span v-else>{{ slotProps.placeholder }}</span>
-                                        </template>
-                                        <template #option="slotProps">
-                                            <div class="tools-select-row">
-                                                <span class="material-symbols-outlined tools-select-icon">{{
-                                                    slotProps.option.icon }}</span>
-                                                <span>{{ slotProps.option.label }}</span>
-                                            </div>
-                                        </template>
-                                    </Select>
+                        <div v-show="showToolSection('Export')" class="tools-section">
+                            <div class="tools-section-label">Export</div>
+                            <div class="tools-section-items">
+                                <div class="tools-select-block">
+                                    <label class="tools-select-label">Aspect Ratio</label>
+                                    <div class="tools-select-wrap">
+                                        <Select
+                                            v-model="exportAspectRatioPresetModel"
+                                            :options="exportAspectRatioOptions"
+                                            option-label="label"
+                                            option-value="value"
+                                            class="tools-select"
+                                        >
+                                            <template #value="slotProps">
+                                                <div
+                                                    v-if="slotProps.value"
+                                                    class="tools-select-row"
+                                                >
+                                                    <span class="material-symbols-outlined tools-select-icon">{{
+                                                        exportAspectRatioOptions.find((option) => option.value ===
+                                                            slotProps.value)?.icon}}</span>
+                                                    <span>{{exportAspectRatioOptions.find((option) => option.value ===
+                                                        slotProps.value)?.label}}</span>
+                                                </div>
+                                                <span v-else>{{ slotProps.placeholder }}</span>
+                                            </template>
+                                            <template #option="slotProps">
+                                                <div class="tools-select-row">
+                                                    <span class="material-symbols-outlined tools-select-icon">{{
+                                                        slotProps.option.icon }}</span>
+                                                    <span>{{ slotProps.option.label }}</span>
+                                                </div>
+                                            </template>
+                                        </Select>
+                                    </div>
                                 </div>
-                            </div>
 
-                            <div class="tools-select-block">
-                                <label class="tools-select-label">Resolution</label>
-                                <div class="tools-select-wrap">
-                                    <Select
-                                        v-model="exportResolutionPresetModel"
-                                        :options="exportResolutionOptions"
-                                        option-label="label"
-                                        option-value="value"
-                                        class="tools-select"
-                                    />
+                                <div class="tools-select-block">
+                                    <label class="tools-select-label">Resolution</label>
+                                    <div class="tools-select-wrap">
+                                        <Select
+                                            v-model="exportResolutionPresetModel"
+                                            :options="exportResolutionOptions"
+                                            option-label="label"
+                                            option-value="value"
+                                            class="tools-select"
+                                        />
+                                    </div>
                                 </div>
-                            </div>
 
-                            <div
-                                v-if="exportAspectRatioPresetModel === 'custom' || exportResolutionPresetModel === 'custom'"
-                                class="tools-select-block tools-dimensions-block"
-                            >
-                                <div class="tools-dimension-field">
-                                    <label class="tools-select-label">Width</label>
-                                    <InputNumber
-                                        v-model="exportCustomWidthModel"
-                                        :min="320"
-                                        :max="8192"
-                                        :step="2"
-                                        input-id="exportCustomWidth"
-                                        class="tools-dimension-input"
-                                    />
+                                <div
+                                    v-if="exportAspectRatioPresetModel === 'custom' || exportResolutionPresetModel === 'custom'"
+                                    class="tools-select-block tools-dimensions-block"
+                                >
+                                    <div class="tools-dimension-field">
+                                        <label class="tools-select-label">Width</label>
+                                        <InputNumber
+                                            v-model="exportCustomWidthModel"
+                                            :min="320"
+                                            :max="8192"
+                                            :step="2"
+                                            input-id="exportCustomWidth"
+                                            class="tools-dimension-input"
+                                        />
+                                    </div>
+                                    <span class="tools-dimension-x" aria-hidden="true">x</span>
+                                    <div class="tools-dimension-field">
+                                        <label class="tools-select-label">Height</label>
+                                        <InputNumber
+                                            v-model="exportCustomHeightModel"
+                                            :min="240"
+                                            :max="8192"
+                                            :step="2"
+                                            input-id="exportCustomHeight"
+                                            class="tools-dimension-input"
+                                        />
+                                    </div>
                                 </div>
-                                <span class="tools-dimension-x" aria-hidden="true">x</span>
-                                <div class="tools-dimension-field">
-                                    <label class="tools-select-label">Height</label>
-                                    <InputNumber
-                                        v-model="exportCustomHeightModel"
-                                        :min="240"
-                                        :max="8192"
-                                        :step="2"
-                                        input-id="exportCustomHeight"
-                                        class="tools-dimension-input"
-                                    />
-                                </div>
-                            </div>
 
-                            <div class="tools-select-block">
-                                <div class="tools-toggle-row">
-                                    <label
-                                        for="exportLogoOverlayToggle"
-                                        class="tools-toggle-main"
-                                    >
-                                        <span class="material-symbols-outlined">branding_watermark</span>
-                                        <span>Logo Overlay</span>
-                                    </label>
-                                    <div class="tools-toggle-control">
-                                        <span class="tools-toggle-copy">{{ exportLogoOverlayEnabledModel ? 'On' : 'Off'
-                                        }}</span>
-                                        <ToggleSwitch
-                                            inputId="exportLogoOverlayToggle"
-                                            v-model="exportLogoOverlayEnabledModel"
+                                <div class="tools-select-block">
+                                    <div class="tools-toggle-row">
+                                        <label
+                                            for="exportLogoOverlayToggle"
+                                            class="tools-toggle-main"
+                                        >
+                                            <span class="material-symbols-outlined">branding_watermark</span>
+                                            <span>Logo Overlay</span>
+                                        </label>
+                                        <div class="tools-toggle-control">
+                                            <span class="tools-toggle-copy">{{ exportLogoOverlayEnabledModel ? 'On' : 'Off'
+                                            }}</span>
+                                            <ToggleSwitch
+                                                inputId="exportLogoOverlayToggle"
+                                                v-model="exportLogoOverlayEnabledModel"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div
+                                    v-if="exportLogoOverlayEnabledModel"
+                                    class="tools-select-block"
+                                >
+                                    <label class="tools-select-label">Logo Corner</label>
+                                    <div class="tools-select-wrap">
+                                        <Select
+                                            v-model="exportLogoOverlayCornerModel"
+                                            :options="exportLogoCornerOptions"
+                                            option-label="label"
+                                            option-value="value"
+                                            class="tools-select"
                                         />
                                     </div>
                                 </div>
                             </div>
-
-                            <div
-                                v-if="exportLogoOverlayEnabledModel"
-                                class="tools-select-block"
-                            >
-                                <label class="tools-select-label">Logo Corner</label>
-                                <div class="tools-select-wrap">
-                                    <Select
-                                        v-model="exportLogoOverlayCornerModel"
-                                        :options="exportLogoCornerOptions"
-                                        option-label="label"
-                                        option-value="value"
-                                        class="tools-select"
-                                    />
-                                </div>
-                            </div>
                         </div>
-                    </div>
 
-                    <div class="tools-section-host">
-                        <GeometrySettingsControls />
-                    </div>
-
-                    <div class="tools-section-host">
-                        <LightingSettingsControls />
-                    </div>
-
-                    <div class="tools-section-host">
-                        <CinematicCameraControls
-                            :cinematic-playing="props.cinematicPlaying"
-                            :cinematic-roi-count="props.cinematicRoiCount"
-                            @request-cinematic-capture="emit('request-cinematic-capture')"
-                            @request-cinematic-toggle="emit('request-cinematic-toggle')"
-                            @request-cinematic-clear="emit('request-cinematic-clear')"
-                        />
-                    </div>
-
-                    <div class="tools-section-host">
-                        <CameraMotionControls
-                            :recording="props.cameraMotionRecording"
-                            :playing="props.cameraMotionPlaying"
-                            :previewing="props.cameraMotionPreviewing"
-                            :has-recording="props.cameraMotionHasRecording"
-                            :duration="props.cameraMotionDuration"
-                            :current-time="props.cameraMotionCurrentTime"
-                            :sample-count="props.cameraMotionSampleCount"
-                            :closure-duration="props.cameraMotionClosureDuration"
-                            :disabled="props.cinematicPlaying"
-                            @request-motion-record="emit('request-motion-record')"
-                            @request-motion-playback="emit('request-motion-playback')"
-                            @request-motion-clear="emit('request-motion-clear')"
-                            @request-motion-seek="emit('request-motion-seek', $event)"
-                        />
-                    </div>
-
-                    <!-- Display & Account section -->
-                    <div class="tools-section">
-                        <div class="tools-section-label">Display &amp; Account</div>
-                        <div class="tools-section-items">
-                            <button
-                                class="tools-option"
-                                @click="handleAbout"
-                            >
-                                <span class="material-symbols-outlined">info</span>
-                                <span>About Rivvon</span>
-                            </button>
-                            <button
-                                v-if="isAuthenticated"
-                                class="tools-option tools-user"
-                                disabled
-                            >
-                                <span class="material-symbols-outlined">account_circle</span>
-                                <span>{{ user?.name || user?.email || 'User' }}</span>
-                            </button>
-                            <button
-                                v-if="isAuthenticated"
-                                class="tools-option"
-                                @click="handleLogout"
-                            >
-                                <span class="material-symbols-outlined">logout</span>
-                                <span>Sign Out</span>
-                            </button>
-                            <button
-                                v-if="!isAuthenticated"
-                                class="tools-option"
-                                @click="handleLoginClick"
-                            >
-                                <span class="material-symbols-outlined">login</span>
-                                <span>Sign In with Google</span>
-                            </button>
+                        <div v-show="showToolSection('2D Geometry', '3D Geometry')" class="tools-section-host">
+                            <GeometrySettingsControls
+                                :show2d="geometry2dAvailable && showToolSection('2D Geometry')"
+                                :show3d="showToolSection('3D Geometry')"
+                            />
                         </div>
+
+                        <div v-show="showToolSection('Lighting')" class="tools-section-host">
+                            <LightingSettingsControls />
+                        </div>
+
+                        <div v-show="showToolSection('Camera')" class="tools-section-host">
+                            <CinematicCameraControls
+                                :cinematic-playing="props.cinematicPlaying"
+                                :cinematic-roi-count="props.cinematicRoiCount"
+                                @request-cinematic-capture="requestCinematicAction('request-cinematic-capture')"
+                                @request-cinematic-toggle="requestCinematicAction('request-cinematic-toggle')"
+                                @request-cinematic-clear="requestCinematicAction('request-cinematic-clear')"
+                            />
+                        </div>
+
+                        <div v-show="showToolSection('Camera')" class="tools-section-host">
+                            <CameraMotionControls
+                                :recording="props.cameraMotionRecording"
+                                :playing="props.cameraMotionPlaying"
+                                :previewing="props.cameraMotionPreviewing"
+                                :has-recording="props.cameraMotionHasRecording"
+                                :duration="props.cameraMotionDuration"
+                                :current-time="props.cameraMotionCurrentTime"
+                                :sample-count="props.cameraMotionSampleCount"
+                                :closure-duration="props.cameraMotionClosureDuration"
+                                :disabled="props.cinematicPlaying"
+                                @request-motion-record="emit('request-motion-record')"
+                                @request-motion-playback="emit('request-motion-playback')"
+                                @request-motion-clear="emit('request-motion-clear')"
+                                @request-motion-seek="emit('request-motion-seek', $event)"
+                            />
+                        </div>
+
+                        <Button
+                            v-if="compactSettingsSection"
+                            type="button"
+                            variant="text"
+                            class="rivvon-tool-option"
+                            :disabled="compactSettingsSection === 'Background' && props.backgroundResetDisabled"
+                            @click="emit('request-reset-settings', compactSettingsSection)"
+                        >
+                            <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>
+                            <span>Reset {{ compactSettingsSection }}</span>
+                        </Button>
                     </div>
-                </div>
+                </Teleport>
             </ScrollPanel>
             <!-- Apply changes footer -->
             <PanelActionBar
@@ -1507,6 +1647,12 @@ const activeLauncherTitle = computed(() => {
 </template>
 
 <style scoped>
+    .compact-camera-settings {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
     .bottom-toolbar {
         position: absolute;
         bottom: 0;
@@ -1516,7 +1662,7 @@ const activeLauncherTitle = computed(() => {
         display: flex;
         height: var(--viewer-bottom-chrome-height);
         min-height: var(--viewer-bottom-chrome-height);
-        background: #00000080;
+        background: var(--rivvon-chrome-bar-background);
         justify-content: center;
         align-items: center;
         pointer-events: none;
@@ -1766,7 +1912,7 @@ const activeLauncherTitle = computed(() => {
             padding: 0 0.5rem;
         }
 
-        .video-drop-section {
+        .launcher-panel-content > .video-drop-section {
             display: none;
         }
     }
@@ -1984,14 +2130,4 @@ const activeLauncherTitle = computed(() => {
     .tools-option:disabled:hover {
         background: transparent;
     }
-
-    .tools-user {
-        opacity: 0.55;
-        cursor: default;
-    }
-
-    .tools-user:hover {
-        background: transparent;
-    }
-
 </style>

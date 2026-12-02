@@ -48,6 +48,26 @@ function harness() {
 }
 
 describe('viewer audio controller', () => {
+    it('restores audio reactivity defaults and stops the microphone while keeping the selected track', async () => {
+        const { controller, microphoneTrack } = harness();
+        await controller.activate(track, { autoplay: false });
+        await controller.startMicrophone();
+        controller.state.sensitivity = 8;
+        controller.state.amount = 0.4;
+
+        controller.resetSettings();
+
+        expect(controller.state).toMatchObject({
+            track: { id: track.id },
+            playing: false,
+            microphoneActive: false,
+            reactiveEnabled: false,
+            sensitivity: 3,
+            amount: 0.2,
+        });
+        expect(microphoneTrack.stop).toHaveBeenCalledOnce();
+    });
+
     it('avoids immutable CDN responses cached by older non-CORS previews', async () => {
         const { controller, media } = harness();
         await controller.activate({ ...track, playback_url: 'https://cdn.rivvon.ca/audio/test/audio.mp4' });

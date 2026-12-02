@@ -633,10 +633,13 @@ export function useSceneExport(ctx, deps = {}) {
             ctx.ribbonSeries.value.updateFlowMaterials();
         }
 
-        // 3. Update wave undulation at the exact synthetic time
+        // 3. Update geometry animation at the exact synthetic time
         if (ctx.ribbonSeries.value) {
             ctx.ribbonSeries.value.updateProcedural?.(waveTime);
-            ctx.ribbonSeries.value.update(waveTime);
+            const tubeJoinOffsetDegrees = ctx.app.isTubeJoinOffsetAnimating
+                ? (waveTime * ctx.app.tubeJoinOffsetSpeed) % 360
+                : null;
+            ctx.ribbonSeries.value.update(waveTime, tubeJoinOffsetDegrees);
         }
 
         // 4. Render

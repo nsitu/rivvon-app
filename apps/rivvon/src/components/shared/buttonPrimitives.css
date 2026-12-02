@@ -20,8 +20,9 @@
     --rivvon-chrome-button-opacity: 0.92;
     --rivvon-chrome-button-hover-background: rgba(0, 0, 0, 0.25);
     --rivvon-chrome-button-pressed-background: rgba(0, 0, 0, 0.35);
-    --rivvon-chrome-bar-background: rgba(0, 0, 0, 0.5);
+    --rivvon-chrome-bar-background: #00000080;
     --rivvon-chrome-bar-border-color: var(--p-content-border-color, rgba(255, 255, 255, 0.1));
+    --rivvon-panel-divider-color: rgba(255, 255, 255, 0.15);
     --rivvon-chrome-action-height: 3.25rem;
     --rivvon-chrome-action-min-width: 8rem;
     --rivvon-chrome-action-padding: 0.875rem 1rem;
@@ -158,7 +159,11 @@
 }
 
 .rivvon-tool-option:hover:not(:disabled) {
-    background: var(--rivvon-button-surface-hover) !important;
+    background: var(--rivvon-chrome-button-hover-background) !important;
+}
+
+.rivvon-tool-option:active:not(:disabled) {
+    background: var(--rivvon-chrome-button-pressed-background) !important;
 }
 
 .rivvon-tool-option:focus-visible {

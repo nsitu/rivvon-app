@@ -15,7 +15,6 @@
     // Imperative scene/display actions stay parent-owned and are exposed as request events.
     const emit = defineEmits([
         'request-viewer-control-mode-change',
-        'request-reset-viewer',
         'request-technical-overlay-toggle',
     ]);
 
@@ -342,16 +341,6 @@
                         />
                     </div>
                 </div>
-
-                <Button
-                    type="button"
-                    variant="text"
-                    class="tools-option rivvon-tool-option"
-                    @click="emit('request-reset-viewer')"
-                >
-                    <span class="material-symbols-outlined">restart_alt</span>
-                    <span>Reset View</span>
-                </Button>
 
                 <div
                     v-if="showHeadTrackingTools"

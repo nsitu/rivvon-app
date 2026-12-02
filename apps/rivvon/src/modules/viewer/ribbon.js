@@ -117,6 +117,8 @@ export class Ribbon {
     this.tubeRadiusScale = 0.5;
     this.tubeRadialSegments = 8;
     this.tubeTextureJoinOffsetDegrees = 0;
+    this._animatedTubeJoinOffsetDegrees = null;
+    this._lastWaveTime = 0;
     this.ribbonPathAlignmentMode = "center";
     this.sphericalProjectionEnabled = false;
     this.sphericalProjectionRadius = 1;
@@ -1784,6 +1786,7 @@ export class Ribbon {
     const radius = width * strandWidthScale * this.tubeRadiusScale;
     const tubeTextureJoinOffsetRadians =
       ((this.tubeTextureJoinOffsetDegrees || 0) / 180) * Math.PI;
+    this._lastWaveTime = time;
 
     const basePositions = [];
     const normals = [];
@@ -2070,19 +2073,35 @@ export class Ribbon {
    * Efficient in-place wave animation update
    * Only modifies vertex positions without recreating geometry or materials
    * Handles both Standard Ribbon and helix modes
-   * @param {number} time - Current animation time
+   * @param {number|null} time - Wave time, or null to keep the current wave phase
+   * @param {number|null} tubeJoinOffsetDegrees - Animated seam angle, or null for the manual angle
    */
-  updateWaveAnimation(time) {
+  updateWaveAnimation(time, tubeJoinOffsetDegrees = this._animatedTubeJoinOffsetDegrees) {
     if (this.meshSegments.length === 0 || this._segmentCache.length === 0) {
       return;
     }
 
-    if (!this.undulationEnabled) {
+    const previousOffset = this._animatedTubeJoinOffsetDegrees;
+    this._animatedTubeJoinOffsetDegrees = this.surfaceMode === "tube" ? tubeJoinOffsetDegrees : null;
+    const updatesTubeJoin = this.surfaceMode === "tube"
+      && (this._animatedTubeJoinOffsetDegrees !== null || previousOffset !== null);
+    if (!updatesTubeJoin && (!this.undulationEnabled || time === null)) {
       return;
     }
 
+    this._lastWaveTime = time ?? this._lastWaveTime;
+    // Cached angles already include the manual Join Offset.
+    const angleDelta = this._animatedTubeJoinOffsetDegrees === null ? 0
+      : THREE.MathUtils.degToRad(this._animatedTubeJoinOffsetDegrees - this.tubeTextureJoinOffsetDegrees);
+
     // Update strand A (Standard Ribbon or helix strand A)
-    this._updateStrandAnimation(this.meshSegments, this._segmentCache, time);
+    this._updateStrandAnimation(
+      this.meshSegments,
+      this._segmentCache,
+      this._lastWaveTime,
+      angleDelta,
+      updatesTubeJoin,
+    );
 
     // Update strand B (helix mode only)
     if (
@@ -2093,7 +2112,9 @@ export class Ribbon {
       this._updateStrandAnimation(
         this.helixMeshSegmentsB,
         this._segmentCacheB,
-        time,
+        this._lastWaveTime,
+        angleDelta,
+        updatesTubeJoin,
       );
     }
   }
@@ -2103,8 +2124,10 @@ export class Ribbon {
    * @param {Array<THREE.Mesh>} meshes - The mesh segments to update
    * @param {Array} cache - The segment cache array
    * @param {number} time - Current animation time
+   * @param {number} angleDelta - Tube rotation relative to the cached angles, in radians
+   * @param {boolean} updatesTubeJoin - Whether to refresh the Tube normals
    */
-  _updateStrandAnimation(meshes, cache, time) {
+  _updateStrandAnimation(meshes, cache, time, angleDelta, updatesTubeJoin) {
     const vertexPosition = new THREE.Vector3();
     const scratch = this._createAnimationScratch();
 
@@ -2149,7 +2172,7 @@ export class Ribbon {
             vertexPosition,
             frame,
             radius,
-            radialAngles[i],
+            radialAngles[i] + angleDelta,
             time,
             strandOffset,
             scratch,
@@ -2177,7 +2200,7 @@ export class Ribbon {
       positionAttr.needsUpdate = true;
 
       // Recompute vertex normals for correct lighting
-      if (surfaceMode !== "tube") {
+      if (surfaceMode !== "tube" || updatesTubeJoin) {
         mesh.geometry.computeVertexNormals();
       }
     }

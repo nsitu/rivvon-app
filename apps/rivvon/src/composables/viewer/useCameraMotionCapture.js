@@ -167,6 +167,11 @@ export function useCameraMotionCapture(ctx) {
         restorePlaybackState();
     }
 
+    function resetPlayback() {
+        stopPlayback();
+        currentTime.value = 0;
+    }
+
     function togglePlayback() {
         if (isPlaying.value || isPreviewing.value) {
             stopPlayback();
@@ -276,6 +281,7 @@ export function useCameraMotionCapture(ctx) {
         stopRecording,
         startPlayback,
         stopPlayback,
+        resetPlayback,
         togglePlayback,
         seek,
         clearRecording,

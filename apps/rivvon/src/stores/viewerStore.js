@@ -8,7 +8,12 @@ import {
   DEFAULT_BACKGROUND_MODE, DEFAULT_BACKGROUND_GRADIENT_INFLUENCE, DEFAULT_BACKGROUND_GRADIENT_FALLOFF,
   normalizeBackgroundMode, normalizeBackgroundGradientInfluence, normalizeBackgroundGradientFalloff,
 } from '../../../../packages/shared-types/src/backgroundGradient.js';
-import { normalizeArtworkSettings } from '../../../../packages/shared-types/src/scenePreset.js';
+import {
+  ARTWORK_DEFAULTS,
+  MIN_TUBE_JOIN_OFFSET_SPEED,
+  MAX_TUBE_JOIN_OFFSET_SPEED,
+  normalizeArtworkSettings,
+} from '../../../../packages/shared-types/src/scenePreset.js';
 import { GRID_REPEAT_DEFAULTS, normalizeGridRepeatCount, normalizeGridRepeatSpacing, normalizeGridRepeatSettings } from '../../../../packages/shared-types/src/gridRepeat.js';
 import {
   DEFAULT_FILMSTRIP_STYLE_ENABLED,
@@ -507,6 +512,13 @@ function normalizeViewerBooleanPreference(value, fallback = false) {
   return typeof value === "boolean" ? value : fallback;
 }
 
+function normalizeTubeJoinOffsetSpeed(value) {
+  const speed = Number(value ?? ARTWORK_DEFAULTS.tubeJoinOffsetSpeed);
+  return Number.isFinite(speed)
+    ? Math.max(MIN_TUBE_JOIN_OFFSET_SPEED, Math.min(MAX_TUBE_JOIN_OFFSET_SPEED, speed))
+    : ARTWORK_DEFAULTS.tubeJoinOffsetSpeed;
+}
+
 function normalizeBackgroundLayerIndex(value) {
   const parsed = Math.round(Number(value));
   return Number.isFinite(parsed)
@@ -725,6 +737,200 @@ function getStoredFilterSettings() {
   };
 }
 
+// Keep each setting in its owning panel so a scoped reset can share the Reset All defaults.
+function getToolbarSettingsDefaults() {
+  const defaultExportDimensions = normalizeExportDimensionSettings({});
+  return {
+    Viewer: {
+      // Backend and antialiasing changes rebuild the live scene.
+      preferences: {
+        scrollDrivenTiltEnabled: true,
+        scrollDrivenLayerCycleEnabled: true,
+        scrollDrivenFlowEnabled: false,
+        showTextureMetadataOverlay: false,
+        screenWakeLockEnabled: true,
+        viewerPanelBackgroundColor: DEFAULT_VIEWER_PANEL_BACKGROUND_COLOR,
+        renderPixelRatio: normalizeRenderPixelRatio(globalThis.window?.devicePixelRatio || 1),
+      },
+      state: {
+        viewerControlMode: "orbit",
+      },
+    },
+    Animation: {
+      preferences: {
+        artworkMotionMode: "none",
+        artworkTiltHorizontalDegrees: DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES,
+        artworkTiltVerticalDegrees: DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES,
+        viewerMotionLoopCount: DEFAULT_MOTION_LOOP_DURATION_MULTIPLIER,
+        undulationEnabled: true,
+        flowCycleAlignmentEnabled: true,
+        textureAnimationEnabled: true,
+        textureAnimationReversed: false,
+      },
+      state: {
+        flowState: "off",
+        isFlowTransitioning: false,
+        flowSpeed: 0.25,
+        lastFlowDirection: "forward",
+      },
+    },
+    Background: {
+      preferences: {
+        animatedBackgroundEnabled: false,
+        backgroundAnimationSyncEnabled: true,
+        backgroundCycleDuration: DEFAULT_BACKGROUND_CYCLE_DURATION,
+        backgroundLayerIndex: DEFAULT_BACKGROUND_LAYER_INDEX,
+        backgroundFlipVertical: false,
+        backgroundFlipHorizontal: false,
+        backgroundFlowEnabled: false,
+        backgroundFlowSpeed: DEFAULT_BACKGROUND_FLOW_SPEED,
+        backgroundBlurEnabled: true,
+        backgroundMode: DEFAULT_BACKGROUND_MODE,
+        backgroundGradientInfluence: DEFAULT_BACKGROUND_GRADIENT_INFLUENCE,
+        backgroundGradientFalloff: DEFAULT_BACKGROUND_GRADIENT_FALLOFF,
+        backgroundBlurAmount: DEFAULT_BACKGROUND_BLUR_AMOUNT,
+        backgroundOverlayEnabled: false,
+        backgroundOverlayColor: DEFAULT_BACKGROUND_OVERLAY_COLOR,
+        backgroundOverlayOpacity: DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+        backgroundTextureEnabled: false,
+        backgroundTexture: DEFAULT_BACKGROUND_TEXTURE,
+        backgroundTextureSource: { kind: 'builtin', id: DEFAULT_BACKGROUND_TEXTURE },
+        backgroundTextureBlendMode: 'softLight',
+        backgroundTextureBlendStrength: 1,
+        backgroundClipPlaybackMode: 'native',
+        backgroundImagePresetId: '',
+        backgroundTextureGradientMapEnabled: false,
+        backgroundTextureGradientMapStops: normalizeGradientMapStops(DEFAULT_GRADIENT_MAP_STOPS),
+        backgroundTextureGradientMapMix: DEFAULT_GRADIENT_MAP_MIX,
+        backgroundTextureContrast: DEFAULT_CONTRAST,
+        backgroundTextureSaturation: DEFAULT_SATURATION,
+        backgroundTextureVerticalAlignment: DEFAULT_BACKGROUND_TEXTURE_VERTICAL_ALIGNMENT,
+        backgroundBaseEnabled: DEFAULT_BACKGROUND_BASE_ENABLED,
+        backgroundSphericalLayersEnabled: DEFAULT_BACKGROUND_SPHERICAL_LAYERS_ENABLED,
+        backgroundCurvature: DEFAULT_BACKGROUND_CURVATURE,
+        backgroundWaterEnabled: DEFAULT_BACKGROUND_WATER_ENABLED,
+        backgroundWaterColor: DEFAULT_BACKGROUND_WATER_COLOR,
+        backgroundWaterFlow: DEFAULT_BACKGROUND_WATER_FLOW,
+        backgroundWaterScale: DEFAULT_BACKGROUND_WATER_SCALE,
+        backgroundWaterSpeed: DEFAULT_BACKGROUND_WATER_SPEED,
+        backgroundWaterStrength: DEFAULT_BACKGROUND_WATER_STRENGTH,
+      },
+      state: {
+        backgroundClipPlaybackError: '',
+        backgroundClipPaused: false,
+        backgroundClipPreviewDuration: 0,
+      },
+    },
+    Texture: {
+      preferences: {
+        normalizeTextureOrientation: true,
+        textureFlipVertical: false,
+        preferredTextureMaxResolution: getDefaultPreferredTextureMaxResolution(),
+      },
+      state: {
+        textureRepeatMode: "mirrorTile",
+      },
+    },
+    Scene: {
+      preferences: {
+        renderFilterMode: "none",
+        gradientMapStops: normalizeGradientMapStops(DEFAULT_GRADIENT_MAP_STOPS),
+        gradientMapMix: DEFAULT_GRADIENT_MAP_MIX,
+        artworkBlendMode: 'normal',
+        artworkBlendStrength: 1,
+        contrast: DEFAULT_CONTRAST,
+        saturation: DEFAULT_SATURATION,
+      },
+    },
+    Transparency: {
+      preferences: {
+        peakTroughTransparencyEnabled: false,
+        peakTroughBlurEnabled: false,
+        peakTroughEffectType: DEFAULT_PEAK_TROUGH_EFFECT_TYPE,
+        peakTroughBlurAmount: DEFAULT_PEAK_TROUGH_BLUR_AMOUNT,
+        peakTroughGradientStart: DEFAULT_PEAK_TROUGH_GRADIENT_START,
+        peakTroughGradientEnd: DEFAULT_PEAK_TROUGH_GRADIENT_END,
+        transparentShadowsEnabled: false,
+        overlapOnlyTransparencyEnabled: DEFAULT_OVERLAP_ONLY_TRANSPARENCY_ENABLED,
+        transparencyMethod: DEFAULT_TRANSPARENCY_METHOD,
+        transparencyMode: DEFAULT_TRANSPARENCY_MODE,
+        transparencyReferenceColor: DEFAULT_TRANSPARENCY_REFERENCE_COLOR,
+        transparentShadowsThresholdMin: DEFAULT_TRANSPARENT_SHADOWS_THRESHOLD_MIN,
+        transparentShadowsThresholdMax: DEFAULT_TRANSPARENT_SHADOWS_THRESHOLD_MAX,
+        edgeDriftEnabled: DEFAULT_EDGE_DRIFT_ENABLED,
+        edgeNoiseTransparencyMax: DEFAULT_EDGE_NOISE_TRANSPARENCY_MAX,
+        edgeNoisePatternLength: DEFAULT_EDGE_NOISE_PATTERN_LENGTH,
+        edgeNoiseMirrored: false,
+        filmstripStyleEnabled: DEFAULT_FILMSTRIP_STYLE_ENABLED,
+        filmstripMotionEnabled: DEFAULT_FILMSTRIP_MOTION_ENABLED,
+        filmstripMotionSpeed: DEFAULT_FILMSTRIP_MOTION_SPEED,
+        filmstripGapLength: DEFAULT_FILMSTRIP_GAP_LENGTH,
+        filmstripHoleLength: DEFAULT_FILMSTRIP_HOLE_LENGTH,
+        filmstripAperture: DEFAULT_FILMSTRIP_APERTURE,
+        filmstripHoleRoundedness: DEFAULT_FILMSTRIP_HOLE_ROUNDEDNESS,
+      },
+      state: {
+        overlapMaskDebugEnabled: false,
+        capStyle: CAP_STYLE_ROUNDED,
+        roundedCaps: true,
+      },
+    },
+    "2D Geometry": {
+      state: {
+        svgSmoothNodesEnabled: false,
+        gridRepeatError: '',
+        ...GRID_REPEAT_DEFAULTS,
+      },
+    },
+    "3D Geometry": {
+      preferences: {
+        ribbonWidthScale: 1,
+        ribbonPathAlignmentMode: "center",
+        surfaceMode: "ribbon",
+        tubeRadiusScale: DEFAULT_TUBE_RADIUS_SCALE,
+        tubeRadialSegments: DEFAULT_TUBE_RADIAL_SEGMENTS,
+        tubeTextureJoinOffsetDegrees: DEFAULT_TUBE_TEXTURE_JOIN_OFFSET_DEGREES,
+        tubeJoinOffsetAnimationEnabled: ARTWORK_DEFAULTS.tubeJoinOffsetAnimationEnabled,
+        tubeJoinOffsetSpeed: ARTWORK_DEFAULTS.tubeJoinOffsetSpeed,
+        sphericalProjectionEnabled: false,
+        sphericalProjectionWrapDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES,
+      },
+      state: {
+        helixMode: false,
+        helixRadius: 0.2,
+        helixPitch: 9.0,
+        helixStrandWidth: 0.5,
+        cornerNarrowingEnabled: false,
+        sphericalProjectionLowerLatitudeDegrees: -DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
+        sphericalProjectionUpperLatitudeDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
+        sphericalProjectionVerticalWrapAuto: true,
+        sphericalProjectionArtworkAspectRatio: 1,
+      },
+    },
+    Lighting: {
+      preferences: {
+        sceneLightingEnabled: DEFAULT_SCENE_LIGHTING_ENABLED,
+        sceneLightingIntensity: DEFAULT_SCENE_LIGHTING_INTENSITY,
+        sceneLightDistance: DEFAULT_SCENE_LIGHT_DISTANCE,
+        sceneShadowPlaneDistance: DEFAULT_SCENE_SHADOW_PLANE_DISTANCE,
+        sceneColoredShadowsEnabled: DEFAULT_SCENE_COLORED_SHADOWS_ENABLED,
+        sceneProjectionPreviewResolution: getDefaultSceneProjectionPreviewResolution(),
+        sceneShadowOpacity: DEFAULT_SCENE_SHADOW_OPACITY,
+      },
+    },
+    Export: {
+      preferences: {
+        exportAspectRatioPreset: defaultExportDimensions.aspectRatioPreset,
+        exportResolutionPreset: defaultExportDimensions.resolutionPreset,
+        exportCustomWidth: defaultExportDimensions.customWidth,
+        exportCustomHeight: defaultExportDimensions.customHeight,
+        exportLogoOverlayEnabled: true,
+        exportLogoOverlayCorner: EXPORT_LOGO_DEFAULT_CORNER,
+      },
+    },
+  };
+}
+
 export const useViewerStore = defineStore("viewer", {
   state: () => {
     const exportDimensionSettings = getStoredExportDimensionSettings();
@@ -853,6 +1059,7 @@ export const useViewerStore = defineStore("viewer", {
 
       // Ribbon/3D state
       flowState: "off", // 'off' | 'forward' | 'backward'
+      lastFlowDirection: "forward",
       isFlowTransitioning: false,
       flowSpeed: 0.25, // Base flow speed (positive value)
       flowCycleAlignmentEnabled: normalizeViewerBooleanPreference(
@@ -1012,6 +1219,10 @@ export const useViewerStore = defineStore("viewer", {
       tubeTextureJoinOffsetDegrees: normalizeTubeTextureJoinOffsetDegrees(
         readViewerPreferences().tubeTextureJoinOffsetDegrees,
       ),
+      tubeJoinOffsetAnimationEnabled: normalizeViewerBooleanPreference(
+        readViewerPreferences().tubeJoinOffsetAnimationEnabled,
+      ),
+      tubeJoinOffsetSpeed: normalizeTubeJoinOffsetSpeed(readViewerPreferences().tubeJoinOffsetSpeed),
 
       // Geometry options
       ...GRID_REPEAT_DEFAULTS,
@@ -1269,262 +1480,38 @@ export const useViewerStore = defineStore("viewer", {
       writeViewerPreferences({ viewerMotionLoopCount: nextCount });
     },
 
-    resetToolbarSettingsToDefaults() {
-      const defaultExportDimensions = normalizeExportDimensionSettings({});
+    resetToolbarSettingsToDefaults(section) {
+      const defaults = getToolbarSettingsDefaults();
+      if (section && !Object.hasOwn(defaults, section)) return;
 
-      this.viewerControlMode = "orbit";
-      this.sceneLightingEnabled = DEFAULT_SCENE_LIGHTING_ENABLED;
-      this.sceneLightingIntensity = DEFAULT_SCENE_LIGHTING_INTENSITY;
-      this.sceneLightDistance = DEFAULT_SCENE_LIGHT_DISTANCE;
-      this.sceneShadowPlaneDistance = DEFAULT_SCENE_SHADOW_PLANE_DISTANCE;
-      this.sceneColoredShadowsEnabled = DEFAULT_SCENE_COLORED_SHADOWS_ENABLED;
-      this.sceneProjectionPreviewResolution = getDefaultSceneProjectionPreviewResolution();
-      this.sceneShadowOpacity = DEFAULT_SCENE_SHADOW_OPACITY;
-      this.artworkMotionMode = "none";
-      this.artworkTiltHorizontalDegrees = DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES;
-      this.artworkTiltVerticalDegrees = DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES;
-      this.viewerMotionLoopCount = DEFAULT_MOTION_LOOP_DURATION_MULTIPLIER;
-      this.scrollDrivenTiltEnabled = true;
-      this.scrollDrivenLayerCycleEnabled = true;
-      this.scrollDrivenFlowEnabled = false;
-      this.flowState = "off";
-      this.isFlowTransitioning = false;
-      this.flowSpeed = 0.25;
-      this.undulationEnabled = true;
-      this.flowCycleAlignmentEnabled = true;
-      this.textureAnimationEnabled = true;
-      this.animatedBackgroundEnabled = false;
-      this.backgroundAnimationSyncEnabled = true;
-      this.backgroundCycleDuration = DEFAULT_BACKGROUND_CYCLE_DURATION;
-      this.backgroundLayerIndex = DEFAULT_BACKGROUND_LAYER_INDEX;
-      this.backgroundFlipVertical = false;
-      this.backgroundFlipHorizontal = false;
-      this.backgroundFlowEnabled = false;
-      this.backgroundFlowSpeed = DEFAULT_BACKGROUND_FLOW_SPEED;
-      this.backgroundBlurEnabled = true;
-      this.backgroundMode = DEFAULT_BACKGROUND_MODE;
-      this.backgroundGradientInfluence = DEFAULT_BACKGROUND_GRADIENT_INFLUENCE;
-      this.backgroundGradientFalloff = DEFAULT_BACKGROUND_GRADIENT_FALLOFF;
-      this.backgroundBlurAmount = DEFAULT_BACKGROUND_BLUR_AMOUNT;
-      this.backgroundOverlayEnabled = false;
-      this.backgroundOverlayColor = DEFAULT_BACKGROUND_OVERLAY_COLOR;
-      this.backgroundOverlayOpacity = DEFAULT_BACKGROUND_OVERLAY_OPACITY;
-      this.backgroundTextureEnabled = false;
-      this.backgroundTexture = DEFAULT_BACKGROUND_TEXTURE;
-      this.backgroundTextureSource = { kind: 'builtin', id: DEFAULT_BACKGROUND_TEXTURE };
-      this.backgroundTextureBlendMode = 'softLight';
-      this.backgroundTextureBlendStrength = 1;
-      this.backgroundClipPlaybackMode = 'native';
-      this.backgroundClipPlaybackError = '';
-      this.backgroundClipPaused = false;
-      this.backgroundClipPreviewDuration = 0;
-      this.backgroundImagePresetId = '';
-      this.backgroundTextureGradientMapEnabled = false;
-      this.backgroundTextureGradientMapStops = normalizeGradientMapStops(DEFAULT_GRADIENT_MAP_STOPS);
-      this.backgroundTextureGradientMapMix = DEFAULT_GRADIENT_MAP_MIX;
-      this.backgroundTextureContrast = DEFAULT_CONTRAST;
-      this.backgroundTextureSaturation = DEFAULT_SATURATION;
-      this.backgroundTextureVerticalAlignment = DEFAULT_BACKGROUND_TEXTURE_VERTICAL_ALIGNMENT;
-      this.backgroundBaseEnabled = DEFAULT_BACKGROUND_BASE_ENABLED;
-      this.backgroundSphericalLayersEnabled =
-        DEFAULT_BACKGROUND_SPHERICAL_LAYERS_ENABLED;
-      this.backgroundCurvature = DEFAULT_BACKGROUND_CURVATURE;
-      this.backgroundWaterEnabled = DEFAULT_BACKGROUND_WATER_ENABLED;
-      this.backgroundWaterColor = DEFAULT_BACKGROUND_WATER_COLOR;
-      this.backgroundWaterFlow = DEFAULT_BACKGROUND_WATER_FLOW;
-      this.backgroundWaterScale = DEFAULT_BACKGROUND_WATER_SCALE;
-      this.backgroundWaterSpeed = DEFAULT_BACKGROUND_WATER_SPEED;
-      this.backgroundWaterStrength = DEFAULT_BACKGROUND_WATER_STRENGTH;
-      this.textureAnimationReversed = false;
-      this.peakTroughTransparencyEnabled = false;
-      this.peakTroughBlurEnabled = false;
-      this.peakTroughEffectType = DEFAULT_PEAK_TROUGH_EFFECT_TYPE;
-      this.peakTroughBlurAmount = DEFAULT_PEAK_TROUGH_BLUR_AMOUNT;
-      this.peakTroughGradientStart = DEFAULT_PEAK_TROUGH_GRADIENT_START;
-      this.peakTroughGradientEnd = DEFAULT_PEAK_TROUGH_GRADIENT_END;
-      this.textureRepeatMode = "mirrorTile";
-      this.normalizeTextureOrientation = true;
-      this.textureFlipVertical = false;
-      this.textureOverviewLayoutStrategy =
-        normalizeTextureOverviewLayoutStrategy(undefined);
-      this.exportAspectRatioPreset = defaultExportDimensions.aspectRatioPreset;
-      this.exportResolutionPreset = defaultExportDimensions.resolutionPreset;
-      this.exportCustomWidth = defaultExportDimensions.customWidth;
-      this.exportCustomHeight = defaultExportDimensions.customHeight;
-      this.exportLogoOverlayEnabled = true;
-      this.exportLogoOverlayCorner = EXPORT_LOGO_DEFAULT_CORNER;
-      this.preferredTextureMaxResolution =
-        getDefaultPreferredTextureMaxResolution();
-      this.renderFilterMode = "none";
-      this.transparentShadowsEnabled = false;
-      this.overlapOnlyTransparencyEnabled =
-        DEFAULT_OVERLAP_ONLY_TRANSPARENCY_ENABLED;
-      this.overlapMaskDebugEnabled = false;
-      this.transparencyMethod = DEFAULT_TRANSPARENCY_METHOD;
-      this.transparencyMode = DEFAULT_TRANSPARENCY_MODE;
-      this.transparencyReferenceColor = DEFAULT_TRANSPARENCY_REFERENCE_COLOR;
-      this.transparentShadowsThresholdMin =
-        DEFAULT_TRANSPARENT_SHADOWS_THRESHOLD_MIN;
-      this.transparentShadowsThresholdMax =
-        DEFAULT_TRANSPARENT_SHADOWS_THRESHOLD_MAX;
-      this.edgeDriftEnabled = DEFAULT_EDGE_DRIFT_ENABLED;
-      this.edgeNoiseTransparencyMax = DEFAULT_EDGE_NOISE_TRANSPARENCY_MAX;
-      this.edgeNoisePatternLength = DEFAULT_EDGE_NOISE_PATTERN_LENGTH;
-      this.edgeNoiseMirrored = false;
-      this.filmstripStyleEnabled = DEFAULT_FILMSTRIP_STYLE_ENABLED;
-      this.filmstripMotionEnabled = DEFAULT_FILMSTRIP_MOTION_ENABLED;
-      this.filmstripMotionSpeed = DEFAULT_FILMSTRIP_MOTION_SPEED;
-      this.filmstripGapLength = DEFAULT_FILMSTRIP_GAP_LENGTH;
-      this.filmstripHoleLength = DEFAULT_FILMSTRIP_HOLE_LENGTH;
-      this.filmstripAperture = DEFAULT_FILMSTRIP_APERTURE;
-      this.filmstripHoleRoundedness = DEFAULT_FILMSTRIP_HOLE_ROUNDEDNESS;
-      this.gradientMapStops = normalizeGradientMapStops(DEFAULT_GRADIENT_MAP_STOPS);
-      this.gradientMapMix = DEFAULT_GRADIENT_MAP_MIX;
-      this.artworkBlendMode = 'normal';
-      this.artworkBlendStrength = 1;
-      this.contrast = DEFAULT_CONTRAST;
-      this.saturation = DEFAULT_SATURATION;
-      this.ribbonWidthScale = 1;
-      this.ribbonPathAlignmentMode = "center";
-      this.surfaceMode = "ribbon";
-      this.tubeRadiusScale = DEFAULT_TUBE_RADIUS_SCALE;
-      this.tubeRadialSegments = DEFAULT_TUBE_RADIAL_SEGMENTS;
-      this.tubeTextureJoinOffsetDegrees =
-        DEFAULT_TUBE_TEXTURE_JOIN_OFFSET_DEGREES;
-      this.helixMode = false;
-      this.helixRadius = 0.2;
-      this.helixPitch = 9.0;
-      this.helixStrandWidth = 0.5;
-      this.capStyle = CAP_STYLE_ROUNDED;
-      this.roundedCaps = true;
-      this.cornerNarrowingEnabled = false;
-      this.svgSmoothNodesEnabled = false;
-      Object.assign(this, GRID_REPEAT_DEFAULTS);
-      this.gridRepeatError = '';
-      this.sphericalProjectionEnabled = false;
-      this.sphericalProjectionWrapDegrees = DEFAULT_SPHERICAL_WRAP_DEGREES;
-      this.sphericalProjectionLowerLatitudeDegrees =
-        -DEFAULT_SPHERICAL_WRAP_DEGREES / 2;
-      this.sphericalProjectionUpperLatitudeDegrees =
-        DEFAULT_SPHERICAL_WRAP_DEGREES / 2;
-      this.sphericalProjectionVerticalWrapAuto = true;
-      this.sphericalProjectionArtworkAspectRatio = 1;
-      this.showTextureMetadataOverlay = false;
-      this.screenWakeLockEnabled = true;
-      this.viewerPanelBackgroundColor = DEFAULT_VIEWER_PANEL_BACKGROUND_COLOR;
-      this.clearHeadTrackingFeedback();
+      const patches = section ? [defaults[section]] : Object.values(defaults);
+      const preferences = Object.assign({}, ...patches.map((patch) => patch.preferences));
+      const state = Object.assign({}, ...patches.map((patch) => patch.state));
 
-      writeViewerPreferences({
-        sceneLightingEnabled: DEFAULT_SCENE_LIGHTING_ENABLED,
-        sceneLightingIntensity: DEFAULT_SCENE_LIGHTING_INTENSITY,
-        sceneLightDistance: DEFAULT_SCENE_LIGHT_DISTANCE,
-        sceneShadowPlaneDistance: DEFAULT_SCENE_SHADOW_PLANE_DISTANCE,
-        sceneColoredShadowsEnabled: DEFAULT_SCENE_COLORED_SHADOWS_ENABLED,
-        sceneProjectionPreviewResolution: this.sceneProjectionPreviewResolution,
-        sceneShadowOpacity: DEFAULT_SCENE_SHADOW_OPACITY,
-        artworkMotionMode: "none",
-        artworkTiltHorizontalDegrees: DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES,
-        artworkTiltVerticalDegrees: DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES,
-        viewerMotionLoopCount: DEFAULT_MOTION_LOOP_DURATION_MULTIPLIER,
-        scrollDrivenTiltEnabled: true,
-        scrollDrivenLayerCycleEnabled: true,
-        scrollDrivenFlowEnabled: false,
-        flowCycleAlignmentEnabled: true,
-        textureAnimationEnabled: true,
-        animatedBackgroundEnabled: false,
-        backgroundAnimationSyncEnabled: true,
-        backgroundCycleDuration: DEFAULT_BACKGROUND_CYCLE_DURATION,
-        backgroundLayerIndex: DEFAULT_BACKGROUND_LAYER_INDEX,
-        backgroundFlipVertical: false,
-        backgroundFlipHorizontal: false,
-        backgroundFlowEnabled: false,
-        backgroundFlowSpeed: DEFAULT_BACKGROUND_FLOW_SPEED,
-        backgroundBlurEnabled: true,
-        backgroundMode: DEFAULT_BACKGROUND_MODE,
-        backgroundGradientInfluence: DEFAULT_BACKGROUND_GRADIENT_INFLUENCE,
-        backgroundGradientFalloff: DEFAULT_BACKGROUND_GRADIENT_FALLOFF,
-        backgroundBlurAmount: DEFAULT_BACKGROUND_BLUR_AMOUNT,
-        backgroundOverlayEnabled: false,
-        backgroundOverlayColor: DEFAULT_BACKGROUND_OVERLAY_COLOR,
-        backgroundOverlayOpacity: DEFAULT_BACKGROUND_OVERLAY_OPACITY,
-        backgroundTextureEnabled: false,
-        backgroundTexture: DEFAULT_BACKGROUND_TEXTURE,
-        backgroundTextureSource: { kind: 'builtin', id: DEFAULT_BACKGROUND_TEXTURE },
-        backgroundTextureBlendMode: 'softLight', backgroundTextureBlendStrength: 1, backgroundClipPlaybackMode: 'native', backgroundImagePresetId: '',
-        backgroundTextureGradientMapEnabled: false,
-        backgroundTextureGradientMapStops: this.backgroundTextureGradientMapStops,
-        backgroundTextureGradientMapMix: DEFAULT_GRADIENT_MAP_MIX,
-        backgroundTextureContrast: DEFAULT_CONTRAST,
-        backgroundTextureSaturation: DEFAULT_SATURATION,
-        backgroundTextureVerticalAlignment: DEFAULT_BACKGROUND_TEXTURE_VERTICAL_ALIGNMENT,
-        backgroundBaseEnabled: DEFAULT_BACKGROUND_BASE_ENABLED,
-        backgroundSphericalLayersEnabled:
-          DEFAULT_BACKGROUND_SPHERICAL_LAYERS_ENABLED,
-        backgroundCurvature: DEFAULT_BACKGROUND_CURVATURE,
-        backgroundWaterEnabled: DEFAULT_BACKGROUND_WATER_ENABLED,
-        backgroundWaterColor: DEFAULT_BACKGROUND_WATER_COLOR,
-        backgroundWaterFlow: DEFAULT_BACKGROUND_WATER_FLOW,
-        backgroundWaterScale: DEFAULT_BACKGROUND_WATER_SCALE,
-        backgroundWaterSpeed: DEFAULT_BACKGROUND_WATER_SPEED,
-        backgroundWaterStrength: DEFAULT_BACKGROUND_WATER_STRENGTH,
-        textureAnimationReversed: false,
-        peakTroughTransparencyEnabled: false,
-        peakTroughBlurEnabled: false,
-        peakTroughEffectType: DEFAULT_PEAK_TROUGH_EFFECT_TYPE,
-        peakTroughBlurAmount: DEFAULT_PEAK_TROUGH_BLUR_AMOUNT,
-        peakTroughGradientStart: DEFAULT_PEAK_TROUGH_GRADIENT_START,
-        peakTroughGradientEnd: DEFAULT_PEAK_TROUGH_GRADIENT_END,
-        normalizeTextureOrientation: true,
-        textureFlipVertical: false,
-        textureOverviewFlipVertical: false,
-        textureOverviewLayoutStrategy: this.textureOverviewLayoutStrategy,
-        exportAspectRatioPreset: this.exportAspectRatioPreset,
-        exportResolutionPreset: this.exportResolutionPreset,
-        exportCustomWidth: this.exportCustomWidth,
-        exportCustomHeight: this.exportCustomHeight,
-        exportLogoOverlayEnabled: true,
-        exportLogoOverlayCorner: EXPORT_LOGO_DEFAULT_CORNER,
-        preferredTextureMaxResolution: this.preferredTextureMaxResolution,
-        renderFilterMode: "none",
-        transparentShadowsEnabled: false,
-        overlapOnlyTransparencyEnabled:
-          DEFAULT_OVERLAP_ONLY_TRANSPARENCY_ENABLED,
-        transparencyMethod: DEFAULT_TRANSPARENCY_METHOD,
-        transparencyMode: DEFAULT_TRANSPARENCY_MODE,
-        transparencyReferenceColor: DEFAULT_TRANSPARENCY_REFERENCE_COLOR,
-        transparentShadowsThresholdMin:
-          DEFAULT_TRANSPARENT_SHADOWS_THRESHOLD_MIN,
-        transparentShadowsThresholdMax:
-          DEFAULT_TRANSPARENT_SHADOWS_THRESHOLD_MAX,
-        edgeDriftEnabled: DEFAULT_EDGE_DRIFT_ENABLED,
-        edgeNoiseTransparencyMax: DEFAULT_EDGE_NOISE_TRANSPARENCY_MAX,
-        edgeNoisePatternLength: DEFAULT_EDGE_NOISE_PATTERN_LENGTH,
-        edgeNoiseMirrored: false,
-        filmstripStyleEnabled: DEFAULT_FILMSTRIP_STYLE_ENABLED,
-        filmstripMotionEnabled: DEFAULT_FILMSTRIP_MOTION_ENABLED,
-        filmstripMotionSpeed: DEFAULT_FILMSTRIP_MOTION_SPEED,
-        filmstripGapLength: DEFAULT_FILMSTRIP_GAP_LENGTH,
-        filmstripHoleLength: DEFAULT_FILMSTRIP_HOLE_LENGTH,
-        filmstripAperture: DEFAULT_FILMSTRIP_APERTURE,
-        filmstripHoleRoundedness: DEFAULT_FILMSTRIP_HOLE_ROUNDEDNESS,
-        filmstripHoleSpacing: DEFAULT_FILMSTRIP_GAP_LENGTH,
-        filmstripHoleSize: DEFAULT_FILMSTRIP_APERTURE,
-        gradientMapStops: this.gradientMapStops,
-        gradientMapMix: DEFAULT_GRADIENT_MAP_MIX,
-        artworkBlendMode: 'normal', artworkBlendStrength: 1,
-        contrast: DEFAULT_CONTRAST,
-        saturation: DEFAULT_SATURATION,
-        undulationEnabled: true,
-        surfaceMode: "ribbon",
-        tubeRadiusScale: DEFAULT_TUBE_RADIUS_SCALE,
-        tubeRadialSegments: DEFAULT_TUBE_RADIAL_SEGMENTS,
-        tubeTextureJoinOffsetDegrees: DEFAULT_TUBE_TEXTURE_JOIN_OFFSET_DEGREES,
-        sphericalProjectionEnabled: false,
-        sphericalProjectionWrapDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES,
-        showTextureMetadataOverlay: false,
-        screenWakeLockEnabled: true,
-        viewerPanelBackgroundColor: DEFAULT_VIEWER_PANEL_BACKGROUND_COLOR,
-      });
+      if (!section) {
+        preferences.textureOverviewLayoutStrategy = normalizeTextureOverviewLayoutStrategy(undefined);
+      } else if (section === "3D Geometry") {
+        // Keep the automatic latitude bounds matched to the current artwork.
+        const bounds = deriveSphericalProjectionLatitudeBounds(
+          preferences.sphericalProjectionWrapDegrees, this.sphericalProjectionArtworkAspectRatio,
+        );
+        state.sphericalProjectionArtworkAspectRatio = this.sphericalProjectionArtworkAspectRatio;
+        state.sphericalProjectionLowerLatitudeDegrees = bounds.lower;
+        state.sphericalProjectionUpperLatitudeDegrees = bounds.upper;
+      }
+
+      Object.assign(this, preferences, state);
+      if (!section || section === "Viewer") this.clearHeadTrackingFeedback();
+
+      // Older clients read these compatibility aliases from preferences.
+      if (Object.hasOwn(preferences, "textureFlipVertical")) {
+        preferences.textureOverviewFlipVertical = preferences.textureFlipVertical;
+      }
+      if (Object.hasOwn(preferences, "filmstripGapLength")) {
+        preferences.filmstripHoleSpacing = preferences.filmstripGapLength;
+        preferences.filmstripHoleSize = preferences.filmstripAperture;
+      }
+      writeViewerPreferences(preferences);
     },
 
     setScrollDrivenTiltEnabled(enabled) {
@@ -1629,6 +1616,7 @@ export const useViewerStore = defineStore("viewer", {
       }
 
       this.flowState = state;
+      if (state === "forward" || state === "backward") this.lastFlowDirection = state;
       this.isFlowTransitioning = true;
     },
 
@@ -2143,6 +2131,9 @@ export const useViewerStore = defineStore("viewer", {
         surfaceMode: this.surfaceMode,
         tubeRadiusScale: this.tubeRadiusScale,
         tubeRadialSegments: this.tubeRadialSegments,
+        tubeTextureJoinOffsetDegrees: this.tubeTextureJoinOffsetDegrees,
+        tubeJoinOffsetAnimationEnabled: this.tubeJoinOffsetAnimationEnabled,
+        tubeJoinOffsetSpeed: this.tubeJoinOffsetSpeed,
         helixMode: this.helixMode,
         helixRadius: this.helixRadius,
         helixPitch: this.helixPitch,
@@ -2192,6 +2183,7 @@ sphericalProjectionVerticalWrapAuto:
     applyArtworkSettingsSnapshot(settings) {
       // A preset changes this scene, never localStorage or device preferences.
       this.$patch(normalizeArtworkSettings(settings));
+      if (this.flowState !== "off") this.lastFlowDirection = this.flowState;
       this.roundedCaps = this.capStyle === 'rounded';
     },
 
@@ -2316,6 +2308,8 @@ sphericalProjectionVerticalWrapAuto:
         this.tubeRadialSegments !== original.tubeRadialSegments ||
         this.tubeTextureJoinOffsetDegrees !==
           original.tubeTextureJoinOffsetDegrees ||
+        this.tubeJoinOffsetAnimationEnabled !== original.tubeJoinOffsetAnimationEnabled ||
+        this.tubeJoinOffsetSpeed !== original.tubeJoinOffsetSpeed ||
         this.helixMode !== original.helixMode ||
         this.helixRadius !== original.helixRadius ||
         this.helixPitch !== original.helixPitch ||
@@ -2960,6 +2954,16 @@ this.sphericalProjectionVerticalWrapAuto !==
       writeViewerPreferences({ tubeTextureJoinOffsetDegrees: nextValue });
     },
 
+    setTubeJoinOffsetAnimationEnabled(enabled) {
+      this.tubeJoinOffsetAnimationEnabled = normalizeViewerBooleanPreference(enabled);
+      writeViewerPreferences({ tubeJoinOffsetAnimationEnabled: this.tubeJoinOffsetAnimationEnabled });
+    },
+
+    setTubeJoinOffsetSpeed(value) {
+      this.tubeJoinOffsetSpeed = normalizeTubeJoinOffsetSpeed(value);
+      writeViewerPreferences({ tubeJoinOffsetSpeed: this.tubeJoinOffsetSpeed });
+    },
+
     setCapStyle(style) {
       const nextStyle = normalizeCapStyle(style, this.roundedCaps);
       this.capStyle = nextStyle;
@@ -3063,6 +3067,8 @@ this.sphericalProjectionVerticalWrapAuto !==
     hasActiveWalkPath: (state) => state.walkPointCount > 1,
     flowEnabled: (state) => state.flowState !== "off",
     helixEnabled: (state) => state.helixMode,
+    isTubeJoinOffsetAnimating: (state) => state.surfaceMode === 'tube'
+      && state.proceduralPathMode !== 'mobius' && state.tubeJoinOffsetAnimationEnabled,
     headTrackingSelected: (state) => state.viewerControlMode === "headTracking",
     headTrackingMessage: (state) =>
       state.headTrackingErrorMessage || state.headTrackingStatusMessage,

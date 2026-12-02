@@ -8,6 +8,8 @@ import { GRID_REPEAT_DEFAULTS, MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT, MIN
 // This allowlist is the persisted artwork contract. Never add renderer quality,
 // input devices, wake lock, panel visibility, or other personal preferences here.
 export const SCENE_PRESET_VERSION = 3;
+export const MIN_TUBE_JOIN_OFFSET_SPEED = 5;
+export const MAX_TUBE_JOIN_OFFSET_SPEED = 360;
 export const ARTWORK_DEFAULTS = Object.freeze({
     artworkMotionMode: 'none', viewerMotionLoopCount: 1,
     artworkTiltHorizontalDegrees: DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES,
@@ -48,6 +50,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     artworkBlendMode: 'normal', artworkBlendStrength: 1,
     contrast: 1, saturation: 1, ribbonWidthScale: 1, ribbonPathAlignmentMode: 'center',
     surfaceMode: 'ribbon', tubeRadiusScale: 0.5, tubeRadialSegments: 8, tubeTextureJoinOffsetDegrees: 0,
+    tubeJoinOffsetAnimationEnabled: false, tubeJoinOffsetSpeed: 60,
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,
     capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false,
     ...GRID_REPEAT_DEFAULTS,
@@ -90,6 +93,7 @@ const RANGES = {
     filmstripAperture: [0, 1], filmstripHoleRoundedness: [0, 1], contrast: [0, 2], saturation: [0, 2],
     ribbonWidthScale: [0.1, 2.5], tubeRadiusScale: [0.01, 10], tubeRadialSegments: [3, 64],
     tubeTextureJoinOffsetDegrees: [-360, 360], helixRadius: [0, 10], helixPitch: [0.01, 100], helixStrandWidth: [0.01, 10],
+    tubeJoinOffsetSpeed: [MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED],
     gridRepeatColumns: [MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT], gridRepeatRows: [MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT],
     gridRepeatColumnSpacing: [MIN_GRID_REPEAT_SPACING, MAX_GRID_REPEAT_SPACING], gridRepeatRowSpacing: [MIN_GRID_REPEAT_SPACING, MAX_GRID_REPEAT_SPACING],
     sphericalProjectionWrapDegrees: [1, 360], sphericalProjectionLowerLatitudeDegrees: [-90, 90],

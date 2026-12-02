@@ -1,5 +1,5 @@
 <script setup>
-    import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
+    import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
     import Button from 'primevue/button';
     import ChromeButton from '../shared/ChromeButton.vue';
     import { resolveViewerHeaderContext } from '../../modules/viewer/viewerHeaderContext.js';
@@ -35,6 +35,8 @@
             type: Object,
             default: null,
         },
+        compactMenuAvailable: Boolean,
+        compactMenuOpen: Boolean,
     });
 
     const emit = defineEmits([
@@ -46,11 +48,17 @@
         'request-viewer-title-kind-activate',
         'request-viewer-title-drawing-activate',
         'request-viewer-title-texture-activate',
-        'request-turn-off-camera'
+        'request-turn-off-camera',
+        'request-toggle-compact-menu',
     ]);
 
     const app = useViewerStore();
     const slyce = useSlyceStore();
+    const headerActions = ref(null);
+
+    watch(() => props.compactMenuOpen, (open) => {
+        if (!open) headerActions.value?.querySelector('.compact-menu-trigger')?.focus();
+    }, { flush: 'post' });
 
     // Track viewport breakpoint to drive ribbon animations
     const isMobile = ref(false);
@@ -62,23 +70,6 @@
         _mq.addEventListener('change', _onMqChange);
     });
     onBeforeUnmount(() => { _mq?.removeEventListener('change', _onMqChange); });
-
-    function toggleFullscreen() {
-        if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen();
-            app.setFullscreen(true);
-        } else {
-            document.exitFullscreen();
-            app.setFullscreen(false);
-        }
-    }
-
-    // Listen for fullscreen changes (e.g., Escape key)
-    if (typeof document !== 'undefined') {
-        document.addEventListener('fullscreenchange', () => {
-            app.setFullscreen(!!document.fullscreenElement);
-        });
-    }
 
     const isSlyceProcessing = computed(() => Object.keys(slyce.status).length > 0);
     const hasNavigationModel = computed(() => Array.isArray(props.navigationModel?.breadcrumbs) && props.navigationModel.breadcrumbs.length > 0);
@@ -160,6 +151,7 @@
     <header
         class="app-header"
         :class="{ hidden: app.isFullscreen }"
+        :inert="app.isFullscreen"
     >
         <div class="header-main">
             <a
@@ -337,9 +329,9 @@
                 </div>
         </div>
 
-        <div class="header-actions">
+        <div ref="headerActions" class="header-actions">
             <ChromeButton
-                v-if="hasNavigationModel && showNavigationClose"
+                v-if="hasNavigationModel && showNavigationClose && !compactMenuOpen"
                 type="button"
                 class="header-action"
                 :aria-label="navigationCloseLabel"
@@ -361,14 +353,14 @@
             </ChromeButton>
 
             <ChromeButton
-                v-else-if="!hasNavigationModel"
+                v-if="compactMenuAvailable && (compactMenuOpen || (!hasNavigationModel && !activeContext))"
                 type="button"
-                class="header-action"
-                :aria-label="app.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
-                :aria-pressed="app.isFullscreen"
-                @click="toggleFullscreen"
+                class="header-action compact-menu-trigger"
+                :aria-expanded="compactMenuOpen"
+                :aria-label="compactMenuOpen ? 'Close viewer menu' : 'Open viewer menu'"
+                @click="emit('request-toggle-compact-menu')"
             >
-                <span class="material-symbols-outlined" aria-hidden="true">{{ app.isFullscreen ? 'fullscreen_exit' : 'fullscreen' }}</span>
+                <span class="material-symbols-outlined" aria-hidden="true">{{ compactMenuOpen ? 'close' : 'menu' }}</span>
             </ChromeButton>
         </div>
     </header>
@@ -425,8 +417,7 @@
         min-height: var(--app-header-height);
         pointer-events: none;
         transition: opacity 0.3s ease, transform 0.3s ease;
-        background: #000000;
-        background: #00000080;
+        background: var(--rivvon-chrome-bar-background);
     }
 
     .header-main {
