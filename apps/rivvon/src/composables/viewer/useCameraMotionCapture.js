@@ -224,7 +224,9 @@ export function useCameraMotionCapture(ctx) {
     function tick(deltaSeconds) {
         if (!isPlaying.value || !track.value?.isValid) return;
 
-        currentTime.value = (currentTime.value + Math.max(0, Number(deltaSeconds) || 0)) % Math.max(0.001, duration.value);
+        const period = Math.max(0.001, duration.value);
+        const time = (currentTime.value + (Number(deltaSeconds) || 0)) % period;
+        currentTime.value = time < 0 ? time + period : time;
         applyTrackTime(currentTime.value);
     }
 

@@ -14,9 +14,10 @@
             default: 'webgl'
         },
         deferDefaultTexture: Boolean,
+        initializeScene: Function,
     });
 
-    const emit = defineEmits(['initialized', 'render']);
+    const emit = defineEmits(['render']);
 
     const app = useViewerStore();
     const toast = useToast();
@@ -39,6 +40,10 @@
         stopRenderLoop,
         fps,
         perfTelemetry,
+        playbackPaused,
+        playbackReady,
+        togglePlayback,
+        stepPlayback,
         pauseRenderLoop,
         resumeRenderLoop,
         teardownViewer,
@@ -50,6 +55,7 @@
         updateProceduralRibbonSettings,
         clearMultiTextureState,
         loadDefaultTexture,
+        restoreTextureEntries,
         loadTextures,
         loadTexturesFromRemote,
         loadTexturesFromSession,
@@ -104,12 +110,14 @@
 
     /**
      * Fully reinitialize the viewer after a teardown.
-     * Recreates renderer, scene, camera, controls, TileManager, and default textures.
+     * Recreates GPU resources, then waits for the scene to finish rebuilding.
      */
-    async function reinitialize() {
+    async function reinitialize(textureEntries = []) {
         console.log('[ThreeCanvas] Reinitializing viewer...');
         try {
-            await initThree(props.rendererType);
+            await initThree(props.rendererType, {
+                deferDefaultTexture: props.deferDefaultTexture || textureEntries.length > 0,
+            });
 
             // Position the new canvas
             if (renderer.value?.domElement) {
@@ -125,7 +133,8 @@
             startRenderLoop(() => { emit('render'); });
 
             // Notify parent so it can rebuild the ribbon, background, etc.
-            emit('initialized', {
+            await props.initializeScene?.({
+                textureEntries,
                 scene: scene.value,
                 camera: camera.value,
                 renderer: renderer.value,
@@ -165,7 +174,7 @@
                 emit('render');
             });
 
-            emit('initialized', {
+            await props.initializeScene?.({
                 scene: scene.value,
                 camera: camera.value,
                 renderer: renderer.value,
@@ -423,6 +432,7 @@
         updateProceduralRibbonSettings,
         clearMultiTextureState,
         loadDefaultTexture,
+        restoreTextureEntries,
         loadTextures,
         loadTexturesFromRemote,
         loadTexturesFromSession,
@@ -468,6 +478,10 @@
         reinitialize,
         fps,
         perfTelemetry,
+        playbackPaused,
+        playbackReady,
+        togglePlayback,
+        stepPlayback,
         cinematicCamera,
         cameraMotion,
         headTracking,

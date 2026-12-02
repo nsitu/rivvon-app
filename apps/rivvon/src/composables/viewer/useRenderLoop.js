@@ -1,8 +1,9 @@
 // src/composables/viewer/useRenderLoop.js
 // Render loop lifecycle: start/stop, pause/resume, tab visibility & GPU recovery
 
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
+const PLAYBACK_FRAMES_PER_SECOND = 30;
 const PERF_SAMPLE_WINDOW_MS = 250;
 const PERF_HISTORY_LIMIT = 60;
 
@@ -109,8 +110,45 @@ export function useRenderLoop(ctx, deps = {}) {
     let tubeJoinOffsetDegrees = null;
     let pausedByVisibility = false; // tracks tab-hidden pausing (separate from texture processing)
     let artworkTimeOffset = 0;
-    const getArtworkTime = () => performance.now() / 1000 + artworkTimeOffset;
-    const setArtworkTime = (time) => { artworkTimeOffset = time - performance.now() / 1000; };
+    let playbackTimeOffsetMs = 0;
+    let pausedTimeMs = 0;
+    let pendingFrames = 0;
+    let playbackAmplitude = 0;
+    const playbackPaused = ref(false);
+    const playbackReady = ref(false);
+    const getPlaybackTime = (now = performance.now()) => playbackPaused.value ? pausedTimeMs : now + playbackTimeOffsetMs;
+    const getArtworkTime = () => getPlaybackTime() / 1000 + artworkTimeOffset;
+    const setArtworkTime = (time) => { artworkTimeOffset = time - getPlaybackTime() / 1000; };
+
+    function setPlaybackPaused(paused) {
+        if (paused === playbackPaused.value) return;
+        if (paused) {
+            pausedTimeMs = getPlaybackTime(lastFrameTime || performance.now());
+        } else {
+            const now = performance.now();
+            playbackTimeOffsetMs = pausedTimeMs - now;
+            lastFrameTime = now;
+            pendingFrames = 0;
+        }
+        playbackPaused.value = paused;
+    }
+
+    function togglePlayback() {
+        if (!playbackReady.value || !ctx.app.showPlaybackControls) return false;
+        setPlaybackPaused(!playbackPaused.value);
+        return true;
+    }
+
+    function stepPlayback(frames) {
+        if (!playbackReady.value || !ctx.app.showPlaybackControls || !Number.isInteger(frames) || !frames) return false;
+        setPlaybackPaused(true);
+        pendingFrames += frames;
+        return true;
+    }
+
+    watch(() => ctx.app.showPlaybackControls, visible => {
+        if (!visible) setPlaybackPaused(false);
+    }, { flush: 'sync' });
 
     // FPS measurement — updates ~4 times per second
     const fps = ref(0);
@@ -342,6 +380,7 @@ export function useRenderLoop(ctx, deps = {}) {
     function pauseRenderLoop() {
         if (renderLoopPaused) return;
         renderLoopPaused = true;
+        playbackReady.value = false;
         deps.pauseBackgroundMedia?.();
         if (animationId) {
             cancelAnimationFrame(animationId);
@@ -452,16 +491,26 @@ export function useRenderLoop(ctx, deps = {}) {
         // If the loop is paused (e.g., during texture processing), store the
         // callback but don't actually start animating. resumeRenderLoop will
         // kick it off when ready.
-        if (renderLoopPaused) return;
+        if (renderLoopPaused || animationId !== null) return;
+        playbackReady.value = true;
         
         function animate() {
             const frameStartMs = performance.now();
             const now = frameStartMs;
-            const elapsedTime = now / 1000 + artworkTimeOffset;
             // Compute per-frame delta; clamp to avoid jumps after tab-switch
             const deltaSec = lastFrameTime === 0 ? 0.016 : Math.min((now - lastFrameTime) / 1000, 0.1);
             lastFrameTime = now;
+            let playbackDelta = null;
+            if (playbackPaused.value) {
+                playbackDelta = pendingFrames / PLAYBACK_FRAMES_PER_SECOND;
+                pendingFrames = 0;
+                pausedTimeMs += playbackDelta * 1000;
+            }
+            const motionTimeMs = getPlaybackTime(now);
+            const elapsedTime = motionTimeMs / 1000 + artworkTimeOffset;
+            const animationDelta = playbackDelta ?? deltaSec;
             ctx.audio?.tick?.(now);
+            if (!playbackPaused.value) playbackAmplitude = ctx.audio?.getAmplitude?.() ?? 0;
 
             let tileTickMs = 0;
             let flowUpdateMs = 0;
@@ -498,17 +547,13 @@ export function useRenderLoop(ctx, deps = {}) {
             // Advance KTX2 layer cycling and tile flow (for texture animation)
             // Tick all TileManagers (multi-texture mode)
             const tileTickStartMs = performance.now();
-            if (ctx.tileManagers.value && ctx.tileManagers.value.length > 1) {
-                for (const tm of ctx.tileManagers.value) {
-                    tm.tick?.(now, {
-                        suppressLayerAnimation: scrollTiltDrivesTextureLayers,
-                        suppressFlowAnimation: scrollTiltDrivesFlow,
-                    });
-                }
-            } else if (ctx.tileManager.value?.tick) {
-                ctx.tileManager.value.tick(now, {
+            const managers = ctx.tileManagers.value?.length > 1 ? ctx.tileManagers.value : [ctx.tileManager.value];
+            for (const tm of managers) {
+                tm?.tick?.(now, {
                     suppressLayerAnimation: scrollTiltDrivesTextureLayers,
                     suppressFlowAnimation: scrollTiltDrivesFlow,
+                    playbackDelta,
+                    motionTimeMs,
                 });
             }
             tileTickMs = performance.now() - tileTickStartMs;
@@ -530,7 +575,7 @@ export function useRenderLoop(ctx, deps = {}) {
             }
             if (ctx.app.isTubeJoinOffsetAnimating) {
                 tubeJoinOffsetDegrees = tubeJoinOffsetDegrees === null ? 0
-                    : (tubeJoinOffsetDegrees + ctx.app.tubeJoinOffsetSpeed * deltaSec) % 360;
+                    : (tubeJoinOffsetDegrees + ctx.app.tubeJoinOffsetSpeed * animationDelta) % 360;
             } else {
                 tubeJoinOffsetDegrees = null;
             }
@@ -538,10 +583,12 @@ export function useRenderLoop(ctx, deps = {}) {
             ribbonUpdateMs = performance.now() - ribbonUpdateStartMs;
             
             // Cinematic camera tick (when playing, controls are disabled)
-            if (ctx.cinematicCamera.isPlaying.value) {
-                ctx.cinematicCamera.tick(deltaSec);
-            } else if (cameraMotionActive) {
-                ctx.cameraMotion.tick(deltaSec);
+            if (animationDelta !== 0) {
+                if (ctx.cinematicCamera.isPlaying.value) {
+                    ctx.cinematicCamera.tick(animationDelta);
+                } else if (cameraMotionActive) {
+                    ctx.cameraMotion.tick(animationDelta);
+                }
             }
 
             if (ctx.app.viewerControlMode === 'headTracking' && !ctx.cinematicCamera.isPlaying.value) {
@@ -556,7 +603,7 @@ export function useRenderLoop(ctx, deps = {}) {
                 ctx.scrollTilt?.tick?.(deltaSec, now);
             }
 
-            ctx.viewerMotion?.tick?.(now);
+            ctx.viewerMotion?.tick?.(motionTimeMs);
             
             // Call custom render callback if provided
             if (renderCallback) {
@@ -583,7 +630,7 @@ export function useRenderLoop(ctx, deps = {}) {
             const renderStartMs = performance.now();
             if (ctx.renderer.value && ctx.scene.value && ctx.camera.value) {
                 if (deps.renderScene) {
-                    deps.renderScene();
+                    deps.renderScene({ timeSeconds: elapsedTime, audioZoomAmplitude: playbackAmplitude });
                 } else {
                     ctx.renderer.value.render(ctx.scene.value, ctx.camera.value);
                 }
@@ -612,6 +659,7 @@ export function useRenderLoop(ctx, deps = {}) {
      * Stop the render loop
      */
     function stopRenderLoop() {
+        playbackReady.value = false;
         if (animationId) {
             cancelAnimationFrame(animationId);
             animationId = null;
@@ -629,6 +677,7 @@ export function useRenderLoop(ctx, deps = {}) {
         pausedByVisibility = false;
         lastFrameTime = 0;
         tubeJoinOffsetDegrees = null;
+        pendingFrames = 0;
         resetPerfTelemetry(performance.now());
     }
 
@@ -644,6 +693,11 @@ export function useRenderLoop(ctx, deps = {}) {
     return {
         fps,
         perfTelemetry,
+        playbackPaused,
+        playbackReady,
+        togglePlayback,
+        stepPlayback,
+        getPlaybackTime,
         startRenderLoop,
         stopRenderLoop,
         pauseRenderLoop,

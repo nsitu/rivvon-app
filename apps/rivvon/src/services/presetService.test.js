@@ -107,6 +107,20 @@ describe('preset publication', () => {
 });
 
 describe('preset texture download progress', () => {
+    it('reuses active preset tiles even when the shared session cache has no entry', async () => {
+        const fetch = vi.fn();
+        vi.stubGlobal('fetch', fetch);
+        const tileEntry = { zipFiles: { '0.ktx2': new Uint8Array([1]) }, tileCount: 1, layerCount: 60,
+            variant: 'waves', isComplete: true };
+        const entries = await preparePresetTextures('saved', scene(), null, { textureEntries: [{
+            textureSet: { id: 'local-id', cached_from: 'existing', tile_resolution: 512 }, tileEntry,
+        }] });
+
+        expect(entries[0].tileEntry).toBe(tileEntry);
+        expect(getCachedLocalId).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
     it('aggregates simultaneous streams without progress going backwards and preserves tile order', async () => {
         const input = scene(); input.textures[0].tileCount = 2;
         const progress = vi.fn();

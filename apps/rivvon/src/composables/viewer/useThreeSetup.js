@@ -108,6 +108,8 @@ export function useThreeSetup() {
   const renderLoopDeps = {};
   const renderLoop = useRenderLoop(ctx, renderLoopDeps);
   ctx.getBackgroundTime = renderLoop.getArtworkTime;
+  ctx.getPlaybackTime = renderLoop.getPlaybackTime;
+  ctx.playbackPaused = renderLoop.playbackPaused;
 
   const background = useSceneBackground({
     ...ctx,
@@ -241,7 +243,8 @@ export function useThreeSetup() {
    * Unlike onUnmounted cleanup, this preserves threeContext so the store
    * can still call reinitialize later.
    */
-  function teardownViewer() {
+  function teardownViewer({ preserveTextures = false } = {}) {
+    const textureEntries = preserveTextures ? textures.captureTextureEntries() : [];
     renderLoop.resetState();
     headTracking.detach({ releaseDetector: false });
     mouseTilt.deactivate({ restoreBaseline: false });
@@ -302,6 +305,7 @@ export function useThreeSetup() {
     ctx.gpuDiagnostics = null;
 
     console.log("[ThreeSetup] Viewer torn down (full GPU resource release)");
+    return textureEntries;
   }
 
   // Wire the circular dependency: render loop recovery needs teardownViewer
@@ -410,6 +414,10 @@ export function useThreeSetup() {
     resumeRenderLoop: renderLoop.resumeRenderLoop,
     fps: renderLoop.fps,
     perfTelemetry: renderLoop.perfTelemetry,
+    playbackPaused: renderLoop.playbackPaused,
+    playbackReady: renderLoop.playbackReady,
+    togglePlayback: renderLoop.togglePlayback,
+    stepPlayback: renderLoop.stepPlayback,
     teardownViewer,
     createRibbon: ribbons.createRibbon,
     createRibbonSeries: ribbons.createRibbonSeries,
@@ -419,6 +427,7 @@ export function useThreeSetup() {
     updateProceduralRibbonSettings: ribbons.updateProceduralRibbonSettings,
     clearMultiTextureState: textures.clearMultiTextureState,
     loadDefaultTexture: textures.loadDefaultTexture,
+    restoreTextureEntries: textures.restoreTextureEntries,
     loadTextures: textures.loadTextures,
     loadTexturesFromRemote: textures.loadTexturesFromRemote,
     loadTexturesFromSession: textures.loadTexturesFromSession,

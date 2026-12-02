@@ -1362,6 +1362,10 @@ export const useViewerStore = defineStore("viewer", {
       thumbnailUrl: null,
       activeTextureIds: [], // Array of texture IDs when multi-texture is active
       multiTextureActive: false, // True when multiple textures are loaded simultaneously
+      showPlaybackControls: normalizeViewerBooleanPreference(
+        readViewerPreferences().showPlaybackControls,
+        false,
+      ),
       showTextureMetadataOverlay: normalizeViewerBooleanPreference(
         readViewerPreferences().showTextureMetadataOverlay,
         false,
@@ -2804,6 +2808,11 @@ this.sphericalProjectionVerticalWrapAuto !==
       const nextValue = normalizeSaturation(value);
       this.saturation = nextValue;
       writeViewerPreferences({ saturation: nextValue });
+    },
+
+    setShowPlaybackControls(enabled) {
+      this.showPlaybackControls = !!enabled;
+      writeViewerPreferences({ showPlaybackControls: this.showPlaybackControls });
     },
 
     setShowTextureMetadataOverlay(enabled) {

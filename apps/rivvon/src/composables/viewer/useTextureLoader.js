@@ -44,7 +44,7 @@ export function useTextureLoader(ctx, deps = {}) {
         });
     }
 
-    async function finalizeTextureLoad({ clearMultiTexture = true, onProgress = null } = {}) {
+    async function finalizeTextureLoad({ clearMultiTexture = true, onProgress = null, backgroundOptions } = {}) {
         onProgress?.('applying', 0, 1);
 
         if (clearMultiTexture) {
@@ -61,7 +61,7 @@ export function useTextureLoader(ctx, deps = {}) {
 
         deps.setFlowState?.(ctx.app.flowState);
         deps.rebuildRibbonsWithNewTextures?.();
-        await deps.setBackgroundFromTileManager?.();
+        await deps.setBackgroundFromTileManager?.(backgroundOptions);
 
         onProgress?.('applying', 1, 1);
     }
@@ -75,6 +75,59 @@ export function useTextureLoader(ctx, deps = {}) {
             if (tm !== ctx.tileManager.value) tm.dispose?.();
         }
         ctx.tileManagers.value = [];
+    }
+
+    function captureTextureEntries() {
+        const managers = ctx.tileManagers.value.length ? ctx.tileManagers.value : [ctx.tileManager.value];
+        const entries = [];
+        for (const manager of managers) {
+            const tileCount = manager?.getTileCount() || 0;
+            const layerCount = manager?.getLayerCount() || 0;
+            const zipFiles = manager?.zipFiles;
+            if (!tileCount || !layerCount || !zipFiles || !Array.from({ length: tileCount }, (_, index) =>
+                zipFiles[`${index}.ktx2`]?.byteLength).every(Boolean)) return [];
+
+            // Disposal drops the manager's reference. KTX2 parsing transfers a copy to the worker.
+            entries.push({
+                textureSet: {
+                    ...manager.currentTextureSet,
+                    tile_count: tileCount,
+                    layer_count: layerCount,
+                    cross_section_type: manager.variant,
+                },
+                tileEntry: { zipFiles, tileCount, layerCount, variant: manager.variant, source: manager.textureSourceLabel, isComplete: true },
+            });
+        }
+        return entries;
+    }
+
+    async function restoreTextureEntries(entries, onProgress = null) {
+        if (!entries.length) return false;
+        const managers = [];
+        const total = entries.reduce((sum, entry) => sum + entry.tileEntry.tileCount, 0);
+        let completed = 0;
+        onProgress?.('building', 0, total);
+
+        try {
+            for (const { textureSet, tileEntry } of entries) {
+                const manager = createTileManager();
+                managers.push(manager);
+                const success = await manager.loadFromSession(textureSet, tileEntry, (stage, current) => {
+                    if (stage === 'building') onProgress?.('building', completed + current, total);
+                });
+                if (!success) throw manager.lastLoadError || new Error('Could not rebuild the active texture.');
+                completed += tileEntry.tileCount;
+            }
+        } catch (error) {
+            managers.forEach(manager => manager.dispose());
+            console.warn('[ThreeSetup] Could not rebuild active textures:', error);
+            return false;
+        }
+
+        ctx.tileManager.value = managers[0];
+        ctx.tileManagers.value = managers.length > 1 ? managers : [];
+        await finalizeTextureLoad({ clearMultiTexture: false, onProgress, backgroundOptions: { allowMissingImage: true } });
+        return true;
     }
 
     /**
@@ -287,6 +340,8 @@ export function useTextureLoader(ctx, deps = {}) {
     }
 
     return {
+        captureTextureEntries,
+        restoreTextureEntries,
         async loadDefaultTexture() {
             const manager = createTileManager();
             ctx.tileManager.value = manager;

@@ -939,6 +939,7 @@ export class CinematicCamera {
 
         // Wrap for seamless loop
         this._playbackTime = this._playbackTime % 1;
+        if (this._playbackTime < 0) this._playbackTime += 1;
 
         this._applyCamera(this._playbackTime, this._wallClock);
     }

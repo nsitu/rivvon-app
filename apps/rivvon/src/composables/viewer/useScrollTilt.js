@@ -193,7 +193,7 @@ export function useScrollTilt(ctx) {
     }
 
     function shouldHandleInputEvent(target) {
-        if (!isActive || !cameraController.isActive) {
+        if (!isActive || !cameraController.isActive || ctx.playbackPaused?.value) {
             return false;
         }
 
@@ -439,6 +439,11 @@ export function useScrollTilt(ctx) {
 
     function tick(deltaSec = 0, nowMs = performance.now()) {
         if (!isActive || !cameraController.isActive) {
+            return;
+        }
+
+        if (ctx.playbackPaused?.value) {
+            scrollVelocity = 0;
             return;
         }
 

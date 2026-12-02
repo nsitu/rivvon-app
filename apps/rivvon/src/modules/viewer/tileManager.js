@@ -3226,14 +3226,14 @@ ${CAMERA_KEY_LIGHTING_GLSL}
         return true;
     }
 
-    #stepLayerCycle() {
+    #stepLayerCycle(frames = 1) {
         const frameCount = this.#getLayerSequenceFrameCount();
         if (frameCount <= 0) {
             return false;
         }
 
         const step = this.layerAnimationReversed ? -1 : 1;
-        const nextFrame = positiveModulo(this.#getCurrentLayerCycleFrame() + step, frameCount);
+        const nextFrame = this.#getCurrentLayerCycleFrame() + step * frames;
         return this.#applyLayerCycleFrame(nextFrame);
     }
 
@@ -3503,21 +3503,24 @@ ${CAMERA_KEY_LIGHTING_GLSL}
         return undulationFraction ? fractionToNumber(undulationFraction) : targetPeriod;
     }
 
-    tick(nowMs, { suppressLayerAnimation = false, suppressFlowAnimation = false } = {}) {
+    tick(nowMs, {
+        suppressLayerAnimation = false, suppressFlowAnimation = false,
+        playbackDelta = null, motionTimeMs = nowMs,
+    } = {}) {
         if (!this.isKTX2) return;
 
         if (this.lastFrameTime === 0) this.lastFrameTime = nowMs;
-        const elapsed = nowMs - this.lastFrameTime;
         // Continuous motion must use per-render deltas, independent of the
         // frame-limited layer cycling timer.
-        const elapsedSec = this.lastMotionFrameTime === null ? 0 : Math.max(0, (nowMs - this.lastMotionFrameTime) / 1000);
+        const wallDeltaMs = this.lastMotionFrameTime === null ? 0 : Math.max(0, nowMs - this.lastMotionFrameTime);
+        const elapsedSec = playbackDelta ?? (wallDeltaMs / 1000);
         this.lastMotionFrameTime = nowMs;
         if (!(suppressFlowAnimation && this.flowEnabled)) this.#advanceFilmstripMotion(this.getFilmstripMotionSpeed() * elapsedSec);
 
-        this.#syncEdgeNoisePhase(nowMs);
+        this.#syncEdgeNoisePhase(motionTimeMs);
 
         // --- Flow animation (continuous dual-texture approach) ---
-        if (!suppressFlowAnimation && this.flowEnabled && this.flowSpeed !== 0) {
+        if (!suppressFlowAnimation && this.flowEnabled && this.flowSpeed !== 0 && elapsedSec !== 0) {
             // Accumulate fractional offset based on elapsed time
             // Let flowOffset exceed 1.0 - wrapping is handled by updateFlowMaterials()
             // to avoid 1-frame glitches when texture pairs are swapped
@@ -3538,7 +3541,18 @@ ${CAMERA_KEY_LIGHTING_GLSL}
 
         const frameInterval = 1000 / this.fps;
 
-        if (elapsed >= frameInterval) {
+        if (playbackDelta !== null) {
+            // Rebase on the wall clock while paused so resuming retains the
+            // fractional phase and does not count time spent inspecting a frame.
+            const remainder = Math.max(0, nowMs - wallDeltaMs - this.lastFrameTime);
+            const elapsed = remainder + playbackDelta * 1000;
+            const frames = Math.floor((elapsed + 1e-7) / frameInterval);
+            this.lastFrameTime = nowMs - Math.max(0, elapsed - frames * frameInterval);
+            if (frames !== 0) {
+                this.#stepLayerCycle(frames);
+                this.#syncCurrentLayerUniforms();
+            }
+        } else if (nowMs - this.lastFrameTime >= frameInterval) {
             this.lastFrameTime = nowMs;
 
             this.#stepLayerCycle();
@@ -3925,15 +3939,10 @@ ${CAMERA_KEY_LIGHTING_GLSL}
     }
 
     getPendingFlowWrapTiles() {
-        if (this.flowOffset >= 1.0) {
-            return Math.floor(this.flowOffset);
-        }
-
-        if (this.flowOffset <= -1.0) {
-            return Math.ceil(this.flowOffset);
-        }
-
-        return 0;
+        // The shader samples the neighbor in the configured flow direction.
+        // Rewinding past zero needs the opposite base tile and a fraction in
+        // the same range as normal playback.
+        return this.flowDirection < 0 ? Math.ceil(this.flowOffset) : Math.floor(this.flowOffset);
     }
 
     advanceFlowOffset(deltaTiles) {

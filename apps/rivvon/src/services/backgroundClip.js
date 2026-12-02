@@ -24,7 +24,7 @@ export async function acquireBackgroundClip(source, { presetId = '', maxTextureS
     const inputs = new Set();
     let decodedPlayback = false, liveDecoder = null, liveInput = null, liveBusy = false, liveGeneration = 0, lastDecodedTime = -Infinity;
     let nativeRate = 1, lastFrame = -1, lastTarget = 0, lastPlan, pauseTime = null, timeOffset = 0, lastSceneTime = 0;
-    let videoFrameCallback = null, frameAvailable = true;
+    let videoFrameCallback = null, frameAvailable = true, wasScrubbing = false;
     let blocked = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -126,7 +126,7 @@ export async function acquireBackgroundClip(source, { presetId = '', maxTextureS
                 lastFrame = video.currentTime; frameAvailable = false; texture.needsUpdate = true;
             }
         }
-        function update({ timeSeconds = 0, targetDuration = clip.duration, playbackMode = mode(), paused = false } = {}) {
+        function update({ timeSeconds = 0, targetDuration = clip.duration, playbackMode = mode(), paused = false, scrubbing = false } = {}) {
             if (disposed || exporting) return;
             if (paused || manualPause || blocked || document.hidden) {
                 if (pauseTime == null) pauseTime = lastSceneTime;
@@ -138,7 +138,15 @@ export async function acquireBackgroundClip(source, { presetId = '', maxTextureS
             lastSceneTime = timeSeconds;
             lastPlan = createClipTimingPlan(clip.duration, targetDuration, playbackMode);
             lastTarget = getClipLocalTime(timeSeconds - timeOffset, lastPlan);
+            const resumeFromScrub = wasScrubbing && !scrubbing;
+            wasScrubbing = scrubbing;
+            if (scrubbing) {
+                video.pause();
+                void drawDecoded(lastTarget);
+                return;
+            }
             if (decodedPlayback) { void drawDecoded(lastTarget); return; }
+            if (resumeFromScrub) stopDecodedPlayback();
             try {
                 if (nativeRate !== lastPlan.rate) {
                     video.playbackRate = lastPlan.rate;
@@ -148,7 +156,7 @@ export async function acquireBackgroundClip(source, { presetId = '', maxTextureS
             } catch {
                 useDecodedPlayback(); void drawDecoded(lastTarget); return;
             }
-            if (video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - (clip.firstTimestamp + lastTarget)) > 0.2) {
+            if (video.readyState >= 2 && (resumeFromScrub || (!video.seeking && Math.abs(video.currentTime - (clip.firstTimestamp + lastTarget)) > 0.2))) {
                 video.currentTime = clip.firstTimestamp + lastTarget;
             }
             if (video.paused && video.readyState >= 2) video.play().catch(error => {

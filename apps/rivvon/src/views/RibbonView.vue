@@ -17,6 +17,7 @@
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
     import ViewerOverlayStack from '../components/viewer/ViewerOverlayStack.vue';
+    import ViewerPlaybackControls from '../components/viewer/ViewerPlaybackControls.vue';
     import { createDefaultDrawingName, createDrawingDocument, createDrawingPayload, getKindLabel, inflateDrawingPaths, normalizeDrawingKind, serializeDrawingPaths } from '../modules/shared/drawingLibrary.js';
     import { createRenderSnapshot } from '../modules/shared/renderSnapshot.js';
     import { fetchPreset, preparePresetTextures, presetAssetUrl, presetShareUrl, savePreset } from '../services/presetService.js';
@@ -1268,7 +1269,43 @@
     }
 
     // ─── Cinematic camera keyboard bindings ────────────────────────
+    let playbackKHeld = false;
+
+    function releasePlaybackK(event) {
+        if (event.type === 'blur' || event.key.toLowerCase() === 'k') playbackKHeld = false;
+    }
+
+    function handlePlaybackKeydown(event) {
+        if (!showViewerPlayback.value || viewerPlaybackDisabled.value || event.defaultPrevented
+            || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false;
+
+        const target = event.target;
+        if (target?.isContentEditable || target?.closest?.('input, textarea, select, [role="dialog"], [role="slider"], [role="combobox"], [role="listbox"]')) return false;
+
+        const key = event.key.toLowerCase();
+        if (key === 'k') {
+            playbackKHeld = true;
+            return false;
+        }
+
+        const interactive = target?.closest?.('button, a, [role="button"], [role="menuitem"]');
+        if (interactive && (key === ' ' || !interactive.closest('.viewer-playback-controls'))) return false;
+
+        let handled = false;
+        if (key === ' ' && !event.shiftKey) {
+            handled = event.repeat || threeCanvasRef.value.togglePlayback();
+        } else if (key === 'arrowleft' || key === 'arrowright') {
+            const direction = key === 'arrowleft' ? -1 : 1;
+            handled = threeCanvasRef.value.stepPlayback(direction * (event.shiftKey ? 5 : 1));
+        } else if (playbackKHeld && !event.shiftKey && (key === 'j' || key === 'l')) {
+            handled = threeCanvasRef.value.stepPlayback(key === 'j' ? -1 : 1);
+        }
+        if (handled) event.preventDefault();
+        return handled;
+    }
+
     function handleCinematicKeydown(e) {
+        if (handlePlaybackKeydown(e)) return;
         // Leave modified shortcuts to the browser and toggle only once per press.
         if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
 
@@ -1410,10 +1447,14 @@
 
     onMounted(() => {
         window.addEventListener('keydown', handleCinematicKeydown);
+        window.addEventListener('keyup', releasePlaybackK);
+        window.addEventListener('blur', releasePlaybackK);
     });
 
     onUnmounted(() => {
         window.removeEventListener('keydown', handleCinematicKeydown);
+        window.removeEventListener('keyup', releasePlaybackK);
+        window.removeEventListener('blur', releasePlaybackK);
         if (_clockTickerId !== null) {
             clearInterval(_clockTickerId);
             _clockTickerId = null;
@@ -1486,13 +1527,15 @@
         console.log('[RibbonView] tileManager:', context.tileManager);
         console.log('[RibbonView] scene:', context.scene);
 
+        const textureEntries = context.textureEntries || [];
         const presetId = requestedPresetId.value;
-        if (presetId && await loadScenePreset(presetId)) {
+        if (presetId && await loadScenePreset(presetId, textureEntries)) {
             isReady.value = true;
             return;
         }
 
         await withTextureLoading('Loading...', async () => {
+            const restoredTextures = textureEntries.length > 0 && await threeCanvasRef.value.restoreTextureEntries(textureEntries, handleTextureLoadProgress);
             if (!threeCanvasRef.value.tileManager) {
                 await threeCanvasRef.value.loadDefaultTexture();
             }
@@ -1509,12 +1552,11 @@
                 await initializeDefaultRibbon();
             }
 
-            syncCurrentTextureMetadataFromTextureSet(threeCanvasRef.value.tileManager?.currentTextureSet ?? null);
-
-            // Check for texture deep link
-            const requestedTextureId = getRequestedCloudTextureId();
-            if (requestedTextureId) {
-                await loadTextureFromRoute(requestedTextureId);
+            if (!restoredTextures) {
+                applyTextureResetState({ clearThumbnail: true });
+                syncCurrentTextureMetadataFromTextureSet(threeCanvasRef.value.tileManager?.currentTextureSet ?? null);
+                const requestedTextureId = getRequestedCloudTextureId();
+                if (requestedTextureId) await loadTextureFromRoute(requestedTextureId);
             }
 
             isReady.value = true;
@@ -1566,7 +1608,6 @@
                     }),
                     shareState: buildCurrentViewShareState({ useDefaultShape: true }),
                 });
-                applyTextureResetState({ clearThumbnail: true });
                 console.log('[RibbonView] Default ribbon created with', paths.length, 'paths');
             } else {
                 console.warn('[RibbonView] No paths extracted from SVG');
@@ -1628,7 +1669,6 @@
                         },
                     }),
                 });
-                applyTextureResetState({ clearThumbnail: true });
                 console.log('[RibbonView] Fallback warning emoji created for invalid emoji query parameter:', emojiHexcode);
                 return true;
             }
@@ -1658,7 +1698,6 @@
                     },
                 }),
             });
-            applyTextureResetState({ clearThumbnail: true });
             console.log('[RibbonView] Emoji ribbon created from query parameter:', emojiHexcode);
             return true;
         } catch (error) {
@@ -1715,7 +1754,6 @@
                     },
                 }),
             });
-            applyTextureResetState({ clearThumbnail: true });
             console.log('[RibbonView] Text ribbon created from query parameter');
             return true;
         } catch (error) {
@@ -2885,7 +2923,7 @@
         catch (error) { if (error.name !== 'AbortError') await copyPresetLink(); }
     }
 
-    async function loadScenePreset(id) {
+    async function loadScenePreset(id, textureEntries = []) {
         if (presetBusy.value) return false;
         presetBusy.value = true;
         presetProgress.value = 'Loading preset…';
@@ -2896,7 +2934,7 @@
             const entries = await preparePresetTextures(id, saved.scene, (value, progress) => {
                 presetProgress.value = value;
                 handleTextureLoadProgress(progress.stage, progress.current, progress.total);
-            });
+            }, { textureEntries });
             const scene = await threeCanvasRef.value.restoreScene(saved.scene, entries, handleTextureLoadProgress, { backgroundPresetId: id });
             setCurrentDrawingHeader({ kind: scene.geometry.kind, title: scene.geometry.title, source: scene.geometry.source });
             setCurrentViewShareState({ kind: 'unshareable' });
@@ -3548,6 +3586,24 @@
         },
     ]));
     const activePanelTitle = computed(() => activePanelContext.value?.title ?? null);
+    const showViewerPlayback = computed(() => (
+        app.showPlaybackControls
+        && !compactMenuPath.value
+        && !activePanelTitle.value
+        && !activeNavigationModal.value
+        && !primaryWorkflowNavigation.value
+        && !presetSaveVisible.value
+        && !app.betaModalVisible
+        && !app.isDrawingMode
+        && !app.isWalkMode
+        && !threeCanvasRef.value?.cameraMotion?.isRecording?.value
+        && !Object.values(VIEWER_PANEL_KEYS).some(key => app[key])
+    ));
+    const viewerPlaybackDisabled = computed(() => (
+        !threeCanvasRef.value?.playbackReady
+        || imageBusy.value || isLoadingTexture.value || presetBusy.value
+        || app.isReinitializing || app.isFlowTransitioning || app.isGeometryRebuilding
+    ));
     const compactMenuAvailable = computed(() => (
         !app.isFullscreen
         && !activePanelTitle.value
@@ -4381,7 +4437,6 @@
     async function handleDeviceLostRestart() {
         threeCanvasRef.value?.teardownViewer();
         await threeCanvasRef.value?.reinitialize();
-        // reinitialize emits 'initialized' which triggers handleThreeInitialized
     }
 
     // Handle applying a newly created texture 
@@ -4458,7 +4513,7 @@
             ref="threeCanvasRef"
             :renderer-type="app.rendererType"
             :defer-default-texture="Boolean(requestedPresetId)"
-            @initialized="handleThreeInitialized"
+            :initialize-scene="handleThreeInitialized"
         />
 
         <!-- Drawing canvas overlay -->
@@ -4578,6 +4633,13 @@
         </Transition>
 
         <ViewerOverlayStack>
+            <ViewerPlaybackControls
+                v-if="showViewerPlayback"
+                :paused="threeCanvasRef?.playbackPaused"
+                :disabled="viewerPlaybackDisabled"
+                @toggle="threeCanvasRef?.togglePlayback()"
+                @step="threeCanvasRef?.stepPlayback($event)"
+            />
             <TextureMetadataOverlay
                 :visible="showTextureMetadataOverlay"
                 :title="app.currentTextureName"

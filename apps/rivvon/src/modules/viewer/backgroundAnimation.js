@@ -75,11 +75,11 @@ export function createBackgroundLayerTimeline() {
             phaseOffset = phase - timeSeconds / period;
             previous = { phase, time: timeSeconds, period, enabled };
         },
-        getProgress(timeSeconds, duration, { deterministic = false, enabled = true } = {}) {
+        getProgress(timeSeconds, duration, { deterministic = false, enabled = true, scrubbing = false } = {}) {
             const time = Number.isFinite(timeSeconds) ? Math.max(0, timeSeconds) : 0;
             const period = Math.max(0.001, Number(duration) || DEFAULT_BACKGROUND_CYCLE_DURATION);
             if (deterministic) return time / period;
-            if (previous && time >= previous.time) {
+            if (previous && (time >= previous.time || scrubbing)) {
                 const phase = previous.phase + (previous.enabled ? (time - previous.time) / previous.period : 0);
                 phaseOffset = phase - time / period;
             } else if (previous) {

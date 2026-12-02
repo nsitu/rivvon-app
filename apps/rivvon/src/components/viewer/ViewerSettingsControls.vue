@@ -32,8 +32,8 @@
 
         applyingRenderQuality.value = true;
         try {
-            app.threeContext.teardownViewer();
-            await app.reinitCallback();
+            const textureEntries = app.threeContext.teardownViewer({ preserveTextures: true });
+            await app.reinitCallback(textureEntries);
         } finally {
             applyingRenderQuality.value = false;
         }
@@ -444,6 +444,18 @@
                             v-model="scrollDrivenFlowModel"
                         />
                     </div>
+                </div>
+
+                <div class="tools-toggle-row">
+                    <label class="tools-toggle-main" for="viewerPlaybackControlsToggle">
+                        <span class="material-symbols-outlined" aria-hidden="true">play_circle</span>
+                        <span>Playback Controls</span>
+                    </label>
+                    <ToggleSwitch
+                        inputId="viewerPlaybackControlsToggle"
+                        :model-value="app.showPlaybackControls"
+                        @update:model-value="app.setShowPlaybackControls"
+                    />
                 </div>
 
                 <div class="tools-toggle-row">

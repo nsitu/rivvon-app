@@ -587,6 +587,7 @@ export function useSceneBackground(ctx) {
           targetDuration: clipPeriod,
           playbackMode: ctx.app.backgroundClipPlaybackMode,
           paused: ctx.app.backgroundClipPaused,
+          scrubbing: !renderOptions.deterministicBackground && ctx.playbackPaused?.value,
         });
         // Match the surface's projection, including temporary export cameras.
         const camera = ctx.camera.value;
@@ -817,6 +818,7 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
   const progress = ctx.backgroundLayerTimeline.getProgress(timeSeconds, duration, {
     deterministic: renderOptions.deterministicBackground === true,
     enabled: animationEnabled,
+    scrubbing: ctx.playbackPaused?.value,
   });
   const fixedLayer = clampLayer(ctx.app.backgroundLayerIndex, backgroundTexture);
   const layerFrame = animationEnabled

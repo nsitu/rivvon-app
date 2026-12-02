@@ -79,7 +79,7 @@ async function getPersistedPresetTexture(texture) {
     }
 }
 
-export async function preparePresetTextures(id, input, onProgress) {
+export async function preparePresetTextures(id, input, onProgress, { textureEntries = [] } = {}) {
     const scene = normalizeScenePreset(input);
     // A texture may be assigned to several strands. Download its bytes only once.
     const groups = new Map();
@@ -101,10 +101,14 @@ export async function preparePresetTextures(id, input, onProgress) {
     const jobs = [];
     for (const group of groups.values()) {
         const { texture } = group;
-        const cached = getCachedTextureTiles(texture.id);
-        if (cached?.isComplete && cached.tileCount === texture.tileCount && cached.layerCount === texture.layerCount
+        const matchesTexture = (cached) => cached?.isComplete && cached.tileCount === texture.tileCount && cached.layerCount === texture.layerCount
             && cached.variant === texture.variant
-            && Array.from({ length: texture.tileCount }, (_, tile) => cached.zipFiles[`${tile}.ktx2`]?.byteLength > 0).every(Boolean)) {
+            && Array.from({ length: texture.tileCount }, (_, tile) => cached.zipFiles[`${tile}.ktx2`]?.byteLength > 0).every(Boolean);
+        const active = textureEntries.find(({ textureSet, tileEntry }) =>
+            (textureSet.cached_from || textureSet.id) === texture.id
+            && textureSet.tile_resolution === texture.tileResolution && matchesTexture(tileEntry));
+        const cached = active?.tileEntry || getCachedTextureTiles(texture.id);
+        if (matchesTexture(cached)) {
             group.tileEntry = cached;
             completed += texture.tileCount;
             continue;

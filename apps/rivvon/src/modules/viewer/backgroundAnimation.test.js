@@ -35,6 +35,13 @@ describe('background timeline', () => {
         expect(timeline.getProgress(30, 12)).toBe(0.25);
         expect(timeline.getProgress(0, 12)).toBe(0);
     });
+    it('rewinds from the current phase after a duration change', () => {
+        const timeline = createBackgroundLayerTimeline();
+        timeline.getProgress(3, 12);
+        timeline.getProgress(3, 60);
+        expect(timeline.getProgress(2, 60, { scrubbing: true })).toBeCloseTo(0.25 - 1 / 60);
+        expect(timeline.getProgress(3, 60, { scrubbing: true })).toBeCloseTo(0.25);
+    });
     it('exports absolute synthetic time without changing the preview anchor', () => {
         const timeline = createBackgroundLayerTimeline();
         timeline.getProgress(3, 12);
