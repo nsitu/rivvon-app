@@ -3,6 +3,7 @@ import { useSceneBackground } from '../src/composables/viewer/useSceneBackground
 import { useRenderFilter } from '../src/composables/viewer/useRenderFilter.js';
 import { applyRendererDisplayConfig } from '../src/modules/viewer/rendererConfig.js';
 import { ARTWORK_BACKDROP_FLAG } from '../src/modules/viewer/artworkBlend.js';
+import { TileManager } from '../src/modules/viewer/tileManager.js';
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 // Independent reference colours for source [.75, .25, .5] over base [.25, .5, .75].
@@ -36,6 +37,7 @@ function referenceBlend(mode, b, s) {
     if (mode === 'luminosity') return referenceSetLum(b, referenceLum(s));
     const functions = {
         multiply: (b, s) => b * s, screen: (b, s) => b + s - b * s,
+        softLight: (b, s) => s < .5 ? b - (1 - 2 * s) * b * (1 - b) : b + (2 * s - 1) * (Math.sqrt(b) - b),
         overlay: (b, s) => b <= .5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s), difference: (b, s) => Math.abs(b - s),
         darken: Math.min, lighten: Math.max,
         hardLight: (b, s) => s <= .5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s),
@@ -74,6 +76,7 @@ const errors = [];
 window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)));
 window.artworkBlendTest = (async () => {
     const report = [];
+    const ribbonReferences = new Map();
     for (const type of ['webgl', 'webgpu']) {
         const gpu = type === 'webgpu';
         const modules = gpu ? await Promise.all([import('three/webgpu'), import('three/tsl')]) : null;
@@ -206,6 +209,51 @@ window.artworkBlendTest = (async () => {
             report.push({ renderer: type, modeResults, blended, background, transparent, partial, filtered, filteredTransparent, resized, crossing, normal });
         } finally { filter.disposeRenderFilter(); geometry.dispose(); artwork.geometry.dispose(); artwork.material.dispose(); backdrop.material.dispose(); }
 
+        // Use actual ribbon shaders with the Cave Fish lighting, transparency and blend settings.
+        const manager = new TileManager({ renderer, rendererType: type, tileCount: 1,
+            sceneLightingEnabled: true, contrast: 1.14, saturation: 1.13 });
+        if (gpu) manager._webgpuDeps = { threeWebGPU: modules[0], threeTSL: modules[1] };
+        const ribbonTile = new THREE.DataArrayTexture(new Uint8Array([42, 27, 73, 255]), 1, 1, 1);
+        ribbonTile.needsUpdate = true;
+        manager.arrayTextures = [ribbonTile];
+        manager.materials = [new THREE.MeshBasicMaterial()];
+        const ribbonScene = new THREE.Scene();
+        const ribbonGeometry = new THREE.PlaneGeometry(2, 2);
+        const ribbonBackdrop = new THREE.Mesh(ribbonGeometry, material([.08, .12, .17]));
+        ribbonBackdrop.position.z = -1;
+        ribbonBackdrop.userData[ARTWORK_BACKDROP_FLAG] = true;
+        const staticRibbonMaterial = manager.getMaterial(0, { orientationMirrorY: true });
+        const ribbon = new THREE.Mesh(ribbonGeometry, staticRibbonMaterial);
+        ribbon.rotation.y = Math.PI / 3;
+        ribbonScene.add(ribbonBackdrop, ribbon);
+        const ribbonApp = { artworkBlendMode: 'screen', artworkBlendStrength: 1,
+            renderFilterMode: 'none', renderAntialiasEnabled: false,
+            transparentShadowsEnabled: true, transparencyMethod: 'brightness', transparencyMode: 'shadows',
+            transparentShadowsThresholdMin: 0, transparentShadowsThresholdMax: .19 };
+        const ribbonFilter = useRenderFilter({ app: ribbonApp, renderer: { value: renderer },
+            scene: { value: ribbonScene }, camera: { value: camera } });
+        await ribbonFilter.initRenderFilter(type);
+        try {
+            for (const [path, shader] of [['static', staticRibbonMaterial], ['flow', manager.createFlowMaterial(0)]]) {
+                ribbon.material = shader;
+                for (const intensity of [0, 1, 2]) {
+                    manager.setSceneLighting(intensity !== 0, intensity);
+                    ribbonFilter.renderScene();
+                    const ctx = new OffscreenCanvas(96, 64).getContext('2d');
+                    ctx.drawImage(renderer.domElement, 0, 0);
+                    const pixel = [...ctx.getImageData(48, 32, 1, 1).data];
+                    const key = `${path} lighting intensity ${intensity}`;
+                    if (gpu) close(pixel, ribbonReferences.get(key), key);
+                    else ribbonReferences.set(key, pixel);
+                }
+                assert(ribbonReferences.get(`${path} lighting intensity 1`)[2] < ribbonReferences.get(`${path} lighting intensity 0`)[2]
+                    && ribbonReferences.get(`${path} lighting intensity 2`)[2] > ribbonReferences.get(`${path} lighting intensity 1`)[2],
+                `${path} lighting did not respond to intensity`);
+            }
+        } finally {
+            ribbonFilter.disposeRenderFilter(); manager.dispose(); ribbonGeometry.dispose(); ribbonBackdrop.material.dispose();
+        }
+
         // Real background paths: sharp, blurred and gradient, with a translucent image.
         const backgroundScene = new THREE.Scene(), backgroundCamera = new THREE.PerspectiveCamera(40, 1.5, .1, 100);
         const tile = new THREE.DataArrayTexture(new Uint8Array([64, 128, 191, 255]), 1, 1, 1);
@@ -227,7 +275,7 @@ window.artworkBlendTest = (async () => {
                 backgroundApp.backgroundMode = path === 'gradient' ? 'gradient' : 'texture';
                 backgroundApp.backgroundBlurEnabled = path === 'blurred';
                 await runtime.setBackgroundFromTileManager({ opacity: 1 });
-                for (const mode of Object.keys(blendReferences)) {
+                for (const mode of ['softLight', ...Object.keys(blendReferences)]) {
                     backgroundApp.backgroundTextureBlendMode = mode;
                     for (const strength of [0, .5, 1]) {
                         backgroundApp.backgroundTextureBlendStrength = strength;
@@ -235,13 +283,11 @@ window.artworkBlendTest = (async () => {
                             runtime.updateBackground({ timeSeconds: 0, ...options });
                             renderer.setRenderTarget(null); renderer.render(backgroundScene, backgroundCamera);
                             const copy = new OffscreenCanvas(96, 64), context = copy.getContext('2d'); context.drawImage(renderer.domElement, 0, 0);
-                            // Backgrounds retain their existing linear texture/tint treatment.
+                            // The inputs retain Three's sRGB texture/tint decoding.
                             const base = new THREE.Color('#4080bf').toArray(), source = new THREE.Color('#bf4080').toArray();
                             const blended = referenceBlend(mode, base, source);
                             const result = base.map((b, i) => b * .5 + .5 * (source[i] * (1 - strength) + blended[i] * strength));
-                            const displayed = new THREE.Color().setRGB(...result);
-                            if (gpu) displayed.convertLinearToSRGB();
-                            close([...context.getImageData(48, 32, 1, 1).data], [...displayed.toArray().map(v => Math.round(v * 255)), 255], `${path} background ${mode} ${strength}`);
+                            close([...context.getImageData(48, 32, 1, 1).data], [...result.map(v => Math.round(v * 255)), 255], `${path} background ${mode} ${strength}`);
                         }
 
                     }

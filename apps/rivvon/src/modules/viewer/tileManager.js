@@ -351,6 +351,15 @@ const CAMERA_KEY_LIGHTING_GLSL = /* glsl */`
                 }
 `;
 
+function createCameraKeyLightingNode(threeTSL, color, enabled, intensity) {
+    const { dot, float, mix, normalViewGeometry, positionView, sRGBTransferEOTF } = threeTSL;
+    const facing = dot(normalViewGeometry, positionView.negate().normalize()).abs().clamp(0, 1);
+    const lightAmount = facing.pow(0.7).mul(intensity.mul(0.35).add(0.55)).add(0.3);
+    const litColor = color.rgb.mul(mix(float(1), lightAmount, enabled)).max(0);
+    // The controls operate on encoded tile RGB, as in the WebGL shader.
+    return threeTSL.vec4(sRGBTransferEOTF(litColor), color.a);
+}
+
 function createSceneColorAdjustmentNode(threeTSL, colorNode, contrastUniform, saturationUniform) {
     const { vec3, dot, mix } = threeTSL;
     const luminance = dot(colorNode, vec3(0.2126, 0.7152, 0.0722));
@@ -1890,7 +1899,7 @@ ${CAMERA_KEY_LIGHTING_GLSL}
      */
     #createDualTextureMaterialWebGPU(textureCurrent, textureNext, options = {}) {
         const { threeWebGPU, threeTSL } = this.#getWebGPUMaterialDeps();
-        const { MeshStandardNodeMaterial } = threeWebGPU;
+        const { MeshBasicNodeMaterial } = threeWebGPU;
         const { texture, uniform, uv, screenUV, attribute, float, vec2, vec3, vec4, dot, mix } = threeTSL;
         const layerCount = textureCurrent.image?.depth || 1;
         const currentTileIndex = Number(options.currentTileIndex) || 0;
@@ -2119,15 +2128,11 @@ ${CAMERA_KEY_LIGHTING_GLSL}
             outputColor.a
         );
 
-        const material = new MeshStandardNodeMaterial();
-        material.colorNode = adjustedOutputColor;
+        const material = new MeshBasicNodeMaterial();
+        material.colorNode = createCameraKeyLightingNode(threeTSL, adjustedOutputColor, sceneLightingEnabledUniform, sceneLightingIntensityUniform);
         material._transmissionColorNode = adjustedOutputColor.rgb;
         material._transmissionAlphaNode = adjustedOutputColor.a;
-        material.emissiveNode = adjustedOutputColor.rgb.mul(
-            float(1.0).sub(sceneLightingEnabledUniform)
-        );
-        material.roughness = 0.78;
-        material.metalness = 0;
+        material.toneMapped = false;
         material.transparent = false;
         material.depthWrite = true;
         material.alphaToCoverage = hasCapMask || this.#hasEdgeAlphaEffects();
@@ -2556,7 +2561,7 @@ ${CAMERA_KEY_LIGHTING_GLSL}
 
     #createArrayMaterialWebGPU(arrayTexture, options = {}) {
         const { threeWebGPU, threeTSL } = this.#getWebGPUMaterialDeps();
-        const { MeshStandardNodeMaterial } = threeWebGPU;
+        const { MeshBasicNodeMaterial } = threeWebGPU;
         const { texture, uniform, uv, screenUV, attribute, float, vec2, vec3, vec4, dot, mix } = threeTSL;
         const layerCount = arrayTexture.image?.depth || 1;
         const tileIndex = Number(options.tileIndex) || 0;
@@ -2660,9 +2665,7 @@ ${CAMERA_KEY_LIGHTING_GLSL}
             float(1).sub(rotatedUV.y)
         );
 
-        // Standard node material keeps the custom texture graph while participating
-        // in Three's native spotlight and shadow pipeline.
-        const material = new MeshStandardNodeMaterial();
+        const material = new MeshBasicNodeMaterial();
         const sampledColor = texture(arrayTexture, finalUV).depth(layerUniform);
         const peakTroughEffectEnabled = peakTroughTransparencyUniform.max(peakTroughBlurUniform);
         const peakTroughMask = createPeakTroughMaskNode(
@@ -2783,14 +2786,10 @@ ${CAMERA_KEY_LIGHTING_GLSL}
             ),
             maskAwareOutputColor.a
         );
-        material.colorNode = adjustedOutputColor;
+        material.colorNode = createCameraKeyLightingNode(threeTSL, adjustedOutputColor, sceneLightingEnabledUniform, sceneLightingIntensityUniform);
         material._transmissionColorNode = adjustedOutputColor.rgb;
         material._transmissionAlphaNode = adjustedOutputColor.a;
-        material.emissiveNode = adjustedOutputColor.rgb.mul(
-            float(1.0).sub(sceneLightingEnabledUniform)
-        );
-        material.roughness = 0.78;
-        material.metalness = 0;
+        material.toneMapped = false;
         material.transparent = false;
         material.depthWrite = true;
         material.alphaToCoverage = hasCapMask || this.#hasEdgeAlphaEffects();
@@ -2885,9 +2884,8 @@ ${CAMERA_KEY_LIGHTING_GLSL}
         arrayTexture.wrapS = THREE.ClampToEdgeWrapping;
         arrayTexture.wrapT = THREE.ClampToEdgeWrapping;
 
-        if (this.rendererType === 'webgl') {
-            arrayTexture.colorSpace = THREE.LinearSRGBColorSpace;
-        }
+        // Expose encoded tile RGB to both shaders for masking and color adjustments.
+        arrayTexture.colorSpace = THREE.LinearSRGBColorSpace;
 
         const rawDepth = Number(arrayTexture.image?.depth) || 0;
         const isCompressedArrayTexture = arrayTexture?.isCompressedArrayTexture === true;

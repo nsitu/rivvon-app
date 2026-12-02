@@ -26,7 +26,13 @@ export function samplePaletteNode(tsl, palette, coord, layer) {
     const { width, height } = palette.image;
     const columns = width / 3;
     const tile = vec2(float(layer).mod(columns), float(layer).div(columns).floor());
-    return texture(palette, tile.mul(3).add(coord.mul(3).clamp(0.5, 2.5)).div(vec2(width, height)));
+    const atlasUv = tile.mul(3).add(coord.mul(3).clamp(0.5, 2.5)).div(vec2(width, height));
+    return sampleWebGPUBackgroundTarget(tsl, palette, atlasUv);
+}
+
+export function sampleWebGPUBackgroundTarget(tsl, targetTexture, coord) {
+    // WGSL samples render targets from the top row, while the quad UV starts at the bottom.
+    return tsl.texture(targetTexture, tsl.vec2(coord.x, tsl.float(1).sub(coord.y)));
 }
 
 export const GRADIENT_GLSL = /* glsl */ `
@@ -49,14 +55,14 @@ export const GRADIENT_GLSL = /* glsl */ `
 `;
 
 export function createGradientNode(tsl, palette, influence, falloff) {
-    const { vec2, vec4, float, texture, uv, Fn } = tsl;
+    const { vec2, vec4, float, uv, Fn } = tsl;
     return Fn(() => {
         const color = vec4(0).toVar();
         const total = float(0).toVar();
         for (const point of GRADIENT_POINTS) {
             const delta = uv().sub(vec2(...point));
             const weight = delta.dot(delta).div(influence.mul(influence)).add(1).pow(falloff.negate());
-            color.addAssign(texture(palette, vec2(...point)).mul(weight));
+            color.addAssign(sampleWebGPUBackgroundTarget(tsl, palette, vec2(...point)).mul(weight));
             total.addAssign(weight);
         }
         return color.div(total);
@@ -80,7 +86,8 @@ export async function createGradientPaletteCache(renderer, webgpu) {
         const existing = entries.get(source);
         if (existing?.version === source.version) return existing.target.texture;
         const { width, height } = getPaletteAtlasSize(source.image.depth);
-        const target = new THREE.RenderTarget(width, height, {
+        const Target = webgpu ? THREE.RenderTarget : THREE.WebGLRenderTarget;
+        const target = new Target(width, height, {
             type: THREE.HalfFloatType, format: THREE.RGBAFormat,
             minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
             depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
@@ -114,6 +121,7 @@ export async function createGradientPaletteCache(renderer, webgpu) {
         }
         material.depthTest = false;
         material.depthWrite = false;
+        material.blending = THREE.NoBlending;
         material.toneMapped = false;
         quad.material = material;
         const previous = renderer.getRenderTarget();

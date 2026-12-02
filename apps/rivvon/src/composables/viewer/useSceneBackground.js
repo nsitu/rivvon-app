@@ -12,7 +12,7 @@ import { acquireBackgroundClip } from '../../services/backgroundClip.js';
 import { acquireBackgroundImage } from "../../services/backgroundImageCache.js";
 import { createBackgroundTextureAdjustments, STATIC_TEXTURE_ADJUSTMENTS_GLSL } from "../../modules/viewer/backgroundTextureAdjustments.js";
 import {
-  createGradientPaletteCache, createGradientNode, samplePaletteNode,
+  createGradientPaletteCache, createGradientNode, samplePaletteNode, sampleWebGPUBackgroundTarget,
   PALETTE_SAMPLE_GLSL, GRADIENT_GLSL, GRADIENT_GRID_SIZE,
   normalizeBackgroundGradientInfluence, normalizeBackgroundGradientFalloff,
 } from "../../modules/viewer/backgroundGradient.js";
@@ -194,9 +194,8 @@ function createBackgroundRenderTarget(ctx, width, height, exportMode = false) {
     magFilter: THREE.LinearFilter,
     format: THREE.RGBAFormat,
     type: exportMode ? THREE.HalfFloatType : THREE.UnsignedByteType,
-    colorSpace: exportMode
-      ? THREE.LinearSRGBColorSpace
-      : (ctx.renderer.value?.outputColorSpace ?? THREE.SRGBColorSpace),
+    // Preview stores display RGB numerically. Export stores linear RGB for blur.
+    colorSpace: THREE.LinearSRGBColorSpace,
     depthBuffer: false,
     stencilBuffer: false,
   };
@@ -1293,7 +1292,7 @@ function createProcessedTileBackgroundRuntimeWebGL(
 
   function ensureRenderTargets(renderOptions = {}) {
     if (options.gradientCache) {
-      sampleTarget ??= new THREE.RenderTarget(GRADIENT_GRID_SIZE, GRADIENT_GRID_SIZE, {
+      sampleTarget ??= new THREE.WebGLRenderTarget(GRADIENT_GRID_SIZE, GRADIENT_GRID_SIZE, {
         type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false,
         minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
         generateMipmaps: false,
@@ -1452,6 +1451,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     vec2,
     vec3,
     vec4,
+    sRGBTransferEOTF,
   } = tsl;
 
   let frame = resolveBackgroundFrame(ctx);
@@ -1474,6 +1474,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
 
   function createMaterial(nextFrame, includeOverlay = false) {
     const material = new MeshBasicNodeMaterial();
+    const linearBlur = uniform(false);
     const baseUv = uv();
     const layerUniform = uniform(nextFrame.currentLayer);
     const nextLayerUniform = uniform(nextFrame.nextLayer);
@@ -1698,15 +1699,13 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
       .equal(1)
       .select(activeFlowColor, currentColor);
 
-    const baseColor = baseEnabledUniform
-      .equal(1)
-      .select(color.rgb, vec3(0.5));
-    const outputColor = vec4(baseColor, color.a.mul(opacityUniform));
+    const baseColor = baseEnabledUniform.equal(1).select(color, vec4(0.5, 0.5, 0.5, 1));
+    const outputColor = vec4(baseColor.rgb, baseColor.a.mul(opacityUniform));
     const colorWithOverlay = includeOverlay
       ? mix(outputColor.rgb, overlayColor, overlayOpacityUniform)
       : outputColor.rgb;
     const staticTextureColor = options.textureOverlay
-      ? options.textureAdjustments.compositeNode(tsl, baseUv, material, colorWithOverlay, softLightBlend)
+      ? options.textureAdjustments.compositeNode(tsl, baseUv, material, colorWithOverlay)
       : null;
     const withStaticTexture =
       includeOverlay && staticTextureColor
@@ -1725,7 +1724,11 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
           .equal(1)
           .select(softLightBlend(withStaticTexture, waterColor), withStaticTexture)
       : withStaticTexture;
-    material.colorNode = vec4(texturedColor, outputColor.a);
+    const linearColor = sRGBTransferEOTF(texturedColor.max(0));
+    material.colorNode = vec4(includeOverlay ? linearColor : linearBlur.select(linearColor, texturedColor), outputColor.a);
+    material._linearBlurUniform = linearBlur;
+    material.blending = THREE.NoBlending;
+    material.toneMapped = false;
     material.transparent = false;
     material.depthTest = false;
     material.depthWrite = false;
@@ -1945,6 +1948,8 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     Fn,
     Loop,
     int,
+    sRGBTransferEOTF,
+    sRGBTransferOETF,
   } = tsl;
 
   const sampleScene = new THREE.Scene();
@@ -2002,9 +2007,10 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     const gradientFalloff = uniform(normalizeBackgroundGradientFalloff(ctx.app.backgroundGradientFalloff));
     const sampledColor = options.gradientCache
       ? createGradientNode(tsl, inputTexture, gradientInfluence, gradientFalloff)
-      : textureNode(inputTexture, uv());
+      : sampleWebGPUBackgroundTarget(tsl, inputTexture, uv());
+    const linearBlur = uniform(false);
     const colorWithOverlay = mix(
-      sampledColor.rgb,
+      linearBlur.select(sRGBTransferOETF(sampledColor.rgb), sampledColor.rgb),
       vec3(overlayRedUniform, overlayGreenUniform, overlayBlueUniform),
       overlayOpacityUniform,
     );
@@ -2085,7 +2091,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     }
 
     const staticTextureColor = options.textureOverlay
-      ? options.textureAdjustments.compositeNode(tsl, uv(), material, colorWithOverlay, softLightBlend)
+      ? options.textureAdjustments.compositeNode(tsl, uv(), material, colorWithOverlay)
       : null;
     const withStaticTexture = staticTextureColor
       ? staticTextureEnabledUniform
@@ -2102,7 +2108,10 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
       .equal(1)
       .select(softLightBlend(withStaticTexture, waterColor), withStaticTexture);
 
-    material.colorNode = vec4(texturedColor, sampledColor.a);
+    material.colorNode = vec4(sRGBTransferEOTF(texturedColor.max(0)), sampledColor.a);
+    material._linearBlurUniform = linearBlur;
+    material.blending = THREE.NoBlending;
+    material.toneMapped = false;
     material.transparent = false;
     material.depthTest = false;
     material.depthWrite = false;
@@ -2141,6 +2150,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
       return;
     }
 
+    displayMaterial._linearBlurUniform.value = !options.gradientCache && renderOptions.blurMode === "export";
     const overlayState = getBackgroundOverlayState(ctx);
     displayMaterial._overlayRedUniform.value = overlayState.color.r;
     displayMaterial._gradientInfluenceUniform.value = normalizeBackgroundGradientInfluence(ctx.app.backgroundGradientInfluence);
@@ -2169,6 +2179,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     const resolutionUniform = uniform(vec2(width, height));
     const texelStep = div(radiusUniform, resolutionUniform);
     const axisStep = direction[0] === 1 ? texelStep.x : texelStep.y;
+    const sample = coord => sampleWebGPUBackgroundTarget(tsl, inputTexture, coord);
 
     function sampleAt(distance) {
       const offset = axisStep.mul(float(distance));
@@ -2176,7 +2187,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
         direction[0] === 1
           ? vec2(offset, float(0))
           : vec2(float(0), offset);
-      return textureNode(inputTexture, add(coord, offsetUv));
+      return sample(add(coord, offsetUv));
     }
 
     if (exportKernelTexture) {
@@ -2186,17 +2197,16 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
       const axis = vec2(direction[0] / width, direction[1] / height);
       material.colorNode = Fn(() => {
         const center = textureNode(kernelTexture, vec2(float(0.5).div(kernelWidth), 0.5)).rg;
-        const color = textureNode(inputTexture, coord).mul(center.y).toVar();
+        const color = sample(coord).mul(center.y).toVar();
         Loop({ start: int(1), end: tapCount, type: "int", condition: "<" }, ({ i }) => {
           const tap = textureNode(kernelTexture, vec2(float(i).add(0.5).div(kernelWidth), 0.5)).rg;
           const offset = axis.mul(tap.x);
-          color.addAssign(textureNode(inputTexture, coord.add(offset))
-            .add(textureNode(inputTexture, coord.sub(offset))).mul(tap.y));
+          color.addAssign(sample(coord.add(offset)).add(sample(coord.sub(offset))).mul(tap.y));
         });
         return color;
       })();
     } else {
-      material.colorNode = textureNode(inputTexture, coord)
+      material.colorNode = sample(coord)
         .mul(0.1032)
         .add(sampleAt(0.125).mul(0.1000))
         .add(sampleAt(-0.125).mul(0.1000))
@@ -2217,6 +2227,8 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     }
     material.depthTest = false;
     material.depthWrite = false;
+    material.blending = THREE.NoBlending;
+    material.toneMapped = false;
     material._radiusUniform = radiusUniform;
     return material;
   }
@@ -2287,6 +2299,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     }
 
     ensureRenderTargets(renderOptions);
+    sampleQuad.material._linearBlurUniform.value = !options.gradientCache && renderOptions.blurMode === "export";
     const renderer = ctx.renderer.value;
     if (
       !renderer ||

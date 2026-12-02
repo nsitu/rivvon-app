@@ -34,6 +34,8 @@ window.addEventListener('unhandledrejection', event => errors.push(String(event.
 
 window.backgroundGradientTest = (async () => {
     const reports = [];
+    let webglGradientFrames;
+    let webglCenoteFrame;
     for (const rendererType of ['webgl', 'webgpu']) {
         const renderer = rendererType === 'webgpu'
             ? new (await import('three/webgpu')).WebGPURenderer({ antialias: false })
@@ -48,7 +50,7 @@ window.backgroundGradientTest = (async () => {
         try {
             source = await loader.loadAsync('/tiles-ktx2-waves/0.ktx2');
             if (rendererType === 'webgpu') source = normalizeWebGPUArrayTexture(source);
-            if (rendererType === 'webgl') source.colorSpace = THREE.LinearSRGBColorSpace;
+            source.colorSpace = THREE.LinearSRGBColorSpace;
             source.minFilter = source.magFilter = THREE.LinearFilter;
             source.generateMipmaps = false;
             const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1.5, 0.1, 1000);
@@ -75,6 +77,11 @@ window.backgroundGradientTest = (async () => {
             assert(mae(baseline, exportPixels) < 0.1, 'Preview and export colors differ');
             assert(ctx.backgroundTexture.value.image.width === 3 && ctx.backgroundTexture.value.image.height === 3, 'Full-size target allocated');
             const changed = draw(3.25);
+            if (rendererType === 'webgl') webglGradientFrames = [baseline, changed];
+            else {
+                const parity = [mae(webglGradientFrames[0], baseline), mae(webglGradientFrames[1], changed)];
+                assert(parity.every(error => error <= 3), `Gradient differs across backends: ${parity}`);
+            }
             assert(mae(baseline, changed) > 0.1, 'Layer animation did not change colors');
             app.backgroundFlipHorizontal = true;
             const flipped = draw();
@@ -98,7 +105,25 @@ window.backgroundGradientTest = (async () => {
             // Rebuild to include water's node graph, as the product watcher does.
             await background.setBackgroundFromTileManager();
             assert(mae(draw(0), draw(2)) > 0.1, 'Water did not animate');
-            app.backgroundWaterEnabled = false; app.backgroundBaseEnabled = false;
+            app.backgroundWaterEnabled = false;
+            Object.assign(app, {
+                backgroundFlowEnabled: true, backgroundFlowSpeed: 0.25,
+                backgroundSphericalLayersEnabled: true, backgroundCurvature: 1,
+                backgroundTextureEnabled: true, backgroundTexture: 'cenote',
+                backgroundTextureBlendMode: 'softLight', backgroundTextureContrast: 0.66,
+                backgroundTextureSaturation: 0.97, backgroundTextureVerticalAlignment: 0.53,
+                backgroundGradientInfluence: 0.45, backgroundGradientFalloff: 1.6,
+                backgroundCycleDuration: 95.61,
+            });
+            await background.setBackgroundFromTileManager();
+            const cenoteFrame = draw(5.25);
+            if (rendererType === 'webgl') webglCenoteFrame = cenoteFrame;
+            else assert(mae(webglCenoteFrame, cenoteFrame) <= 3,
+                `Flowing Cenote gradient differs across backends: ${mae(webglCenoteFrame, cenoteFrame)}`);
+            app.backgroundFlowEnabled = false;
+            app.backgroundSphericalLayersEnabled = false;
+            app.backgroundBaseEnabled = false;
+            app.backgroundTextureEnabled = false;
             const neutral = draw();
             assert(Math.abs(neutral[0] - neutral[1]) <= 1 && Math.abs(neutral[1] - neutral[2]) <= 1, 'Base toggle did not yield neutral');
             app.backgroundTextureEnabled = true;

@@ -156,15 +156,12 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
         return nodes.uStaticTextureGradientMapEnabled.select(mixed, contrasted);
     }
 
-    function compositeNode(tsl, sourceUv, material, base, softLightBlend) {
+    function compositeNode(tsl, sourceUv, material, base) {
         const adjusted = createNode(tsl, sourceUv, material);
         const nodes = material._staticTextureAdjustmentUniforms;
         const sampleUv = getStaticTextureNodeUv(sourceUv, nodes);
         const alpha = tsl.texture(sourceTexture, sampleUv).a;
-        const selected = createBlendNode(tsl, base, adjusted, nodes.uStaticTextureBlendMode, nodes.uStaticTextureBlendStrength);
-        // Preserve the legacy background Soft Light node graph for existing presets.
-        const softLight = tsl.mix(adjusted, softLightBlend(base, adjusted), nodes.uStaticTextureBlendStrength);
-        const blended = nodes.uStaticTextureBlendMode.equal(1).select(softLight, selected);
+        const blended = createBlendNode(tsl, base, adjusted, nodes.uStaticTextureBlendMode, nodes.uStaticTextureBlendStrength);
         return tsl.mix(base, blended, alpha);
     }
     update();

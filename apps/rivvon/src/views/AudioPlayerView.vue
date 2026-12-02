@@ -129,19 +129,23 @@ onBeforeUnmount(() => audioElement.value?.pause());
                 <audio ref="audioElement" :src="playbackUrl" crossorigin="anonymous" controls autoplay preload="metadata"
                     @timeupdate="currentTime = $event.target.currentTime" @seeking="currentTime = $event.target.currentTime"></audio>
                 <AudioCaptionText :text="activeCaption" />
-                <div class="audio-player-actions rivvon-action-row">
+            </article>
+            </ScrollPanel>
+            <PanelActionBar class="audio-player-footer" aria-label="Audio player actions">
+                <template v-if="!isLoading && !error && audio">
                     <Button type="button" @click="useInViewer"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Use in viewer</Button>
-                    <Button type="button" @click="copyLink"><span class="material-symbols-outlined">link</span>{{ copied ? 'Copied' : 'Copy Link' }}</Button>
-                    <a :href="playbackUrl" :download="`${audio.name}.mp4`"><span class="material-symbols-outlined">download</span>Download</a>
+                    <Button type="button" severity="secondary" variant="outlined" @click="copyLink">
+                        <span class="material-symbols-outlined" aria-hidden="true">link</span>{{ copied ? 'Copied' : 'Copy Link' }}
+                    </Button>
+                    <Button as="a" severity="secondary" variant="outlined" :href="playbackUrl" :download="`${audio.name}.mp4`">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>Download
+                    </Button>
                     <Button v-if="audio.captions?.length" type="button" severity="secondary" variant="outlined"
                         @click="captionsEnabled = !captionsEnabled">{{ captionsEnabled ? 'Hide captions' : 'Show captions' }}</Button>
                     <Button type="button" severity="secondary" variant="outlined" :disabled="savingCaptions" @click="editCaptions">
                         {{ audio.captions?.length ? 'Edit captions' : 'Add captions' }}
                     </Button>
-                </div>
-            </article>
-            </ScrollPanel>
-            <PanelActionBar aria-label="Audio player actions">
+                </template>
                 <Button type="button" severity="secondary" @click="router.push({ name: 'audio-library' })">Done</Button>
             </PanelActionBar>
         </div>
@@ -170,8 +174,10 @@ onBeforeUnmount(() => audioElement.value?.pause());
 .audio-player-content h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2.6rem); }
 .audio-player-meta { color: #94a3b8; }
 .audio-player-content audio { width: 100%; margin: 1.5rem 0; }
-.audio-player-actions { justify-content: center; gap: .6rem; }
-.audio-player-actions a { display: inline-flex; align-items: center; gap: .4rem; padding: .65rem .85rem; border: 1px solid #3c3c3c; color: #eef2ff; background: #202020; font: inherit; text-decoration: none; cursor: pointer; }
+.audio-player-footer {
+    --panel-action-bar-padding: 0.85rem 1rem 0;
+    --panel-action-bar-mobile-basis: var(--panel-action-bar-button-min-width);
+}
 .audio-player-message { display: flex; min-height: 55vh; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .audio-player-message > .material-symbols-outlined { font-size: 3rem; color: #60a5fa; }
 .audio-player-error > .material-symbols-outlined { color: #f87171; }
