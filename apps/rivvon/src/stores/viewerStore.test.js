@@ -210,6 +210,42 @@ describe('viewer preferences', () => {
         expect(restored.backgroundTextureSource).toEqual({ kind: 'builtin', id: 'card' });
     });
 
+    it('switches between image and video backgrounds while retaining the alternate selection', () => {
+        const store = useViewerStore();
+        const video = { kind: 'clip', id: 'clip-123' };
+        store.setBackgroundTextureSource(video, { presetId: 'video-preset' });
+        store.setBackgroundTextureEnabled(true);
+
+        store.setBackgroundMediaEnabled('image', true);
+        expect(store.backgroundTextureEnabled).toBe(true);
+        expect(store.backgroundTextureSource).toEqual({ kind: 'builtin', id: 'card' });
+        store.setBackgroundMediaEnabled('clip', false);
+        expect(store.backgroundTextureEnabled).toBe(true);
+        const image = { kind: 'image', id: 'uploaded-image' };
+        store.setBackgroundTextureSource(image);
+
+        setActivePinia(createPinia());
+        const restored = useViewerStore();
+        restored.setBackgroundMediaEnabled('clip', true);
+        expect(restored.backgroundTextureEnabled).toBe(true);
+        expect(restored.backgroundTextureSource).toEqual(video);
+        expect(restored.backgroundImagePresetId).toBe('video-preset');
+        restored.setBackgroundMediaEnabled('clip', false);
+        expect(restored.backgroundTextureEnabled).toBe(false);
+        expect(restored.backgroundTextureSource).toEqual(video);
+        restored.setBackgroundMediaEnabled('image', true);
+        expect(restored.backgroundTextureEnabled).toBe(true);
+        expect(restored.backgroundTextureSource).toEqual(image);
+    });
+
+    it('keeps the image active when the video toggle needs a first selection', () => {
+        const store = useViewerStore();
+        store.setBackgroundMediaEnabled('image', true);
+        expect(store.setBackgroundMediaEnabled('clip', true)).toBe(false);
+        expect(store.backgroundTextureEnabled).toBe(true);
+        expect(store.backgroundTextureSource.kind).toBe('builtin');
+    });
+
     it.each(['gradientMapMix', 'backgroundTextureGradientMapMix', 'artworkBlendStrength', 'backgroundTextureBlendStrength'])('persists and restores independent %s including zero and legacy defaults', key => {
         const store = useViewerStore();
         const setter = `set${key[0].toUpperCase()}${key.slice(1)}`;

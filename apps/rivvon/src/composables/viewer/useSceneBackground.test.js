@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DataArrayTexture, DataTexture, TextureLoader, HalfFloatType, LinearSRGBColorSpace, PerspectiveCamera, OrthographicCamera, Scene, UnsignedByteType } from 'three';
+import { DataArrayTexture, DataTexture, Texture, TextureLoader, HalfFloatType, LinearSRGBColorSpace, PerspectiveCamera, OrthographicCamera, Scene, UnsignedByteType } from 'three';
 import { BLEND_MODES } from '../../../../../packages/shared-types/src/blendModes.js';
 import { useSceneBackground } from './useSceneBackground.js';
 import { setBackgroundImageAccessScope } from '../../services/backgroundImageCache.js';
@@ -18,6 +18,49 @@ function fixture(rendererType) {
 }
 
 describe('background replacement transactions', () => {
+    it.each(['webgl', 'webgpu'])('zooms a %s background image from cover to native size while keeping its vertical alignment', async rendererType => {
+        const loader = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation((_url, onLoad) => {
+            const texture = new Texture({ width: 1600, height: 800 });
+            onLoad(texture);
+            return texture;
+        });
+        const { ctx, app, camera } = fixture(rendererType);
+        const onBackgroundImageCoverZoom = vi.fn();
+        const runtime = useSceneBackground({ ...ctx, onBackgroundImageCoverZoom });
+        ctx.renderer.value.domElement = { width: 400, height: 400 };
+        app.backgroundTextureEnabled = true;
+        app.backgroundTextureVerticalAlignment = 0;
+        try {
+            await runtime.setBackgroundFromTileManager();
+            const material = camera.children[0].material;
+            const uniforms = rendererType === 'webgl' ? material.uniforms : material._staticTextureAdjustmentUniforms;
+            const scale = uniforms.uStaticTextureUvScale.value;
+            const offset = uniforms.uStaticTextureUvOffset.value;
+            expect(onBackgroundImageCoverZoom).toHaveBeenLastCalledWith(0.5);
+            expect(scale.toArray()).toEqual([0.5, 1]);
+
+            app.backgroundImageZoom = 1;
+            runtime.updateBackground();
+            expect(scale.toArray()).toEqual([0.25, 0.5]);
+            expect(offset.toArray()).toEqual([0.375, 0.5]);
+
+            onBackgroundImageCoverZoom.mockClear();
+            runtime.updateBackground({ blurMode: 'export', width: 1000, height: 1000 });
+            expect(scale.toArray()).toEqual([0.5, 1]);
+            expect(onBackgroundImageCoverZoom).not.toHaveBeenCalled();
+
+            runtime.updateBackground();
+            expect(scale.toArray()).toEqual([0.25, 0.5]);
+            ctx.renderer.value.domElement = { width: 1000, height: 1000 };
+            runtime.updateBackground();
+            expect(onBackgroundImageCoverZoom).toHaveBeenLastCalledWith(1.25);
+            expect(scale.toArray()).toEqual([0.5, 1]);
+        } finally {
+            runtime.disposeBackground();
+            loader.mockRestore();
+        }
+    });
+
     it.each(['webgl', 'webgpu'])('updates blend modes and strength without rebuilding the %s background', async rendererType => {
         setBackgroundImageAccessScope(crypto.randomUUID());
         const loader = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation((_url, onLoad) => {

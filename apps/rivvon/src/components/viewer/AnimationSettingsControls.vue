@@ -1,5 +1,5 @@
 ﻿<script setup>
-    import { computed, getCurrentInstance } from 'vue';
+    import { computed, getCurrentInstance, inject, ref } from 'vue';
     import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
     import Select from 'primevue/select';
     import Slider from 'primevue/slider';
@@ -10,6 +10,7 @@
     import { useViewerStore } from '../../stores/viewerStore';
     import ArtworkTiltControls from './ArtworkTiltControls.vue';
     import BackgroundImageSelection from './BackgroundImageSelection.vue';
+    import { CLIP_LIBRARY_KEY } from '../../services/clipService.js';
     import { MIN_BACKGROUND_CYCLE_DURATION, MAX_BACKGROUND_CYCLE_DURATION } from '../../modules/viewer/backgroundAnimation.js';
 
     import {
@@ -215,9 +216,36 @@
 
     const backgroundBlurDisplay = computed(() => `${app.backgroundBlurAmount.toFixed(1)}x`);
 
-    const backgroundTextureModel = computed({
-        get: () => app.backgroundTextureEnabled,
-        set: (value) => app.setBackgroundTextureEnabled(!!value),
+    const clipLibrary = inject(CLIP_LIBRARY_KEY, null);
+    const backgroundMediaOptions = [
+        { kind: 'image', label: 'Background Image', icon: 'image' },
+        { kind: 'clip', label: 'Background Video', icon: 'videocam' },
+    ];
+    const activeBackgroundMedia = computed(() => {
+        if (!app.backgroundTextureEnabled) return null;
+        return app.backgroundTextureSource?.kind === 'clip' ? 'clip' : 'image';
+    });
+    const videoSwitchVersion = ref(0);
+
+    function updateBackgroundMedia(kind, enabled) {
+        if (app.setBackgroundMediaEnabled(kind, enabled)) return;
+        clipLibrary?.open();
+        // PrimeVue updates its internal value before a video has been selected.
+        videoSwitchVersion.value++;
+    }
+
+    const backgroundImageCoverZoom = computed(() => app.backgroundImageCoverZoom);
+    const showBackgroundImageZoom = computed(() => activeBackgroundMedia.value === 'image'
+        && backgroundImageCoverZoom.value !== null && backgroundImageCoverZoom.value < 1);
+    const backgroundImageZoom = computed(() => Math.max(backgroundImageCoverZoom.value, app.backgroundImageZoom));
+    const backgroundImageZoomLabel = computed(() => `${(backgroundImageZoom.value * 100).toFixed(1).replace(/\.0$/, '')}%`);
+    const backgroundImageZoomModel = computed({
+        // Even slider steps across the available range give exact Fill and 100% endpoints.
+        get: () => showBackgroundImageZoom.value
+            ? 100 * (backgroundImageZoom.value - backgroundImageCoverZoom.value) / (1 - backgroundImageCoverZoom.value)
+            : 0,
+        set: (value) => app.setBackgroundImageZoom(value === 0 ? 0
+            : backgroundImageCoverZoom.value + (1 - backgroundImageCoverZoom.value) * value / 100),
     });
 
     const backgroundTextureGradientMapModel = computed({
@@ -880,25 +908,27 @@
                 </div>
 
                 <div class="tools-background-independent-subitems">
-                    <div class="tools-toggle-row">
+                    <div v-for="option in backgroundMediaOptions" :key="option.kind" class="tools-toggle-row">
                         <label
                             class="tools-toggle-main"
-                            :for="getInputId('background-texture')"
+                            :for="getInputId('background-' + option.kind)"
                         >
-                            <span class="material-symbols-outlined">texture</span>
-                            <span>Background Media</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">{{ option.icon }}</span>
+                            <span>{{ option.label }}</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ backgroundTextureModel ? 'On' : 'Off' }}</span>
+                            <span class="tools-hint tools-toggle-hint">{{ activeBackgroundMedia === option.kind ? 'On' : 'Off' }}</span>
                             <ToggleSwitch
-                                :inputId="getInputId('background-texture')"
-                                v-model="backgroundTextureModel"
+                                :key="option.kind === 'clip' ? videoSwitchVersion : option.kind"
+                                :inputId="getInputId('background-' + option.kind)"
+                                :model-value="activeBackgroundMedia === option.kind"
                                 :disabled="disabled || app.isApplyingBackgroundImage"
+                                @update:model-value="updateBackgroundMedia(option.kind, $event)"
                             />
                         </div>
                     </div>
 
-                    <div v-if="backgroundTextureModel">
+                    <div v-if="activeBackgroundMedia">
                         <BackgroundImageSelection :disabled="disabled || app.isApplyingBackgroundImage" />
                         <div class="tools-select-block">
                             <label class="tools-select-label" :for="getInputId('static-image-blend')">Blend</label>
@@ -917,6 +947,21 @@
                                 :disabled="disabled || app.isApplyingBackgroundImage"
                                 @update:model-value="app.setBackgroundTextureBlendStrength($event / 100)" />
                             <div class="tools-slider-note">0% uses Normal; 100% applies the selected blend fully.</div>
+                        </div>
+
+                        <div v-if="showBackgroundImageZoom" class="tools-slider-block">
+                            <div class="tools-slider-head">
+                                <span class="tools-slider-label" :id="getInputId('background-image-zoom-label')">Zoom</span>
+                                <span class="tools-hint tools-slider-hint">{{ backgroundImageZoomLabel }}</span>
+                            </div>
+                            <Slider
+                                v-model="backgroundImageZoomModel"
+                                :min="0" :max="100" :step="1"
+                                :disabled="disabled || app.isApplyingBackgroundImage"
+                                :aria-labelledby="getInputId('background-image-zoom-label')"
+                                :pt="{ handle: { 'aria-valuetext': backgroundImageZoomLabel } }"
+                            />
+                            <div class="tools-slider-caption"><span>Fill</span><span>100%</span></div>
                         </div>
 
                         <div class="tools-slider-block">

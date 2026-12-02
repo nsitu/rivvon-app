@@ -572,6 +572,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         () => app.gradientMapMix,
         () => app.backgroundTextureGradientMapMix,
         () => app.backgroundTextureVerticalAlignment,
+        () => app.backgroundImageZoom,
         () => app.backgroundTextureSource,
         () => app.backgroundTextureBlendMode,
         () => app.backgroundTextureBlendStrength,
@@ -1047,7 +1048,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                         <div v-if="clipTiming" class="form-field clip-timing-note" role="status">
                             <span>Background clip: {{ clipTiming.rate.toFixed(3) }}× (+{{ ((clipTiming.rate - 1) * 100).toFixed(1) }}%)</span>
                             <small v-if="clipTiming.mode === 'alignLoop'">{{ clipTiming.repetitions }} full repetitions per {{ clipTiming.targetDuration.toFixed(3) }} s loop. The source clip's end-to-start cut remains visible if it is not seamless.</small>
-                            <small v-else>Original speed repeats independently. The exported file may end partway through the clip; enable “Speed up to align with loop” under Background Media to align it.</small>
+                            <small v-else>Original speed repeats independently. The exported file may end partway through the clip. Enable “Speed up to align with loop” under Background Video to align it.</small>
                         </div>
                         <Accordion class="loop-details-accordion">
                             <AccordionPanel value="0">

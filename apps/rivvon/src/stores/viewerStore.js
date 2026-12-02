@@ -74,6 +74,7 @@ import {
 } from "../modules/viewer/backgroundAnimation.js";
 import {
   DEFAULT_BACKGROUND_TEXTURE,
+  normalizeBackgroundImageZoom,
   normalizeBackgroundTexture,
   DEFAULT_BACKGROUND_TEXTURE_VERTICAL_ALIGNMENT,
   normalizeBackgroundTextureVerticalAlignment,
@@ -104,6 +105,20 @@ function readBackgroundSourcePreference() {
   const prefs = readViewerPreferences();
   try { return normalizeBackgroundSource(prefs.backgroundTextureSource, prefs.backgroundTexture); }
   catch { return normalizeBackgroundSource(null, prefs.backgroundTexture); }
+}
+
+function readAlternateBackgroundPreference() {
+  const selection = readViewerPreferences().alternateBackground;
+  if (!selection?.source) return null;
+  try {
+    return {
+      source: normalizeBackgroundSource(selection.source),
+      presetId: selection.presetId || '',
+      blend: normalizeBlendMode(selection.blend, 'normal'),
+    };
+  } catch {
+    return null;
+  }
 }
 
 const VIEWER_PREFERENCES_STORAGE_KEY = "rivvon.viewer.preferences";
@@ -795,6 +810,7 @@ function getToolbarSettingsDefaults() {
         backgroundTextureEnabled: false,
         backgroundTexture: DEFAULT_BACKGROUND_TEXTURE,
         backgroundTextureSource: { kind: 'builtin', id: DEFAULT_BACKGROUND_TEXTURE },
+        alternateBackground: null,
         backgroundTextureBlendMode: 'softLight',
         backgroundTextureBlendStrength: 1,
         backgroundClipPlaybackMode: 'native',
@@ -805,6 +821,7 @@ function getToolbarSettingsDefaults() {
         backgroundTextureContrast: DEFAULT_CONTRAST,
         backgroundTextureSaturation: DEFAULT_SATURATION,
         backgroundTextureVerticalAlignment: DEFAULT_BACKGROUND_TEXTURE_VERTICAL_ALIGNMENT,
+        backgroundImageZoom: 0,
         backgroundBaseEnabled: DEFAULT_BACKGROUND_BASE_ENABLED,
         backgroundSphericalLayersEnabled: DEFAULT_BACKGROUND_SPHERICAL_LAYERS_ENABLED,
         backgroundCurvature: DEFAULT_BACKGROUND_CURVATURE,
@@ -1138,6 +1155,7 @@ export const useViewerStore = defineStore("viewer", {
       isApplyingBackgroundImage: false,
       backgroundImageError: '',
       backgroundTextureSource: readBackgroundSourcePreference(),
+      alternateBackground: readAlternateBackgroundPreference(),
       backgroundTextureBlendMode: normalizeBlendMode(readViewerPreferences().backgroundTextureBlendMode, 'softLight'),
       backgroundTextureBlendStrength: normalizeBlendStrength(readViewerPreferences().backgroundTextureBlendStrength),
       backgroundImagePresetId: readViewerPreferences().backgroundImagePresetId || '',
@@ -1151,6 +1169,8 @@ export const useViewerStore = defineStore("viewer", {
       backgroundTextureContrast: normalizeContrast(readViewerPreferences().backgroundTextureContrast),
       backgroundTextureSaturation: normalizeSaturation(readViewerPreferences().backgroundTextureSaturation),
       backgroundTextureVerticalAlignment: normalizeBackgroundTextureVerticalAlignment(readViewerPreferences().backgroundTextureVerticalAlignment),
+      backgroundImageZoom: normalizeBackgroundImageZoom(readViewerPreferences().backgroundImageZoom),
+      backgroundImageCoverZoom: null,
       backgroundBaseEnabled: normalizeViewerBooleanPreference(
         readViewerPreferences().backgroundBaseEnabled,
         DEFAULT_BACKGROUND_BASE_ENABLED,
@@ -1750,6 +1770,38 @@ export const useViewerStore = defineStore("viewer", {
       writeViewerPreferences({ backgroundTextureEnabled: nextValue });
     },
 
+    setAlternateBackground(selection) {
+      this.alternateBackground = selection;
+      writeViewerPreferences({ alternateBackground: selection });
+    },
+
+    setBackgroundMediaEnabled(kind, enabled) {
+      const current = this.backgroundTextureSource;
+      const isVideo = kind === 'clip';
+      if ((current.kind === 'clip') === isVideo) {
+        this.setBackgroundTextureEnabled(enabled);
+        return true;
+      }
+      if (!enabled) return true;
+
+      const alternate = this.alternateBackground;
+      const selection = alternate && (alternate.source.kind === 'clip') === isVideo ? alternate : null;
+      if (isVideo && !selection) return false;
+
+      const previous = {
+        source: current,
+        presetId: this.backgroundImagePresetId,
+        blend: this.backgroundTextureBlendMode,
+      };
+      this.setBackgroundTextureSource(selection?.source ?? { kind: 'builtin', id: this.backgroundTexture }, {
+        presetId: selection?.presetId,
+      });
+      this.setBackgroundTextureBlendMode(selection?.blend ?? 'softLight');
+      this.setAlternateBackground(previous);
+      this.setBackgroundTextureEnabled(true);
+      return true;
+    },
+
     setBackgroundTexture(texture) {
       const nextValue = normalizeBackgroundTexture(texture);
       this.backgroundTexture = nextValue;
@@ -1809,6 +1861,11 @@ export const useViewerStore = defineStore("viewer", {
     setBackgroundTextureVerticalAlignment(value) {
       this.backgroundTextureVerticalAlignment = normalizeBackgroundTextureVerticalAlignment(value);
       writeViewerPreferences({ backgroundTextureVerticalAlignment: this.backgroundTextureVerticalAlignment });
+    },
+
+    setBackgroundImageZoom(value) {
+      this.backgroundImageZoom = normalizeBackgroundImageZoom(value);
+      writeViewerPreferences({ backgroundImageZoom: this.backgroundImageZoom });
     },
 
     setBackgroundBaseEnabled(enabled) {
@@ -2073,6 +2130,7 @@ export const useViewerStore = defineStore("viewer", {
         backgroundTextureContrast: this.backgroundTextureContrast,
         backgroundTextureSaturation: this.backgroundTextureSaturation,
         backgroundTextureVerticalAlignment: this.backgroundTextureVerticalAlignment,
+        backgroundImageZoom: this.backgroundImageZoom,
         backgroundBaseEnabled: this.backgroundBaseEnabled,
         backgroundSphericalLayersEnabled:
           this.backgroundSphericalLayersEnabled,
@@ -2240,6 +2298,7 @@ sphericalProjectionVerticalWrapAuto:
         this.backgroundTextureContrast !== original.backgroundTextureContrast ||
         this.backgroundTextureSaturation !== original.backgroundTextureSaturation ||
         this.backgroundTextureVerticalAlignment !== original.backgroundTextureVerticalAlignment ||
+        this.backgroundImageZoom !== original.backgroundImageZoom ||
         this.backgroundBaseEnabled !== original.backgroundBaseEnabled ||
         this.backgroundSphericalLayersEnabled !==
           original.backgroundSphericalLayersEnabled ||

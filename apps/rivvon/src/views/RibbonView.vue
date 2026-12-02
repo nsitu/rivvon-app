@@ -153,6 +153,9 @@
             await threeCanvasRef.value.setBackgroundFromTileManager();
             app.setBackgroundTextureSource(image.source);
             app.setBackgroundTextureBlendMode(app.backgroundTextureBlendMode);
+            if ((image.source.kind === 'clip') !== (previous.source.kind === 'clip')) {
+                app.setAlternateBackground({ source: previous.source, presetId: previous.presetId, blend: previous.blend });
+            }
             app.setBackgroundTextureEnabled(true);
             await nextTick();
         } catch (error) {
@@ -169,13 +172,21 @@
     }
     function handleClipDeleted(id) {
         invalidateBackgroundClip(id);
+        if (app.alternateBackground?.source.kind === 'clip' && app.alternateBackground.source.id === id) {
+            app.setAlternateBackground(null);
+        }
         if (app.backgroundTextureSource?.kind === 'clip' && app.backgroundTextureSource.id === id) {
+            app.setBackgroundMediaEnabled('image', true);
             app.setBackgroundTextureEnabled(false);
+            app.setAlternateBackground(null);
             app.backgroundImageError = 'This clip was deleted. Choose another background.';
         }
     }
     function handleImageDeleted(id) {
         invalidateBackgroundImage(id);
+        if (app.alternateBackground?.source.kind === 'image' && app.alternateBackground.source.id === id) {
+            app.setAlternateBackground(null);
+        }
         if (app.backgroundTextureSource?.kind === 'image' && app.backgroundTextureSource.id === id) {
             app.setBackgroundTextureEnabled(false);
             app.setBackgroundTextureSource({ kind: 'builtin', id: 'card' });
@@ -185,12 +196,12 @@
         setBackgroundImageAccessScope(identity);
         setBackgroundClipAccessScope(identity);
         if (previous === undefined || !['image', 'clip'].includes(app.backgroundTextureSource?.kind)) return;
-        const sourceId = app.backgroundTextureSource.id, wasEnabled = app.backgroundTextureEnabled;
+        const source = app.backgroundTextureSource, wasEnabled = app.backgroundTextureEnabled;
         app.setBackgroundTextureEnabled(false);
         if (wasEnabled) {
             try {
-                await (app.backgroundTextureSource.kind === 'clip' ? fetchClip : fetchImage)(sourceId, app.backgroundImagePresetId);
-                if (app.backgroundTextureSource.id === sourceId && (user.value?.id || user.value?.email || '') === identity) app.setBackgroundTextureEnabled(true);
+                await (source.kind === 'clip' ? fetchClip : fetchImage)(source.id, app.backgroundImagePresetId);
+                if (app.backgroundTextureSource === source && (user.value?.id || user.value?.email || '') === identity) app.setBackgroundTextureEnabled(true);
             } catch { /* Keep the reference visible so the user can select a replacement. */ }
         }
     }, { immediate: true });

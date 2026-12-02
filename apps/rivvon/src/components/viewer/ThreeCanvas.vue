@@ -253,7 +253,7 @@
         app.backgroundTextureBlendMode, app.backgroundTextureBlendStrength, app.backgroundTextureGradientMapEnabled, app.backgroundTextureGradientMapStops,
         app.backgroundTextureGradientMapMix,
         app.backgroundTextureContrast, app.backgroundTextureSaturation,
-        app.backgroundTextureVerticalAlignment,
+        app.backgroundTextureVerticalAlignment, app.backgroundImageZoom,
     ], () => {
         if (app.isRestoringPreset || app.isApplyingBackgroundImage) return;
         updateBackground();

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BLEND_MODES_GLSL, createBlendNode } from './blendModes.js';
 import { getBlendModeIndex, normalizeBlendStrength } from '../../../../../packages/shared-types/src/blendModes.js';
 import { createGradientMapLut, serializeGradientMapStops, GRADIENT_MAP_LUT_SIZE, normalizeGradientMapMix } from './gradientMap.js';
-import { getBackgroundTextureCoverScale, normalizeBackgroundTextureVerticalAlignment } from './backgroundTextures.js';
+import { getBackgroundImageCoverZoom, getBackgroundTextureCoverScale, normalizeBackgroundImageZoom, normalizeBackgroundTextureVerticalAlignment } from './backgroundTextures.js';
 
 export const STATIC_TEXTURE_ADJUSTMENTS_GLSL = /* glsl */ `
     uniform float uStaticTextureBlendMode;
@@ -60,14 +60,17 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null) {
     const nodeUniformSets = new Set();
     let gradientSignature = null;
 
-    function update(surfaceAspect = 1) {
+    function update(surfaceAspect = 1, viewWidth, viewHeight) {
         uniforms.uStaticTextureBlendMode.value = getBlendModeIndex(app.backgroundTextureBlendMode, 'softLight');
         uniforms.uStaticTextureBlendStrength.value = normalizeBlendStrength(app.backgroundTextureBlendStrength);
         const image = sourceTexture?.image;
-        uniforms.uStaticTextureUvScale.value.set(...getBackgroundTextureCoverScale(
-            image?.naturalWidth || image?.width, image?.naturalHeight || image?.height, surfaceAspect,
-        ));
+        const imageWidth = image?.naturalWidth || image?.width;
+        const imageHeight = image?.naturalHeight || image?.height;
+        const coverZoom = getBackgroundImageCoverZoom(imageWidth, imageHeight, viewWidth, viewHeight);
         const scale = uniforms.uStaticTextureUvScale.value;
+        scale.set(...getBackgroundTextureCoverScale(imageWidth, imageHeight, surfaceAspect));
+        const zoom = normalizeBackgroundImageZoom(app.backgroundImageZoom);
+        if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
         const alignment = normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment);
         // Image UVs run from bottom to top. 0% selects the top crop, 100% the bottom.
         uniforms.uStaticTextureUvOffset.value.set((1 - scale.x) * 0.5, (1 - scale.y) * (1 - alignment));
@@ -84,6 +87,7 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null) {
         for (const nodes of nodeUniformSets) {
             for (const key of Object.keys(nodes)) nodes[key].value = uniforms[key].value;
         }
+        return coverZoom;
     }
 
     function createNode(tsl, sourceUv, material) {

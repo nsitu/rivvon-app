@@ -26,6 +26,19 @@ export function normalizeBackgroundTextureVerticalAlignment(value) {
     : Math.max(0, Math.min(1, parsed));
 }
 
+export function normalizeBackgroundImageZoom(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0;
+}
+
+// At 100% zoom, one source pixel spans one pixel in the rendered view.
+export function getBackgroundImageCoverZoom(imageWidth, imageHeight, viewWidth, viewHeight) {
+  if (![imageWidth, imageHeight, viewWidth, viewHeight].every(value => value > 0 && Number.isFinite(value))) {
+    return null;
+  }
+  return Math.max(viewWidth / imageWidth, viewHeight / imageHeight);
+}
+
 // Cover fit: crop the longer image axis to fill the background surface
 // without stretching. Unknown image dimensions leave the UVs unchanged.
 export function getBackgroundTextureCoverScale(imageWidth, imageHeight, surfaceAspect) {

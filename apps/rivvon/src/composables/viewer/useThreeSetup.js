@@ -110,7 +110,10 @@ export function useThreeSetup() {
   const renderLoop = useRenderLoop(ctx, renderLoopDeps);
   ctx.getBackgroundTime = renderLoop.getArtworkTime;
 
-  const background = useSceneBackground(ctx);
+  const background = useSceneBackground({
+    ...ctx,
+    onBackgroundImageCoverZoom: (zoom) => { app.backgroundImageCoverZoom = zoom; },
+  });
   const lighting = useSceneLighting(ctx);
   const ribbons = useRibbonBuilder(ctx);
 

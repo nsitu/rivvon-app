@@ -502,6 +502,7 @@ export function useSceneBackground(ctx) {
     activeRuntime?.dispose?.();
     activeRuntime = null;
     activeMedia = null;
+    ctx.onBackgroundImageCoverZoom?.(null);
     ctx.backgroundTexture.value = null;
     ctx.app.setBackgroundLayerCount?.(1);
 
@@ -545,6 +546,7 @@ export function useSceneBackground(ctx) {
     }
 
     let textureLease;
+    const isBackgroundVideo = ctx.app.backgroundTextureSource?.kind === 'clip';
     try { textureLease = await loadBackgroundTexture(ctx); }
     catch (error) {
       if (requestToken !== backgroundGenerationToken) return;
@@ -589,8 +591,12 @@ export function useSceneBackground(ctx) {
         const aspect = camera.isOrthographicCamera
           ? (camera.right - camera.left) / (camera.top - camera.bottom)
           : camera.aspect;
-        textureAdjustments.update(aspect);
+        const canvas = ctx.renderer.value.domElement;
+        const coverZoom = isBackgroundVideo
+          ? textureAdjustments.update(aspect)
+          : textureAdjustments.update(aspect, renderOptions.width ?? canvas?.width, renderOptions.height ?? canvas?.height);
         updateRuntime(renderOptions);
+        if (renderOptions.blurMode !== 'export') ctx.onBackgroundImageCoverZoom?.(coverZoom);
       };
       runtime.dispose = () => { disposeRuntime(); gradientCache?.dispose(); textureAdjustments.dispose(); textureLease?.release(); };
 
@@ -631,6 +637,7 @@ export function useSceneBackground(ctx) {
     activeRuntime?.dispose?.();
     activeRuntime = null;
     activeMedia = null;
+    ctx.onBackgroundImageCoverZoom?.(null);
     ctx.backgroundTexture.value = null;
 
     if (ctx.scene.value) {

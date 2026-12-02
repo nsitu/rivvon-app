@@ -14,7 +14,6 @@ import { resumeBackgroundClips } from '../../services/backgroundClip.js';
 defineProps({ disabled: Boolean });
 const app = useViewerStore(), auth = useAuthStore(), library = inject(IMAGE_LIBRARY_KEY, null);
 const clips = inject(CLIP_LIBRARY_KEY, null);
-const mediaLibraries = [{ label: 'Images', value: 'image' }, { label: 'Clips', value: 'clip' }];
 const playbackModes = [{ label: 'Original speed', value: 'native' }, { label: 'Speed up to align with loop', value: 'alignLoop' }];
 const name = ref(''), unavailable = ref(false);
 const timing = computed(() => app.backgroundClipDuration > 0 && (app.backgroundClipPreviewDuration || app.backgroundClipLiveDuration) > 0
@@ -35,7 +34,8 @@ watch(() => [source.value, app.backgroundImagePresetId, auth.user?.id, imageMeta
         <div class="background-image-summary">
             <span>{{ name }}</span>
             <small v-if="unavailable || app.backgroundImageError" role="status">{{ app.backgroundImageError || 'Choose available media to restore this background.' }}</small>
-            <Select :model-value="null" :options="mediaLibraries" option-label="label" option-value="value" placeholder="Change media" aria-label="Choose background media library" :disabled="disabled" @update:model-value="value => value === 'clip' ? clips?.open() : library?.open()" />
+            <Button v-if="source.kind === 'clip'" type="button" variant="outlined" label="Change video" :disabled="disabled" @click="clips?.open()" />
+            <Button v-else type="button" variant="outlined" label="Change image" :disabled="disabled" @click="library?.open()" />
             <template v-if="source.kind === 'clip'">
                 <Select :model-value="app.backgroundClipPlaybackMode" :options="playbackModes" option-label="label" option-value="value" aria-label="Background clip playback" :disabled="disabled" @update:model-value="app.setBackgroundClipPlaybackMode" />
                 <small v-if="timing?.mode === 'alignLoop'">{{ timing.rate.toFixed(3) }}× (+{{ ((timing.rate - 1) * 100).toFixed(1) }}%) · {{ timing.repetitions }} repetitions per {{ timing.targetDuration.toFixed(3) }} s loop.</small>
