@@ -70,6 +70,11 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const yuvConversion = ref('gpu');
     const exportMode = ref('ribbons');
     const includeSoundtrack = ref(true);
+    const soundtrackLoops = ref(true);
+    const soundtrackPlaybackOptions = [
+        { label: 'Play once', value: false },
+        { label: 'Loop', value: true },
+    ];
     const durationMode = ref('loop');
     const customDuration = ref(5);
     const cycleCount = ref(DEFAULT_SEAMLESS_LOOP_COUNT);
@@ -399,8 +404,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         if (!preflightReady.value) return '—';
         const rate = props.preflight.bitrate;
         const videoDuration = totalFrames.value / fps.value;
-        const audioDuration = soundtrackEnabled.value
-            ? (viewerAudio.state.loop ? videoDuration : Math.min(videoDuration, viewerAudio.state.duration)) : 0;
+        const audioDuration = soundtrackEnabled.value ? videoDuration : 0;
         const bytes = (rate * videoDuration + EXPORT_AUDIO_BITRATE * audioDuration) / 8;
         if (bytes > 1024 * 1024) return `~${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         return `~${(bytes / 1024).toFixed(0)} KiB`;
@@ -458,6 +462,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     watch(() => props.visible, visible => {
         if (!visible) return;
         const settings = props.initialSettings;
+        soundtrackLoops.value = settings?.audioLoop ?? viewerAudio?.state.loop ?? true;
         if (settings?.format) format.value = settings.format;
         if (settings?.format) videoCodec.value = settings.videoCodec ?? (settings.format === 'webm' ? 'vp9' : 'avc');
         if (settings?.encodingMethod) encodingMethod.value = settings.encodingMethod;
@@ -519,8 +524,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         yuvConversion,
         exportMode,
         includeSoundtrack,
+        soundtrackLoops,
         () => viewerAudio?.state.track?.id,
-        () => viewerAudio?.state.loop,
         () => viewerAudio?.state.reactiveEnabled,
         () => viewerAudio?.state.sensitivity,
         () => viewerAudio?.state.amount,
@@ -609,6 +614,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             durationMode: durationMode.value,
             customDuration: customDuration.value,
             loopCount: cycleCount.value,
+            audioLoop: soundtrackLoops.value,
             bitrateMode: bitrateMode.value,
             bitrate: bitrateMbps.value == null ? null : Math.round(bitrateMbps.value * 1_000_000),
             quality: basicQualityLevel.value,
@@ -646,7 +652,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             logoOverlayCorner: exportLogoOverlayCorner.value,
             ...(soundtrackEnabled.value ? {
                 audioTrackId: soundtrackTrack.value.id,
-                audioLoop: viewerAudio.state.loop,
+                audioLoop: soundtrackLoops.value,
                 audioZoomAmount: viewerAudio.state.reactiveEnabled ? viewerAudio.state.amount : 0,
                 audioSensitivity: viewerAudio.state.reactiveEnabled ? viewerAudio.state.sensitivity : 0,
             } : {}),
@@ -694,17 +700,21 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                     <div class="export-video-panel-body">
                     <div v-if="soundtrackTrack?.playback_url" class="form-field">
                         <div class="duration-option">
-                            <Checkbox v-model="includeSoundtrack" binary :disabled="isEncoding"
-                                input-id="export-viewer-soundtrack"
-                                :pt="{ input: { 'aria-describedby': 'export-soundtrack-details' } }" />
+                            <Checkbox v-model="includeSoundtrack" binary :disabled="isEncoding" input-id="export-viewer-soundtrack" />
                             <label for="export-viewer-soundtrack">Include soundtrack · {{ soundtrackTrack.name }}</label>
                         </div>
-                        <div id="export-soundtrack-details" class="field-description">
-                            Starts at the beginning of the track{{ viewerAudio.state.loop ? ' and loops as needed' : '' }}.
-                            <template v-if="viewerAudio.state.reactiveEnabled && viewerAudio.state.amount > 0">
-                                Includes audio reactive zoom.
-                            </template>
-                        </div>
+                        <template v-if="soundtrackEnabled">
+                            <label for="export-soundtrack-playback">Soundtrack playback</label>
+                            <Select v-model="soundtrackLoops" :options="soundtrackPlaybackOptions" option-label="label"
+                                option-value="value" input-id="export-soundtrack-playback" :disabled="isEncoding" class="w-full"
+                                :pt="{ label: { 'aria-describedby': 'export-soundtrack-details' } }" />
+                            <div id="export-soundtrack-details" class="field-description">
+                                {{ soundtrackLoops ? 'Repeats until the video ends.' : 'Plays from the beginning. If the track ends first, the rest of the video is silent.' }}
+                                <template v-if="viewerAudio.state.reactiveEnabled && viewerAudio.state.amount > 0">
+                                    Audio reactive zoom fades in at the start and out at the end.
+                                </template>
+                            </div>
+                        </template>
                     </div>
                     <p v-if="viewerAudio?.state.microphoneActive || viewerAudio?.state.microphonePending" class="warning-banner" role="status">
                         Microphone input stops during encoding. Start it again afterward.

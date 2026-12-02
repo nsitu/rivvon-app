@@ -32,21 +32,31 @@ describe('scene video export timing and restoration', () => {
         const { ctx, deps, writer, exporter } = fixture();
         const track = { id: 'track', playback_url: '/track.m4a' };
         ctx.audio.state = { track };
-        const samples = new Float32Array(4800).fill(0.5, 0, 2400);
+        const preparedDuration = measurementOnly ? 2 : 4;
+        const samples = new Float32Array(4800 * preparedDuration).fill(0.5);
         const soundtrack = { sampleRate: 4800, numberOfChannels: 1, getChannelData: () => samples };
         prepareVideoExportAudio.mockResolvedValueOnce(soundtrack);
 
-        await exporter.exportVideo({ duration: 1, fps: 4, measurementOnly,
-            audioTrackId: track.id, audioLoop: true, audioSensitivity: 3, audioZoomAmount: 0.2 });
+        await exporter.exportVideo({ duration: 4, fps: 8, measurementOnly,
+            audioTrackId: track.id, audioLoop: measurementOnly, audioSensitivity: 3, audioZoomAmount: 0.2 });
 
-        expect(prepareVideoExportAudio).toHaveBeenCalledWith(track, expect.objectContaining({ duration: 1, loop: true }));
+        expect(prepareVideoExportAudio).toHaveBeenCalledWith(track,
+            expect.objectContaining({ duration: preparedDuration, loop: measurementOnly }));
         const encoderOptions = createCanvasVideoExport.mock.calls[0][1];
         expect(encoderOptions.soundtrack).toBe(measurementOnly ? undefined : soundtrack);
         const frames = deps.renderScene.mock.calls.map(([frame]) => frame);
         expect(frames.map(frame => frame.timeSeconds)).toEqual(writer.add.mock.calls.map(([time]) => time));
         expect(frames[0]).toMatchObject({ audioReactive: false, audioZoomAmplitude: 0, audioZoomAmount: 0.2 });
-        expect(frames[1].audioZoomAmplitude).toBeGreaterThan(0.9);
-        expect(frames[3].audioZoomAmplitude).toBeLessThan(0.3);
+        expect(frames[1].audioZoomAmplitude).toBeGreaterThan(0);
+        expect(frames[1].audioZoomAmplitude).toBeLessThan(0.3);
+        expect(frames[4].audioZoomAmplitude).toBeGreaterThan(0.9);
+        if (measurementOnly) {
+            expect(frames.at(-1).audioZoomAmplitude).toBeGreaterThan(0.9);
+        } else {
+            expect(frames.at(-2).audioZoomAmplitude).toBeGreaterThan(0);
+            expect(frames.at(-2).audioZoomAmplitude).toBeLessThan(0.3);
+            expect(frames.at(-1).audioZoomAmplitude).toBe(0);
+        }
     });
 
     it('draws the logo after the scene and before encoding each frame, then disposes the pass', async () => {

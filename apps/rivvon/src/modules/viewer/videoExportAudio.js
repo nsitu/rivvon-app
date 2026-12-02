@@ -4,6 +4,7 @@ import { getAmplitudeTarget, getAudioRms, smoothAudioAmplitude } from './audioRe
 export const EXPORT_AUDIO_BITRATE = 128_000;
 const SAMPLE_RATE = 48_000;
 const ANALYSER_WINDOW = 1024;
+const ZOOM_FADE_SECONDS = 0.5;
 
 export async function prepareVideoExportAudio(track, { duration, loop, signal }) {
     signal?.throwIfAborted();
@@ -21,8 +22,8 @@ export async function prepareVideoExportAudio(track, { duration, loop, signal })
     signal?.throwIfAborted();
 
     const exportSamples = Math.max(1, Math.floor(duration * decoded.sampleRate));
-    const length = loop ? exportSamples : Math.min(exportSamples, decoded.length);
-    const context = new OfflineContext(Math.min(2, decoded.numberOfChannels), length, decoded.sampleRate);
+    // The offline render fills the remainder with silence when a non-looping source ends.
+    const context = new OfflineContext(Math.min(2, decoded.numberOfChannels), exportSamples, decoded.sampleRate);
     const source = context.createBufferSource();
     source.buffer = decoded;
     source.loop = loop;
@@ -33,16 +34,20 @@ export async function prepareVideoExportAudio(track, { duration, loop, signal })
     return soundtrack;
 }
 
-export function createExportAudioEnvelope(soundtrack, sensitivity) {
+export function createExportAudioEnvelope(soundtrack, sensitivity, lastFrameTime) {
     const channels = Array.from({ length: soundtrack.numberOfChannels }, (_, channel) => soundtrack.getChannelData(channel));
+    const fadeDuration = Math.min(ZOOM_FADE_SECONDS, lastFrameTime / 2);
     let amplitude = 0;
     return (time, deltaSeconds) => {
+        if (fadeDuration <= 0) return 0;
         // Match the live analyser's trailing time-domain window on the export clock.
         const end = Math.round(time * soundtrack.sampleRate);
         const first = Math.max(0, end - ANALYSER_WINDOW);
         const rms = getAudioRms(channels.map(channel => channel.subarray(first, end)));
         amplitude = smoothAudioAmplitude(amplitude, getAmplitudeTarget(rms, sensitivity), deltaSeconds);
-        return amplitude;
+        // Ease back to the base camera on the last rendered frame.
+        const edge = Math.max(0, Math.min(1, time / fadeDuration, (lastFrameTime - time) / fadeDuration));
+        return amplitude * edge * edge * (3 - 2 * edge);
     };
 }
 

@@ -832,7 +832,9 @@ export function useSceneExport(ctx, deps = {}) {
                 soundtrack = await prepareVideoExportAudio(track, {
                     duration: renderedFrames / fps, loop: options.audioLoop, signal,
                 });
-                if (options.audioZoomAmount > 0) audioEnvelope = createExportAudioEnvelope(soundtrack, options.audioSensitivity);
+                if (options.audioZoomAmount > 0) {
+                    audioEnvelope = createExportAudioEnvelope(soundtrack, options.audioSensitivity, (totalFrames - 1) * deltaSec);
+                }
             }
             backgroundMediaExport = await deps.beginBackgroundMediaExport?.({ targetDuration: clipPeriod?.targetDuration || backgroundLoopDuration, playbackMode: ctx.app.backgroundClipPlaybackMode, signal });
             if (backgroundMediaExport?.plan?.mode === 'alignLoop') {
