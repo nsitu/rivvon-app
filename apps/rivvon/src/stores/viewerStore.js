@@ -800,6 +800,7 @@ function getToolbarSettingsDefaults() {
         backgroundFlipVertical: false,
         backgroundFlipHorizontal: false,
         backgroundFlowEnabled: false,
+        backgroundFlowReversed: ARTWORK_DEFAULTS.backgroundFlowReversed,
         backgroundFlowSpeed: DEFAULT_BACKGROUND_FLOW_SPEED,
         backgroundBlurEnabled: true,
         backgroundMode: DEFAULT_BACKGROUND_MODE,
@@ -1122,6 +1123,10 @@ export const useViewerStore = defineStore("viewer", {
       backgroundFlowEnabled: normalizeViewerBooleanPreference(
         readViewerPreferences().backgroundFlowEnabled,
         false,
+      ),
+      backgroundFlowReversed: normalizeViewerBooleanPreference(
+        readViewerPreferences().backgroundFlowReversed,
+        ARTWORK_DEFAULTS.backgroundFlowReversed,
       ),
       backgroundFlowSpeed: normalizeBackgroundFlowSpeed(
         readViewerPreferences().backgroundFlowSpeed,
@@ -1730,6 +1735,11 @@ export const useViewerStore = defineStore("viewer", {
       writeViewerPreferences({ backgroundFlowEnabled: nextValue });
     },
 
+    setBackgroundFlowReversed(reversed) {
+      this.backgroundFlowReversed = !!reversed;
+      writeViewerPreferences({ backgroundFlowReversed: this.backgroundFlowReversed });
+    },
+
     setBackgroundFlowSpeed(speed) {
       const nextValue = normalizeBackgroundFlowSpeed(speed);
       this.backgroundFlowSpeed = nextValue;
@@ -2131,6 +2141,7 @@ export const useViewerStore = defineStore("viewer", {
         backgroundFlipVertical: this.backgroundFlipVertical,
         backgroundFlipHorizontal: this.backgroundFlipHorizontal,
         backgroundFlowEnabled: this.backgroundFlowEnabled,
+        backgroundFlowReversed: this.backgroundFlowReversed,
         backgroundFlowSpeed: this.backgroundFlowSpeed,
         backgroundBlurEnabled: this.backgroundBlurEnabled,
         backgroundMode: this.backgroundMode,
@@ -2302,6 +2313,7 @@ sphericalProjectionVerticalWrapAuto:
         this.backgroundFlipVertical !== original.backgroundFlipVertical ||
         this.backgroundFlipHorizontal !== original.backgroundFlipHorizontal ||
         this.backgroundFlowEnabled !== original.backgroundFlowEnabled ||
+        this.backgroundFlowReversed !== original.backgroundFlowReversed ||
         this.backgroundFlowSpeed !== original.backgroundFlowSpeed ||
         this.backgroundBlurEnabled !== original.backgroundBlurEnabled ||
         this.backgroundMode !== original.backgroundMode ||

@@ -15,6 +15,8 @@
     import { useThreeSetup } from '../composables/viewer/useThreeSetup';
     import { useViewerAudio } from '../composables/viewer/useViewerAudio.js';
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
+    import { getActiveCaption } from '../modules/viewer/audioCaptions.js';
+    import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
     import ViewerOverlayStack from '../components/viewer/ViewerOverlayStack.vue';
     import ViewerPlaybackControls from '../components/viewer/ViewerPlaybackControls.vue';
@@ -87,6 +89,12 @@
     const route = useRoute();
     const router = useRouter();
     const viewerAudio = useViewerAudio();
+    const viewerCaptionsEnabled = ref(true);
+    const viewerCaption = computed(() => {
+        const { blocked, microphoneActive, microphonePending, track, currentTime } = viewerAudio.state;
+        return viewerCaptionsEnabled.value && !blocked && !microphoneActive && !microphonePending
+            ? getActiveCaption(track?.captions, currentTime) : '';
+    });
     provide(VIEWER_AUDIO_KEY, viewerAudio);
     const audioReturnLocation = ref('/');
     watch(() => route.fullPath, (location) => {
@@ -4645,7 +4653,7 @@
                 :title="app.currentTextureName"
                 :description="app.currentTextureDescription"
             />
-            <ViewerAudioControls :audio="viewerAudio" />
+            <ViewerAudioControls v-model:captions-enabled="viewerCaptionsEnabled" :audio="viewerAudio" />
             <ViewerTechnicalOverlay
                 :cinematic-camera="threeCanvasRef?.cinematicCamera"
                 :head-tracking="threeCanvasRef?.headTracking"
@@ -4656,6 +4664,10 @@
                 @dismiss="showTechnicalOverlay = false"
             />
         </ViewerOverlayStack>
+
+        <div v-if="viewerCaption" class="viewer-captions">
+            <AudioCaptionText :text="viewerCaption" />
+        </div>
 
         <!-- Hidden file input -->
         <input
@@ -4913,6 +4925,16 @@
     .ribbon-view--finishing-capture {
         --viewer-capture-button-height: var(--rivvon-button-height, 2.75rem);
         --viewer-bottom-inset: calc(env(safe-area-inset-bottom, 0px) + var(--viewer-capture-button-height) + 0.5rem);
+    }
+
+    .viewer-captions {
+        position: absolute;
+        inset-inline: max(1rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+        inset-block-end: calc(var(--viewer-bottom-inset) + 0.5rem);
+        max-inline-size: 52rem;
+        margin-inline: auto;
+        z-index: 4;
+        pointer-events: none;
     }
 
     /* Re-enable pointer events only on specific interactive containers */

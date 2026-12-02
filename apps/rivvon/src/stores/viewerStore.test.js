@@ -485,6 +485,27 @@ describe('viewer preferences', () => {
         expect(restored.backgroundCycleDuration).toBe(36);
     });
 
+    it('saves the background flow direction independently from ribbon flow', () => {
+        const store = useViewerStore();
+        store.setFlowState('forward');
+        store.captureToolsPanelOriginalState();
+        store.setBackgroundFlowReversed(true);
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        expect(store.flowState).toBe('forward');
+        const saved = store.getArtworkSettingsSnapshot();
+        expect(saved.backgroundFlowReversed).toBe(true);
+
+        setActivePinia(createPinia());
+        const restored = useViewerStore();
+        expect(restored.backgroundFlowReversed).toBe(true);
+        restored.resetToolbarSettingsToDefaults('Background');
+        expect(restored.backgroundFlowReversed).toBe(false);
+        restored.applyArtworkSettingsSnapshot(saved);
+        expect(restored.backgroundFlowReversed).toBe(true);
+        restored.applyArtworkSettingsSnapshot({ backgroundFlowEnabled: true });
+        expect(restored.backgroundFlowReversed).toBe(false);
+    });
+
     it('restores saturation transparency, range, and reverse after reload', () => {
         const store = useViewerStore();
         store.setTransparencyMethod('saturation');

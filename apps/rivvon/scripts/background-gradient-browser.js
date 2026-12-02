@@ -33,19 +33,30 @@ async function checkBlurredFlowBoundaries(renderer, rendererType) {
     try {
         await background.setBackgroundFromTileManager();
         for (const options of [{}, { blurMode: 'export', width, height }]) {
-            for (const speed of [1, 2]) {
+            for (const [speed, reversed] of [[1, false], [2, false], [1, true], [2, true]]) {
                 app.backgroundFlowSpeed = speed;
-                const label = `${rendererType} ${options.blurMode ?? 'preview'} at ${speed} tiles/s`;
+                app.backgroundFlowReversed = reversed;
+                const label = `${rendererType} ${options.blurMode ?? 'preview'} ${reversed ? 'reverse' : 'forward'} at ${speed} tiles/s`;
                 for (const boundary of [1, 2, 3]) {
                     const error = mae(draw((boundary - 0.001) / speed, options), draw((boundary + 0.001) / speed, options));
                     assert(error < 1, `${label} jumps at tile boundary ${boundary} (mean pixel difference ${error})`);
                 }
                 const midpoint = draw(0.5 / speed, options);
                 const left = (32 * width + 12) * 4, right = (32 * width + 83) * 4;
-                assert(midpoint[left] > midpoint[left + 1] + 20 && midpoint[right + 1] > midpoint[right] + 20,
-                    `${label} does not display adjacent tiles moving across the screen`);
+                const [leftChannel, rightChannel] = reversed ? [2, 0] : [0, 1];
+                assert(midpoint[left + leftChannel] > midpoint[left + rightChannel] + 20
+                    && midpoint[right + rightChannel] > midpoint[right + leftChannel] + 20,
+                    `${label} does not display adjacent tiles in the expected order`);
             }
         }
+        Object.assign(app, { backgroundFlowSpeed: 1, backgroundFlowReversed: false });
+        const expected = draw(0.25);
+        const live = { deterministicBackground: false };
+        const before = draw(0.5, live);
+        app.backgroundFlowReversed = true;
+        assert(mae(before, draw(0.5, live)) < 1, `${rendererType} jumps when reversing live flow`);
+        draw(2, { blurMode: 'export', width, height });
+        assert(mae(expected, draw(0.75, live)) < 1, `${rendererType} does not backtrack after reversing live flow`);
     } finally {
         background.disposeBackground();
         tiles.forEach(texture => texture.dispose());
@@ -399,6 +410,17 @@ window.backgroundGradientTest = (async () => {
         }
         store.setBackgroundMode('texture'); await nextTick();
         assert(!host.querySelector('[aria-label="Gradient color influence"]') && host.querySelector('[aria-label="Background blur amount"]'), 'Texture mode did not restore blur controls');
+        const reverseFlow = () => host.querySelector('[role="switch"][id$="reverse-background-flow"]');
+        assert(!reverseFlow(), 'Reverse Flow should be hidden while Background Flow is off');
+        host.querySelector('[role="switch"][id$="background-flow"]').click();
+        await nextTick();
+        assert(reverseFlow()?.labels[0]?.textContent.includes('Reverse Flow'), 'Background reverse toggle is missing its label');
+        reverseFlow().click();
+        await nextTick();
+        assert(store.backgroundFlowReversed && reverseFlow().checked, 'Background reverse toggle did not update the setting');
+        store.setBackgroundFlowEnabled(false);
+        await nextTick();
+        assert(!reverseFlow() && store.backgroundFlowReversed, 'Disabling Background Flow should retain its direction');
         assert(!host.querySelector('[aria-label="Static texture contrast"]'), 'Static controls should be hidden while disabled');
         store.setBackgroundTextureEnabled(true);
         store.setBackgroundTextureGradientMapEnabled(true);

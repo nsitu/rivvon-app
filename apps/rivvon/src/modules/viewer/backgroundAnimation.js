@@ -62,6 +62,27 @@ export function resolveBackgroundCycleDuration(app, naturalDuration, sceneLoopDu
         : normalizeBackgroundCycleDuration(app.backgroundCycleDuration);
 }
 
+export function createBackgroundFlowTimeline() {
+    let previous = null;
+    return {
+        reset() { previous = null; },
+        getPosition(time, velocity, { deterministic, scrubbing }) {
+            if (deterministic) return time * velocity;
+            if (velocity === 0) {
+                previous = null;
+                return 0;
+            }
+            // Finish the elapsed interval at the old velocity so reversing starts
+            // from the current tile position. Export uses its own absolute time.
+            const position = previous && (time >= previous.time || scrubbing)
+                ? previous.position + (time - previous.time) * previous.velocity
+                : time * velocity;
+            previous = { time, position, velocity };
+            return position;
+        },
+    };
+}
+
 // Interpolate along the sequence, including its closing segment. Array layers
 // themselves are discrete; the renderer must sample and mix these two layers.
 export function getBackgroundLayerFrame({ layerCount, variant, reversed = false, progress }) {

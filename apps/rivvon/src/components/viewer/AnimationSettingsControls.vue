@@ -852,10 +852,23 @@
                             </div>
                         </div>
 
-                        <div
-                            v-if="backgroundFlowModel"
-                            class="tools-slider"
-                        >
+                        <div v-if="backgroundFlowModel" class="tools-toggle-row">
+                            <label class="tools-toggle-main" :for="getInputId('reverse-background-flow')">
+                                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                                <span>Reverse Flow</span>
+                            </label>
+                            <div class="tools-toggle-control">
+                                <span class="tools-slider-note">{{ app.backgroundFlowReversed ? 'On' : 'Off' }}</span>
+                                <ToggleSwitch
+                                    :input-id="getInputId('reverse-background-flow')"
+                                    :model-value="app.backgroundFlowReversed"
+                                    :disabled="disabled"
+                                    @update:model-value="app.setBackgroundFlowReversed"
+                                />
+                            </div>
+                        </div>
+
+                        <div v-if="backgroundFlowModel" class="tools-slider">
                             <label>
                                 <span class="material-symbols-outlined tools-slider-icon">speed</span>
                                 Background Flow Speed

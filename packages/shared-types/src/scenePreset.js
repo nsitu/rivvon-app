@@ -22,7 +22,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     animatedBackgroundEnabled: false, backgroundLayerIndex: 0,
     backgroundCycleDurationMode: 'custom', backgroundAnimationSyncEnabled: true, backgroundCycleDuration: 12,
     backgroundFlipVertical: false, backgroundFlipHorizontal: false,
-    backgroundFlowEnabled: false, backgroundFlowSpeed: 0.25,
+    backgroundFlowEnabled: false, backgroundFlowReversed: false, backgroundFlowSpeed: 0.25,
     backgroundBlurEnabled: true, backgroundBlurAmount: 150,
     backgroundMode: DEFAULT_BACKGROUND_MODE,
     backgroundGradientInfluence: DEFAULT_BACKGROUND_GRADIENT_INFLUENCE,

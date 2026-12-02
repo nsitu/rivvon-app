@@ -17,6 +17,7 @@ import {
   normalizeBackgroundGradientInfluence, normalizeBackgroundGradientFalloff,
 } from "../../modules/viewer/backgroundGradient.js";
 import {
+  createBackgroundFlowTimeline,
   createBackgroundLayerTimeline,
   getBackgroundImageMotionAngle,
   getBackgroundLayerFrame,
@@ -433,51 +434,6 @@ function updateWebGLBackgroundDisplayMaterial(
     : 0;
 }
 
-function getBackgroundFlowPosition(ctx, tileManager, timeSeconds = null) {
-  if (!ctx.app.backgroundFlowEnabled) {
-    return {
-      active: false,
-      baseIndex: 0,
-      offset: 0,
-      direction: 1,
-    };
-  }
-
-  // Background flow owns its complete motion state. Ribbon flow direction,
-  // speed, enabled state, and wrapped tile offset must not influence it.
-  const speed = Math.max(0, Number(ctx.app.backgroundFlowSpeed) || 0);
-  const direction = 1;
-  if (speed <= 0) {
-    return {
-      active: false,
-      baseIndex: 0,
-      offset: 0,
-      direction,
-    };
-  }
-
-  const elapsedSeconds =
-    Number.isFinite(Number(timeSeconds))
-      ? Math.max(0, Number(timeSeconds))
-      : Math.max(
-          0,
-          ((typeof performance !== "undefined"
-            ? performance.now()
-            : Date.now()) -
-            BACKGROUND_FLOW_TIME_ORIGIN) /
-            1000,
-        );
-  const position = elapsedSeconds * speed * direction;
-  const baseIndex = direction < 0 ? Math.ceil(position) : Math.floor(position);
-
-  return {
-    active: true,
-    baseIndex,
-    offset: position - baseIndex,
-    direction,
-  };
-}
-
 /**
  * Manages the Three.js scene background as geometry locked to the active camera.
  *
@@ -488,7 +444,11 @@ function getBackgroundFlowPosition(ctx, tileManager, timeSeconds = null) {
  * @param {Object} ctx - Shared context refs from useThreeSetup
  */
 export function useSceneBackground(ctx) {
-  ctx = { ...ctx, backgroundLayerTimeline: createBackgroundLayerTimeline() };
+  ctx = {
+    ...ctx,
+    backgroundLayerTimeline: createBackgroundLayerTimeline(),
+    backgroundFlowTimeline: createBackgroundFlowTimeline(),
+  };
   let timelineTileManager = null;
   let activeRuntime = null;
   let activeMedia = null;
@@ -507,6 +467,7 @@ export function useSceneBackground(ctx) {
     ctx.backgroundTexture.value = null;
     ctx.app.setBackgroundLayerCount?.(1);
     ctx.app.backgroundNaturalCycleDuration = 0;
+    ctx.backgroundFlowTimeline.reset();
 
     if (ctx.scene.value) {
       ctx.scene.value.background = null;
@@ -522,6 +483,7 @@ export function useSceneBackground(ctx) {
   async function buildBackgroundFromTileManager(options = {}) {
     if (timelineTileManager !== ctx.tileManager.value) {
       ctx.backgroundLayerTimeline.reset();
+      ctx.backgroundFlowTimeline.reset();
       timelineTileManager = ctx.tileManager.value;
     }
     const requestToken = ++backgroundGenerationToken;
@@ -830,14 +792,16 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
     ? getBackgroundLayerFrame({ layerCount,
         variant: tileManager?.variant, reversed: !!ctx.app.textureAnimationReversed, progress })
     : { currentLayer: fixedLayer, nextLayer: fixedLayer, layerBlend: 0 };
-  const backgroundFlow = getBackgroundFlowPosition(
-    ctx,
-    tileManager,
-    timeSeconds,
-  );
-  const baseIndex = backgroundFlow.baseIndex;
-  const flowActive = backgroundFlow.active;
-  const flowStep = backgroundFlow.direction < 0 ? -1 : 1;
+  const flowSpeed = ctx.app.backgroundFlowEnabled
+    ? Math.max(0, Number(ctx.app.backgroundFlowSpeed) || 0)
+    : 0;
+  const flowActive = flowSpeed > 0;
+  const flowStep = flowActive && ctx.app.backgroundFlowReversed ? -1 : 1;
+  const flowPosition = ctx.backgroundFlowTimeline.getPosition(timeSeconds, flowSpeed * flowStep, {
+    deterministic: renderOptions.deterministicBackground === true,
+    scrubbing: ctx.playbackPaused?.value,
+  });
+  const baseIndex = flowStep < 0 ? Math.ceil(flowPosition) : Math.floor(flowPosition);
   const currentSample = resolveTileSample(tileManager, baseIndex);
   const nextSample = resolveTileSample(tileManager, baseIndex + flowStep);
   const currentTexture = getTextureAt(tileManager, currentSample.tileIndex);
@@ -847,7 +811,7 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
   return {
     ...layerFrame,
     flowActive,
-    flowOffset: flowActive ? backgroundFlow.offset : 0,
+    flowOffset: flowPosition - baseIndex,
     reverseFlow: flowStep < 0,
     rotate90: tileManager?.rotate90 ? 1 : 0,
     flipVertical: ctx.app.backgroundFlipVertical ? 1 : 0,
