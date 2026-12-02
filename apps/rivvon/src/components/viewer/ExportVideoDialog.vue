@@ -5,11 +5,13 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     import { getBasicVideoQuality, getVideoQuantizerMax, resolveVideoRateControl, resolveFfmpegVideoRateControl, VIDEO_QUALITY_LEVELS, VIDEO_QUALITY_OPTIONS, X264_ENCODER_PRESETS } from '../../modules/viewer/videoRateControl.js';
     import { ref, computed, watch, inject, onBeforeUnmount } from 'vue';
     import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
+    import { EXPORT_AUDIO_BITRATE } from '../../modules/viewer/videoExportAudio.js';
     import Accordion from 'primevue/accordion';
     import AccordionPanel from 'primevue/accordionpanel';
     import AccordionHeader from 'primevue/accordionheader';
     import AccordionContent from 'primevue/accordioncontent';
     import Button from 'primevue/button';
+    import Checkbox from 'primevue/checkbox';
     import Select from 'primevue/select';
     import InputNumber from 'primevue/inputnumber';
     import Slider from 'primevue/slider';
@@ -67,6 +69,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const videoRange = ref('limited');
     const yuvConversion = ref('gpu');
     const exportMode = ref('ribbons');
+    const includeSoundtrack = ref(true);
     const durationMode = ref('loop');
     const customDuration = ref(5);
     const cycleCount = ref(DEFAULT_SEAMLESS_LOOP_COUNT);
@@ -122,6 +125,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     });
 
     const textureOnlyMode = computed(() => exportMode.value === 'textureOnly');
+    const soundtrackTrack = computed(() => textureOnlyMode.value ? null : viewerAudio?.state.track);
+    const soundtrackEnabled = computed(() => Boolean(includeSoundtrack.value && soundtrackTrack.value?.playback_url));
 
     function isCircularOrbitMovement(value) {
         return value === 'circularOrbit' || value === 'circularOrbitReverse';
@@ -393,7 +398,10 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const estimatedSize = computed(() => {
         if (!preflightReady.value) return '—';
         const rate = props.preflight.bitrate;
-        const bytes = (rate * totalFrames.value / fps.value) / 8;
+        const videoDuration = totalFrames.value / fps.value;
+        const audioDuration = soundtrackEnabled.value
+            ? (viewerAudio.state.loop ? videoDuration : Math.min(videoDuration, viewerAudio.state.duration)) : 0;
+        const bytes = (rate * videoDuration + EXPORT_AUDIO_BITRATE * audioDuration) / 8;
         if (bytes > 1024 * 1024) return `~${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         return `~${(bytes / 1024).toFixed(0)} KiB`;
     });
@@ -510,6 +518,12 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         videoRange,
         yuvConversion,
         exportMode,
+        includeSoundtrack,
+        () => viewerAudio?.state.track?.id,
+        () => viewerAudio?.state.loop,
+        () => viewerAudio?.state.reactiveEnabled,
+        () => viewerAudio?.state.sensitivity,
+        () => viewerAudio?.state.amount,
         durationMode,
         customDuration,
         cycleCount,
@@ -630,6 +644,12 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                 ? 'crossfade' : backgroundInterpolation.value,
             logoOverlayEnabled: exportLogoOverlayEnabled.value,
             logoOverlayCorner: exportLogoOverlayCorner.value,
+            ...(soundtrackEnabled.value ? {
+                audioTrackId: soundtrackTrack.value.id,
+                audioLoop: viewerAudio.state.loop,
+                audioZoomAmount: viewerAudio.state.reactiveEnabled ? viewerAudio.state.amount : 0,
+                audioSensitivity: viewerAudio.state.reactiveEnabled ? viewerAudio.state.sensitivity : 0,
+            } : {}),
         };
     }
 
@@ -672,10 +692,22 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             <div class="export-video-panel-content">
                 <ScrollPanel class="rivvon-scroll-panel export-video-panel-scroll">
                     <div class="export-video-panel-body">
-                    <p v-if="viewerAudio?.state.track || viewerAudio?.state.microphoneActive || viewerAudio?.state.microphonePending" class="warning-banner" role="status">
-                        Viewer audio and audio reactive zoom are available during live viewing only.
-                        Video exports do not include them. Library playback pauses during encoding and resumes afterward.
-                        Microphone input stops during encoding; start it again afterward.
+                    <div v-if="soundtrackTrack?.playback_url" class="form-field">
+                        <div class="duration-option">
+                            <Checkbox v-model="includeSoundtrack" binary :disabled="isEncoding"
+                                input-id="export-viewer-soundtrack"
+                                :pt="{ input: { 'aria-describedby': 'export-soundtrack-details' } }" />
+                            <label for="export-viewer-soundtrack">Include soundtrack · {{ soundtrackTrack.name }}</label>
+                        </div>
+                        <div id="export-soundtrack-details" class="field-description">
+                            Starts at the beginning of the track{{ viewerAudio.state.loop ? ' and loops as needed' : '' }}.
+                            <template v-if="viewerAudio.state.reactiveEnabled && viewerAudio.state.amount > 0">
+                                Includes audio reactive zoom.
+                            </template>
+                        </div>
+                    </div>
+                    <p v-if="viewerAudio?.state.microphoneActive || viewerAudio?.state.microphonePending" class="warning-banner" role="status">
+                        Microphone input stops during encoding. Start it again afterward.
                     </p>
                     <div
                         v-if="!encodingAvailable"

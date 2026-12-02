@@ -7,6 +7,7 @@ import { getBasicVideoQuality, resolveVideoRateControl } from './videoRateContro
 import { createExportYuvConversion } from './exportYuvConversion.js';
 import { createExportBlob } from './exportBlob.js';
 import { inspectAv1ColourObus } from './av1ColourMetadata.js';
+import { EXPORT_AUDIO_BITRATE } from './videoExportAudio.js';
 
 // Shared encoder choice and diagnostics for all three public video entry points.
 export async function createCanvasVideoExport(canvas, options) {
@@ -31,6 +32,16 @@ async function createCanvasVideoEncoder(canvas, options) {
     if (signal?.aborted) throw new DOMException('Video export cancelled', 'AbortError');
     const control = resolveVideoRateControl({ ...options, format, encodingMethod });
     const MB = await import('mediabunny');
+    const soundtrack = options.measurementOnly ? null : options.soundtrack;
+    const audioCodec = format === 'webm' ? 'opus' : 'aac';
+    const audioConfig = { codec: audioCodec, bitrate: EXPORT_AUDIO_BITRATE };
+    if (soundtrack && !await MB.canEncodeAudio(audioCodec, {
+        sampleRate: soundtrack.sampleRate, numberOfChannels: soundtrack.numberOfChannels, bitrate: audioConfig.bitrate,
+    })) {
+        throw new Error(format === 'mp4'
+            ? 'This browser cannot encode AAC audio with WebCodecs. Choose H.264 MP4 with FFmpeg to include the soundtrack.'
+            : 'This browser cannot encode Opus audio for WebM. Choose MP4 to include the soundtrack.');
+    }
     const report = { schemaVersion: 1, phase: 'encoding', encodingMethod, format, videoCodec,
         pipeline: explicitYuv ? `sRGB → BT.709 transfer → ${videoRange} I420 → browser encoder → Mediabunny`
             : 'Canvas → VideoFrame → browser encoder → Mediabunny', encoder: 'WebCodecs (implementation not exposed)',
@@ -89,6 +100,8 @@ async function createCanvasVideoEncoder(canvas, options) {
     const source = explicitYuv ? new MB.VideoSampleSource(config) : new MB.CanvasSource(sourceCanvas, config);
     const yuv = explicitYuv ? new Uint8Array(width * height * 3 / 2) : null;
     output.addVideoTrack(source, { frameRate: fps });
+    const audioSource = soundtrack ? new MB.AudioBufferSource(audioConfig) : null;
+    if (audioSource) output.addAudioTrack(audioSource);
     const repairController = new AbortController();
     let disposed = false, converter = null, firstTimestamp = Infinity, endTimestamp = -Infinity;
     const recordFrame = (time, duration) => {
@@ -110,9 +123,14 @@ async function createCanvasVideoEncoder(canvas, options) {
             report.yuvConversion = converter.info;
         }
         await output.start();
+        let audioError;
+        const audioEncoding = audioSource?.add(soundtrack)
+            .then(() => audioSource.close())
+            .catch(error => { audioError = error; });
         return {
             async add(time, duration) {
                 if (signal?.aborted || disposed) throw new DOMException('Video export cancelled', 'AbortError');
+                if (audioError) throw audioError;
                 if (context) {
                     if (explicitYuv) { context.fillStyle = '#000'; context.fillRect(0, 0, width, height); }
                     else context.clearRect(0, 0, width, height);
@@ -151,6 +169,11 @@ async function createCanvasVideoEncoder(canvas, options) {
                 recordFrame(time, duration);
             },
             async finalize() {
+                if (audioEncoding) {
+                    source.close();
+                    await audioEncoding;
+                    if (audioError) throw audioError;
+                }
                 await output.finalize();
                 converter?.dispose();
                 if (signal?.aborted) throw new DOMException('Video export cancelled', 'AbortError');

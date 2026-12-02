@@ -15,11 +15,18 @@ vi.mock('./exportLogoOverlay.js', () => ({ drawExportLogoOverlay: mocks.overlay,
 vi.mock('mediabunny', () => ({
     Output: class {
         constructor(options) { this.options = options; this.target = { buffer: new ArrayBuffer(8) }; mocks.outputs.push(this); }
-        start = vi.fn(); cancel = vi.fn(); finalize = vi.fn(); addVideoTrack = vi.fn();
+        start = vi.fn(); cancel = vi.fn(); finalize = vi.fn(); addVideoTrack = vi.fn(); addAudioTrack = vi.fn();
     },
     CanvasSource: class {
         constructor(canvas, config) { this.canvas = canvas; this.config = config; mocks.sources.push(this); }
         add = vi.fn();
+        close = vi.fn();
+    },
+    canEncodeAudio: async () => true,
+    AudioBufferSource: class {
+        constructor(config) { this.config = config; }
+        add = vi.fn().mockResolvedValue(undefined);
+        close = vi.fn();
     },
     VideoSampleSource: class {
         constructor(config) { this.config = config; mocks.sources.push(this); }
@@ -54,6 +61,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 const options = { width: 320, height: 240, fps: 30, format: 'mp4', encodingMethod: 'webcodecs' };
 describe('encoder selection and final reports', () => {
+    it.each([['mp4', 'aac'], ['webm', 'opus']])('muxes the soundtrack with %s video', async (format, codec) => {
+        const soundtrack = { sampleRate: 48_000, numberOfChannels: 2 };
+        const writer = await createCanvasVideoExport({}, { ...options, format, soundtrack });
+        const output = mocks.outputs[0];
+        const [source] = output.addAudioTrack.mock.calls[0];
+        expect(source.config.codec).toBe(codec);
+        expect(source.add).toHaveBeenCalledWith(soundtrack);
+        await writer.add(0, 1 / 30);
+        const blob = await writer.finalize();
+        expect(source.close).toHaveBeenCalledOnce();
+        expect(blob.type).toBe(`video/${format}`);
+    });
+
     it('encodes a branded WebGL frame directly in Auto range', async () => {
         const canvas = {};
         const document = { createElement: vi.fn() };

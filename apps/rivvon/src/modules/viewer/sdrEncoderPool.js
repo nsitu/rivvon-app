@@ -1,6 +1,7 @@
 import { getSdrEncodeArgs, getSdrMuxArgs } from './exportColour.js';
 import { assertSdrSps, inspectAnnexBSps } from './videoColourMetadata.js';
 import { getRuntimeAssetUrl } from '../shared/runtimeAssets.js';
+import { encodeExportAudioWav, EXPORT_AUDIO_BITRATE } from './videoExportAudio.js';
 
 const abortError = () => new DOMException('Video export cancelled', 'AbortError');
 
@@ -133,7 +134,7 @@ export async function createSdrEncoderPool({ width, height, fps, quality, bitrat
                 check();
                 return { measurementOnly: true, size: measuredBytes, duration: encodedFrames / fps, frames: encodedFrames };
             },
-            async mux() {
+            async mux(soundtrack) {
                 await Promise.all(slots.map(slot => slot.task).filter(Boolean));
                 check();
                 // Release extra WASM heaps before allocating the joined stream.
@@ -146,7 +147,11 @@ export async function createSdrEncoderPool({ width, height, fps, quality, bitrat
                 chunks.length = 0;
                 const slot = slots[0];
                 await slot.ffmpeg.writeFile('video.h264', joined);
-                await exec(slot, getSdrMuxArgs(fps));
+                if (soundtrack) {
+                    check();
+                    await slot.ffmpeg.writeFile('soundtrack.wav', encodeExportAudioWav(soundtrack));
+                }
+                await exec(slot, getSdrMuxArgs(fps, soundtrack ? EXPORT_AUDIO_BITRATE : null));
                 const data = await slot.ffmpeg.readFile('video.mp4');
                 check();
                 return data;

@@ -75,6 +75,28 @@ export function inspectAnnexBSps(data) {
         ? [inspectSps(data.subarray(entry.payload, starts[i + 1]?.start ?? data.length))] : []);
 }
 
+function isAudioTrack(view, start, end) {
+    // The media handler identifies the track independently of its sample entry.
+    function findBox(start, end, type) {
+        for (let offset = start; offset + 8 <= end;) {
+            let size = view.getUint32(offset), header = 8;
+            if (size === 1) {
+                if (offset + 16 > end) return null;
+                size = Number(view.getBigUint64(offset + 8));
+                header = 16;
+            }
+            if (!size) size = end - offset;
+            if (size < header || offset + size > end) return null;
+            if (view.getUint32(offset + 4) === type) return { start: offset + header, end: offset + size };
+            offset += size;
+        }
+        return null;
+    }
+    const media = findBox(start, end, 0x6d646961); // mdia
+    const handler = media && findBox(media.start, media.end, 0x68646c72); // hdlr
+    return handler && handler.start + 12 <= handler.end && view.getUint32(handler.start + 8) === 0x736f756e; // soun
+}
+
 export function inspectMp4Colour(data, { includeTiming = false } = {}) {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const result = { container: [], sps: [], sampleEntries: [], frameCount: 0, durationTicks: 0, timescale: 0,
@@ -89,7 +111,9 @@ export function inspectMp4Colour(data, { includeTiming = false } = {}) {
             if (size === 0) size = end - offset;
             if (size < header || offset + size > end) throw new Error('Invalid MP4 box size.');
             const payload = offset + header, limit = offset + size;
-            if (['moov', 'trak', 'mdia', 'minf', 'stbl'].includes(type) || (type === 'edts' && includeTiming)) walk(payload, limit);
+            if (type === 'trak') {
+                if (!isAudioTrack(view, payload, limit)) walk(payload, limit);
+            } else if (['moov', 'mdia', 'minf', 'stbl'].includes(type) || (type === 'edts' && includeTiming)) walk(payload, limit);
             else if (type === 'stsd') walk(payload + 8, limit);
             else if (['avc1','avc3','hvc1','hev1','av01','vp09'].includes(type)) {
                 result.sampleEntries.push(type); walk(payload + 78, limit);
@@ -176,7 +200,9 @@ export function restoreCfrMp4Timing(data, { fps, frames }) {
             if (size < header || offset + size > end) throw new Error('Invalid MP4 timing box.');
             const type = String.fromCharCode(...data.subarray(offset + 4, offset + 8));
             const payload = offset + header, limit = offset + size;
-            if (['moov','trak','mdia','minf','stbl','edts'].includes(type)) walk(payload, limit);
+            if (type === 'trak') {
+                if (!isAudioTrack(view, payload, limit)) walk(payload, limit);
+            } else if (['moov','mdia','minf','stbl','edts'].includes(type)) walk(payload, limit);
             else if (type === 'mvhd' || type === 'mdhd') setDuration(payload + (data[payload] === 1 ? 24 : 16), data[payload] === 1 ? 8 : 4);
             else if (type === 'tkhd') setDuration(payload + (data[payload] === 1 ? 28 : 20), data[payload] === 1 ? 8 : 4);
             else if (type === 'stts') {

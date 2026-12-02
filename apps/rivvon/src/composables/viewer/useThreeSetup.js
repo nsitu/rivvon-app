@@ -120,12 +120,11 @@ export function useThreeSetup() {
       lighting.tick(renderOptions);
       renderFilter.renderScene(renderOptions.target ?? null);
     };
-    // Still-image captures use the latest signal. Synthetic video frames opt out
-    // until an audio envelope and soundtrack can share the export timeline.
+    // Synthetic video frames supply amplitude from the soundtrack at export time.
     return renderWithAudioZoom(
       camera.value,
-      renderOptions.audioReactive === false ? 0 : (audio?.getAmplitude() ?? 0),
-      audio?.state.amount ?? 0,
+      renderOptions.audioZoomAmplitude ?? (renderOptions.audioReactive === false ? 0 : (audio?.getAmplitude() ?? 0)),
+      renderOptions.audioZoomAmount ?? audio?.state.amount ?? 0,
       render,
     );
   }

@@ -3,9 +3,13 @@ import { Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { useSceneExport } from './useSceneExport.js';
 import { createCanvasVideoExport } from '../../modules/viewer/canvasVideoExport.js';
 import { createExportLogoPass } from '../../modules/viewer/exportLogoPass.js';
+import { prepareVideoExportAudio } from '../../modules/viewer/videoExportAudio.js';
 
 vi.mock('../../modules/viewer/canvasVideoExport.js', () => ({ createCanvasVideoExport: vi.fn() }));
 vi.mock('../../modules/viewer/exportLogoPass.js', () => ({ createExportLogoPass: vi.fn() }));
+vi.mock('../../modules/viewer/videoExportAudio.js', async importOriginal => ({
+    ...await importOriginal(), prepareVideoExportAudio: vi.fn(),
+}));
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 function fixture() {
@@ -24,6 +28,27 @@ function fixture() {
     return { ctx,deps,writer,exporter:useSceneExport(ctx,deps) };
 }
 describe('scene video export timing and restoration', () => {
+    it.each([false, true])('uses the soundtrack timeline for zoom (preflight: %s)', async measurementOnly => {
+        const { ctx, deps, writer, exporter } = fixture();
+        const track = { id: 'track', playback_url: '/track.m4a' };
+        ctx.audio.state = { track };
+        const samples = new Float32Array(4800).fill(0.5, 0, 2400);
+        const soundtrack = { sampleRate: 4800, numberOfChannels: 1, getChannelData: () => samples };
+        prepareVideoExportAudio.mockResolvedValueOnce(soundtrack);
+
+        await exporter.exportVideo({ duration: 1, fps: 4, measurementOnly,
+            audioTrackId: track.id, audioLoop: true, audioSensitivity: 3, audioZoomAmount: 0.2 });
+
+        expect(prepareVideoExportAudio).toHaveBeenCalledWith(track, expect.objectContaining({ duration: 1, loop: true }));
+        const encoderOptions = createCanvasVideoExport.mock.calls[0][1];
+        expect(encoderOptions.soundtrack).toBe(measurementOnly ? undefined : soundtrack);
+        const frames = deps.renderScene.mock.calls.map(([frame]) => frame);
+        expect(frames.map(frame => frame.timeSeconds)).toEqual(writer.add.mock.calls.map(([time]) => time));
+        expect(frames[0]).toMatchObject({ audioReactive: false, audioZoomAmplitude: 0, audioZoomAmount: 0.2 });
+        expect(frames[1].audioZoomAmplitude).toBeGreaterThan(0.9);
+        expect(frames[3].audioZoomAmplitude).toBeLessThan(0.3);
+    });
+
     it('draws the logo after the scene and before encoding each frame, then disposes the pass', async () => {
         const { ctx, deps, writer, exporter } = fixture();
         const events = [];

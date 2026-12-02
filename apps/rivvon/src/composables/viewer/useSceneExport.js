@@ -5,6 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
 import { getVideoRenderFrameCount } from '../../modules/viewer/videoBitrateEstimate.js';
 import { createCanvasVideoExport } from '../../modules/viewer/canvasVideoExport.js';
+import { createExportAudioEnvelope, prepareVideoExportAudio } from '../../modules/viewer/videoExportAudio.js';
 import { createVideoExportProgress } from '../../modules/viewer/videoExportProgress.js';
 import { EXPORT_LOGO_DEFAULT_CORNER, drawExportLogoOverlay, loadExportLogoAsset } from '../../modules/viewer/exportLogoOverlay';
 import { createExportLogoPass } from '../../modules/viewer/exportLogoPass.js';
@@ -817,6 +818,19 @@ export function useSceneExport(ctx, deps = {}) {
         let backgroundInterpolator = null;
         let backgroundMediaExport = null;
         try {
+            let soundtrack = null;
+            let audioEnvelope = null;
+            if (options.audioTrackId != null && (!options.measurementOnly || options.audioZoomAmount > 0)) {
+                const track = ctx.audio?.state?.track;
+                if (track?.id !== options.audioTrackId || !track.playback_url) {
+                    throw new Error('The selected export soundtrack is no longer available.');
+                }
+                progress.status('Preparing soundtrack…');
+                soundtrack = await prepareVideoExportAudio(track, {
+                    duration: renderedFrames / fps, loop: options.audioLoop, signal,
+                });
+                if (options.audioZoomAmount > 0) audioEnvelope = createExportAudioEnvelope(soundtrack, options.audioSensitivity);
+            }
             backgroundMediaExport = await deps.beginBackgroundMediaExport?.({ targetDuration: clipPeriod?.targetDuration || backgroundLoopDuration, playbackMode: ctx.app.backgroundClipPlaybackMode, signal });
             if (backgroundMediaExport?.plan?.mode === 'alignLoop') {
                 const plan = backgroundMediaExport.plan;
@@ -892,6 +906,7 @@ export function useSceneExport(ctx, deps = {}) {
                 width, height, fps, totalFrames: renderedFrames, measurementOnly: options.measurementOnly, format, videoCodec, encodingMethod, hardwareAcceleration, videoRange, yuvConversion,
                 quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, logoOverlayEnabled, logoOverlayCorner,
                 logoOverlayRendered: Boolean(logoPass),
+                ...(soundtrack && !options.measurementOnly ? { soundtrack } : {}),
                 renderContext: ctx.renderer.value.getContext?.(),
                 signal, onStatus: progress.status, onColourMetadata, onEncodingReady: options.onEncodingReady,
             });
@@ -956,6 +971,7 @@ export function useSceneExport(ctx, deps = {}) {
                     height,
                     timeSeconds: t,
                     deterministicBackground: true,
+                    ...(audioEnvelope ? { audioZoomAmplitude: audioEnvelope(t, animationDelta), audioZoomAmount: options.audioZoomAmount } : {}),
                 };
                 await backgroundMediaExport?.prepareFrame(t);
                 const backgroundFrame = await backgroundInterpolator?.prepareFrame(frameOptions);
@@ -1071,7 +1087,7 @@ export function useSceneExport(ctx, deps = {}) {
         };
     }
 
-    async function withoutViewerAudio(exporter, options) {
+    async function withViewerPlaybackPaused(exporter, options) {
         ctx.audio?.setBlocked('scene-export', true);
         try {
             return await exporter(options);
@@ -1086,8 +1102,8 @@ export function useSceneExport(ctx, deps = {}) {
         captureImageBlobWithSettings,
         exportImageWithSettings,
         exportImage,
-        exportVideoLegacy: (options) => withoutViewerAudio(exportVideoLegacy, options),
-        exportVideo: (options) => withoutViewerAudio(exportVideo, options),
+        exportVideoLegacy: (options) => withViewerPlaybackPaused(exportVideoLegacy, options),
+        exportVideo: (options) => withViewerPlaybackPaused(exportVideo, options),
         renderFrameAtTime,
         getExportInfo
     };

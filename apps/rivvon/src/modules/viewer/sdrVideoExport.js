@@ -88,7 +88,7 @@ export async function createSdrVideoExport(canvas, options = {}) {
                     if (!count) throw new Error('Cannot export an empty video.');
                     await flush(); raw = null;
                     if (options.measurementOnly) return await pool.measure();
-                    const data = await pool.mux();
+                    const data = await pool.mux(options.soundtrack);
                     restoreCfrMp4Timing(data, { fps, frames: count });
                     const metadata = assertSdrMp4(data, { width, height, fps, frames: count });
                     const blob = await createExportBlob(data, { signal: packagingController.signal });

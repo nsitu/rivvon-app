@@ -77,11 +77,13 @@ export function getSdrEncodeArgs({ width, height, fps, frames, quality, bitrateM
         '-f', 'h264', 'chunk.h264'];
 }
 
-export function getSdrMuxArgs(fps) {
+export function getSdrMuxArgs(fps, audioBitrate = null) {
     // No B frames: raw AVC timestamps can be generated exactly at the input rate.
     const numerator = Number(frameRateFraction(fps).split('/')[0]);
     const timescale = String(numerator * 1000 <= 2_147_483_647 ? numerator * 1000 : numerator);
-    return ['-r', frameRateFraction(fps), '-i', 'video.h264', '-map', '0:v:0', '-c:v', 'copy',
+    return ['-r', frameRateFraction(fps), '-i', 'video.h264',
+        ...(audioBitrate ? ['-i', 'soundtrack.wav'] : []), '-map', '0:v:0', '-c:v', 'copy',
+        ...(audioBitrate ? ['-map', '1:a:0', '-c:a', 'aac', '-b:a', String(audioBitrate)] : []),
         '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
         '-video_track_timescale', timescale, '-movie_timescale', timescale, '-movflags', '+faststart+write_colr', 'video.mp4'];
 }

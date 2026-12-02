@@ -40,7 +40,7 @@ export function planSpsColourRepair(metadata, decoderColourSpaces = []) {
 
 export function getSpsColourRepairArgs(plan, metadata) {
     const colour = plan.colour;
-    return ['-copyts', '-i', '/input/input.mp4', '-map', '0:v:0', '-c:v', 'copy', '-bsf:v', plan.bitstreamFilter,
+    return ['-copyts', '-i', '/input/input.mp4', '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', '-bsf:v', plan.bitstreamFilter,
         '-color_primaries', String(colour.primaries), '-color_trc', String(colour.transfer), '-colorspace', String(colour.matrix),
         '-color_range', colour.fullRange ? 'pc' : 'tv', '-avoid_negative_ts', 'disabled',
         '-video_track_timescale', String(metadata.timescale), '-movie_timescale', String(metadata.movieTimescale),
