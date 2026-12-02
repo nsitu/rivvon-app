@@ -17,7 +17,7 @@ export function useTextureLoader(ctx, deps = {}) {
     function createTileManager(options = {}) {
         return new TileManager({
             renderer: ctx.renderer.value,
-            rendererType: ctx.app.rendererType,
+            rendererType: ctx.app.threeContext?.rendererType ?? ctx.app.rendererType,
             rotate90: true,
             repeatMode: ctx.app.textureRepeatMode,
             flipVertical: ctx.app.textureFlipVertical,
@@ -287,6 +287,14 @@ export function useTextureLoader(ctx, deps = {}) {
     }
 
     return {
+        async loadDefaultTexture() {
+            const manager = createTileManager();
+            ctx.tileManager.value = manager;
+            await manager.loadAllTiles();
+            ctx.app.setActiveTextureCrossSectionType(manager.variant);
+            deps.setFlowState?.(ctx.app.flowState);
+            await deps.setBackgroundFromTileManager?.({ allowMissingImage: true });
+        },
         async stagePresetTextures(entries, artwork, onProgress = null) {
             const prepared = [];
             const totalTiles = entries.reduce((sum, entry) => sum + Number(entry.textureSet.tile_count), 0);

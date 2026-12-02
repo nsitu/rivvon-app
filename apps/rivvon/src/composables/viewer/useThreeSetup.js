@@ -8,7 +8,6 @@ import { ref, shallowRef, onUnmounted, inject } from "vue";
 import { VIEWER_AUDIO_KEY, renderWithAudioZoom } from "../../modules/viewer/audioReactivity.js";
 import { useViewerStore } from "../../stores/viewerStore";
 import { initThree as initThreeModule } from "../../modules/viewer/threeSetup";
-import { TileManager } from "../../modules/viewer/tileManager";
 import { useCinematicCamera } from "./useCinematicCamera";
 import { useHeadTracking } from "./useHeadTracking";
 import { useMouseTilt } from "./useMouseTilt";
@@ -163,7 +162,7 @@ export function useThreeSetup() {
   /**
    * Initialize Three.js scene
    */
-  async function initThree(rendererType, container) {
+  async function initThree(rendererType, { deferDefaultTexture = false } = {}) {
     if (isInitialized.value) {
       console.warn("[ThreeSetup] Already initialized");
       return;
@@ -201,41 +200,7 @@ export function useThreeSetup() {
         teardownViewer,
       });
 
-      // Initialize tile manager with default texture
-      tileManager.value = new TileManager({
-        renderer: result.renderer,
-        rendererType: result.rendererType,
-        rotate90: true,
-        repeatMode: app.textureRepeatMode,
-        flipVertical: app.textureFlipVertical,
-        flowAlignmentEnabled: app.flowCycleAlignmentEnabled,
-        layerAnimationEnabled: app.textureAnimationEnabled,
-        layerAnimationReversed: app.textureAnimationReversed,
-        edgeDriftEnabled: app.edgeDriftEnabled,
-        edgeNoiseTransparencyMax: app.edgeNoiseTransparencyMax,
-        edgeNoisePatternLength: app.edgeNoisePatternLength,
-        edgeNoiseMirrored: app.edgeNoiseMirrored,
-        filmstripStyleEnabled: app.filmstripStyleEnabled,
-        filmstripMotionEnabled: app.filmstripMotionEnabled,
-        filmstripMotionSpeed: app.filmstripMotionSpeed,
-        filmstripGapLength: app.filmstripGapLength,
-        filmstripHoleLength: app.filmstripHoleLength,
-        filmstripAperture: app.filmstripAperture,
-        filmstripHoleRoundedness: app.filmstripHoleRoundedness,
-        contrast: app.renderFilterMode === "gradientMap" ? 1 : app.contrast,
-        saturation: app.renderFilterMode === "gradientMap" ? 1 : app.saturation,
-        sceneLightingEnabled: app.sceneLightingEnabled,
-        sceneLightingIntensity: app.sceneLightingIntensity,
-        webgpuMaterialMode: "node",
-      });
-      await tileManager.value.loadAllTiles();
-      app.setActiveTextureCrossSectionType(tileManager.value.variant);
-
-      // Sync flow animation state from store
-      ribbons.setFlowState(app.flowState);
-
-      // Set blurred background from the first tile texture
-      await background.setBackgroundFromTileManager({ allowMissingImage: true });
+      if (!deferDefaultTexture) await textures.loadDefaultTexture();
 
       // Initialize cinematic camera system
       cinematicCamera.init(result.camera, result.controls);
@@ -453,6 +418,7 @@ export function useThreeSetup() {
     updateProceduralRibbon: ribbons.updateProceduralRibbon,
     updateProceduralRibbonSettings: ribbons.updateProceduralRibbonSettings,
     clearMultiTextureState: textures.clearMultiTextureState,
+    loadDefaultTexture: textures.loadDefaultTexture,
     loadTextures: textures.loadTextures,
     loadTexturesFromRemote: textures.loadTexturesFromRemote,
     loadTexturesFromSession: textures.loadTexturesFromSession,

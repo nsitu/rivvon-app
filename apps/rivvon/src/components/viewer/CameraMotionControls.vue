@@ -61,7 +61,7 @@
                 >
                     <span class="material-symbols-outlined">{{ props.recording ? 'stop' : 'motion_photos_on' }}</span>
                     <span>{{ props.recording ? 'Stop Recording' : 'Record Orbit Motion' }}</span>
-                    <span class="tools-hint">O</span>
+                    <span class="tools-slider-note">O</span>
                 </Button>
 
                 <div
@@ -70,7 +70,7 @@
                 >
                     <span class="motion-recording-dot"></span>
                     <span>Recording {{ formatDuration(props.currentTime) }}</span>
-                    <span class="tools-hint">{{ props.sampleCount }} samples</span>
+                    <span class="tools-slider-note">{{ props.sampleCount }} samples</span>
                 </div>
 
                 <template v-else-if="props.hasRecording">
@@ -137,18 +137,6 @@
         color: #ff8f8f !important;
     }
 
-    .tools-hint {
-        margin-left: auto;
-        font-size: 0.65rem;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.5);
-        background: rgba(255, 255, 255, 0.08);
-        padding: 0.2rem 0.45rem;
-        border-radius: 4px;
-        font-family: monospace;
-        letter-spacing: 0.02em;
-    }
-
     .motion-status,
     .motion-timeline-detail,
     .motion-timeline-labels {
@@ -161,6 +149,10 @@
 
     .motion-status {
         padding: 0.2rem 1rem 0.45rem;
+    }
+
+    .motion-status > .tools-slider-note {
+        margin-inline-start: auto;
     }
 
     .motion-recording-dot {

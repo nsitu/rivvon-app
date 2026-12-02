@@ -87,6 +87,10 @@ describe('background replacement transactions', () => {
             app.backgroundImageMotion.staticPosition = 'topLeft';
             runtime.updateBackground();
             expect(offset.toArray()).toEqual([0, 0.5]);
+            app.backgroundImageMotion.staticPosition = null;
+            app.backgroundTextureVerticalAlignment = 0.75;
+            runtime.updateBackground();
+            expect(offset.toArray()).toEqual([0.375, 0.25]);
             app.backgroundImageMotion.mode = 'kenBurns';
             ctx.renderer.value.domElement = { width: 1000, height: 1000 };
             runtime.updateBackground();

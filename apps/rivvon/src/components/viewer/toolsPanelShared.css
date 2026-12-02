@@ -137,6 +137,17 @@
     padding: 0.25rem;
 }
 
+.tools-slider-note {
+    color: rgba(255, 255, 255, 0.48);
+    font-size: 0.7rem;
+    font-weight: 400;
+    line-height: 1.35;
+}
+
+.rivvon-tool-option > .tools-slider-note {
+    margin-inline-start: auto;
+}
+
 .tools-slider {
     display: flex;
     flex-direction: column;

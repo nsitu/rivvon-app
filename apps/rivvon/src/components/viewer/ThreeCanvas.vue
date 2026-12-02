@@ -12,7 +12,8 @@
         rendererType: {
             type: String,
             default: 'webgl'
-        }
+        },
+        deferDefaultTexture: Boolean,
     });
 
     const emit = defineEmits(['initialized', 'render']);
@@ -48,6 +49,7 @@
         updateProceduralRibbon,
         updateProceduralRibbonSettings,
         clearMultiTextureState,
+        loadDefaultTexture,
         loadTextures,
         loadTexturesFromRemote,
         loadTexturesFromSession,
@@ -144,7 +146,7 @@
     onMounted(async () => {
         console.log('[ThreeCanvas] Mounted, containerRef:', containerRef.value);
         try {
-            await initThree(props.rendererType);
+            await initThree(props.rendererType, { deferDefaultTexture: props.deferDefaultTexture });
             console.log('[ThreeCanvas] Three.js initialized, renderer:', renderer.value);
 
             // The renderer canvas is already appended to document.body by threeSetup
@@ -420,6 +422,7 @@
         updateProceduralRibbon,
         updateProceduralRibbonSettings,
         clearMultiTextureState,
+        loadDefaultTexture,
         loadTextures,
         loadTexturesFromRemote,
         loadTexturesFromSession,

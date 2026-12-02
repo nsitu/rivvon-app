@@ -426,6 +426,8 @@ const activeToolbarOverlayTitle = computed(() => {
         return typeof value === 'string' ? value : '';
     }
 
+    const requestedPresetId = computed(() => getQueryStringValue(route.query.preset).trim());
+
     function getRequestedCloudTextureId() {
         const routeTextureId = typeof route.params.textureId === 'string'
             ? route.params.textureId.trim()
@@ -1503,21 +1505,24 @@ const activeToolbarOverlayTitle = computed(() => {
 
     // Initialize when Three.js canvas is ready
     async function handleThreeInitialized(context) {
-        if (app.backgroundImageError) toast.add({ severity: 'warn', summary: 'Background image unavailable', detail: app.backgroundImageError, life: 6000 });
+        isReady.value = false;
         console.log('[RibbonView] Three.js initialized with context:', context);
         console.log('[RibbonView] tileManager:', context.tileManager);
         console.log('[RibbonView] scene:', context.scene);
 
-        const presetId = getQueryStringValue(route.query.preset).trim();
-        if (presetId) {
-            await initializeDefaultRibbon();
+        const presetId = requestedPresetId.value;
+        if (presetId && await loadScenePreset(presetId)) {
             isReady.value = true;
-            await loadScenePreset(presetId);
-            finishTextureLoading();
             return;
         }
 
         await withTextureLoading('Loading...', async () => {
+            if (!threeCanvasRef.value.tileManager) {
+                await threeCanvasRef.value.loadDefaultTexture();
+            }
+            if (app.backgroundImageError) toast.add({ severity: 'warn', summary: 'Background image unavailable', detail: app.backgroundImageError, life: 6000 });
+            currentPresetId.value = null;
+
             // Initialize default ribbon
             const initializedFromQueryEmoji = await initializeEmojiRibbonFromQuery();
             const initializedFromQueryText = initializedFromQueryEmoji
@@ -1528,7 +1533,7 @@ const activeToolbarOverlayTitle = computed(() => {
                 await initializeDefaultRibbon();
             }
 
-            syncCurrentTextureMetadataFromTextureSet(context?.tileManager?.currentTextureSet ?? null);
+            syncCurrentTextureMetadataFromTextureSet(threeCanvasRef.value.tileManager?.currentTextureSet ?? null);
 
             // Check for texture deep link
             const requestedTextureId = getRequestedCloudTextureId();
@@ -1540,8 +1545,7 @@ const activeToolbarOverlayTitle = computed(() => {
         });
     }
 
-    watch(() => route.query.preset, (value) => {
-        const id = getQueryStringValue(value).trim();
+    watch(requestedPresetId, (id) => {
         if (isReady.value && id && id !== currentPresetId.value) void loadScenePreset(id);
     });
 
@@ -4454,6 +4458,7 @@ const activeToolbarOverlayTitle = computed(() => {
         <ThreeCanvas
             ref="threeCanvasRef"
             :renderer-type="app.rendererType"
+            :defer-default-texture="Boolean(requestedPresetId)"
             @initialized="handleThreeInitialized"
         />
 

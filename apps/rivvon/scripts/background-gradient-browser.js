@@ -5,6 +5,7 @@ import { normalizeWebGPUArrayTexture } from '../src/modules/shared/webgpuTexture
 import { applyRendererDisplayConfig } from '../src/modules/viewer/rendererConfig.js';
 import { useSceneBackground } from '../src/composables/viewer/useSceneBackground.js';
 import { useRenderFilter } from '../src/composables/viewer/useRenderFilter.js';
+import '../src/components/viewer/toolsPanelShared.css';
 
 const assert = (value, message) => { if (!value) throw new Error(message); };
 const pixels = canvas => {
@@ -288,6 +289,16 @@ window.backgroundGradientTest = (async () => {
     host.style.width = '320px'; document.body.append(host);
     const pinia = createPinia();
     const store = useViewerStore(pinia);
+    function checkNoteStyle(note) {
+        assert(note, 'Tools note is missing');
+        const style = getComputedStyle(note);
+        const fontSize = parseFloat(style.fontSize);
+        const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        assert(Math.abs(fontSize / rootSize - 0.7) < 0.01
+            && Math.abs(parseFloat(style.lineHeight) / fontSize - 1.35) < 0.01
+            && style.color === 'rgba(255, 255, 255, 0.48)'
+            && style.backgroundColor === 'rgba(0, 0, 0, 0)', 'Tools note should use shared typography without a badge background');
+    }
     async function checkBlendMenu(host, idSuffix, setting) {
         const select = host.querySelector(`[role="combobox"][id$="${idSuffix}"]`);
         assert(select, `${setting} blend menu is missing`);
@@ -331,6 +342,8 @@ window.backgroundGradientTest = (async () => {
         await nextTick();
         const blendStrength = host.querySelector('[role="slider"][aria-label="Background blend strength"]');
         assert(blendStrength, 'Background blend strength is missing its accessible slider name');
+        checkNoteStyle(blendStrength.closest('.tools-slider-block').querySelector(':scope > .tools-slider-note'));
+        checkNoteStyle(blendStrength.closest('.tools-slider-block').querySelector('.tools-slider-head .tools-slider-note'));
         blendStrength.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
         await nextTick();
         assert(store.backgroundTextureBlendStrength === 0 && store.artworkBlendStrength === 1, 'Background blend strength did not update independently');
@@ -413,15 +426,23 @@ window.backgroundGradientTest = (async () => {
         assert(alignment.getBoundingClientRect().right <= host.getBoundingClientRect().right + 1, 'Vertical alignment slider overflows narrow panel');
         store.setBackgroundTextureSource({ kind: 'builtin', id: 'card' });
         await nextTick();
-        const anchor = host.querySelector('[role="combobox"][id$="background-image-anchor"]');
-        assert(anchor?.textContent.includes('Saved alignment (99%)'), 'Static Anchor should preserve earlier vertical alignment settings');
-        anchor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+        const anchor = host.querySelector('.background-anchor-field');
+        const points = [...anchor.querySelectorAll('input[type="radio"]')];
+        assert(points.length === 9 && points.every(point => point.name && point.name === points[0].name),
+            'Static Anchor should present nine points in a single radio group');
+        const centerAnchor = anchor.querySelector('input[value="center"]');
+        assert(centerAnchor.checked, 'Static Anchor should use Center for an earlier custom vertical alignment');
+        assert([...anchor.querySelectorAll('.background-anchor-column')].map(label => label.textContent.trim()).join(',') === 'Left,Center,Right'
+            && [...anchor.querySelectorAll('.background-anchor-row')].map(label => label.textContent.trim()).join(',') === 'Top,Center,Bottom',
+            'Static Anchor grid is missing its row or column labels');
+        const topLeft = points[0];
+        const target = anchor.querySelector(`label[for="${topLeft.id}"]`);
+        assert(target.getBoundingClientRect().height >= 44 && anchor.getBoundingClientRect().right <= host.getBoundingClientRect().right + 1,
+            'Static Anchor targets should fit the narrow panel');
+        target.click();
         await nextTick();
-        anchor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
-        anchor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
-        await nextTick();
-        assert(store.backgroundImageMotion.staticPosition === 'topLeft' && anchor.textContent.includes('Top left'),
-            'Static Anchor did not select a crop position with the keyboard');
+        assert(store.backgroundImageMotion.staticPosition === 'topLeft' && topLeft.checked && !centerAnchor.checked
+            && topLeft.getAttribute('aria-label') === 'Top left', 'Static Anchor did not select the named grid point');
         for (const [label, key] of [['Static texture contrast', 'backgroundTextureContrast'], ['Static texture saturation', 'backgroundTextureSaturation']]) {
             const slider = host.querySelector(`[role="slider"][aria-label="${label}"]`);
             assert(slider, `${label} is missing its accessible slider name`);
@@ -471,6 +492,8 @@ window.backgroundGradientTest = (async () => {
         await nextTick();
         const blendStrength = sceneHost.querySelector('[role="slider"][aria-label="Artwork blend strength"]');
         assert(blendStrength, 'Artwork blend strength is missing its accessible slider name');
+        checkNoteStyle(sceneHost.querySelector('.tools-select-block > [id$="artwork-blend-hint"]'));
+        checkNoteStyle(blendStrength.closest('.tools-slider-block').querySelector(':scope > .tools-slider-note'));
         blendStrength.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home', bubbles: true }));
         await nextTick();
         assert(store.artworkBlendStrength === 0 && store.backgroundTextureBlendStrength === .99, 'Artwork blend strength did not update independently');

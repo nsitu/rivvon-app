@@ -322,7 +322,7 @@
                     <span>Transparency</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ transparentShadowsFilterModel ? 'On' : 'Off'
+                    <span class="tools-slider-note">{{ transparentShadowsFilterModel ? 'On' : 'Off'
                     }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('transparent-shadows-filter')"
@@ -379,7 +379,7 @@
                     <span>Overlap-only transparency</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ overlapOnlyTransparencyModel ? 'On' : 'Off' }}</span>
+                    <span class="tools-slider-note">{{ overlapOnlyTransparencyModel ? 'On' : 'Off' }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('overlap-only-transparency')"
                         v-model="overlapOnlyTransparencyModel"
@@ -399,7 +399,7 @@
                     <span>Show overlap mask (debug)</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ overlapMaskDebugModel ? 'On' : 'Off' }}</span>
+                    <span class="tools-slider-note">{{ overlapMaskDebugModel ? 'On' : 'Off' }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('overlap-mask-debug')"
                         v-model="overlapMaskDebugModel"
@@ -453,7 +453,7 @@
                     <span>{{ transparencyInversionLabel }}</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ transparencyModeLabel }}</span>
+                    <span class="tools-slider-note">{{ transparencyModeLabel }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('transparency-highlights-mode')"
                         v-model="transparencyHighlightsModel"
@@ -467,7 +467,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">{{ transparencyRangeLabel }}</span>
-                    <span class="tools-hint tools-slider-hint">
+                    <span class="tools-slider-note">
                         {{ transparentShadowsThresholdMinLabel }} - {{ transparentShadowsThresholdMaxLabel }}
                     </span>
                 </div>
@@ -507,7 +507,7 @@
                     <span>Peak/Trough Effects</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ peakTroughEffectEnabled ? 'On' : 'Off' }}</span>
+                    <span class="tools-slider-note">{{ peakTroughEffectEnabled ? 'On' : 'Off' }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('peak-trough-enabled')"
                         v-model="peakTroughEffectEnabled"
@@ -552,7 +552,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Effect Gradient</span>
-                    <span class="tools-hint tools-slider-hint">{{ peakTroughGradientLabel }}</span>
+                    <span class="tools-slider-note">{{ peakTroughGradientLabel }}</span>
                 </div>
                 <Slider
                     v-model="peakTroughGradientRangeModel"
@@ -577,7 +577,7 @@
                         <span class="material-symbols-outlined" aria-hidden="true">blur_linear</span>
                         <span>Blur Strength</span>
                     </span>
-                    <span class="tools-hint tools-slider-hint">{{ peakTroughBlurDisplay }}</span>
+                    <span class="tools-slider-note">{{ peakTroughBlurDisplay }}</span>
                 </div>
                 <Slider
                     :model-value="app.peakTroughBlurAmount"
@@ -636,7 +636,7 @@
                     <span>Edge Drift</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ edgeDriftEnabledModel ? 'On' : 'Off' }}</span>
+                    <span class="tools-slider-note">{{ edgeDriftEnabledModel ? 'On' : 'Off' }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('edge-drift-enabled')"
                         v-model="edgeDriftEnabledModel"
@@ -650,7 +650,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Edge Variation</span>
-                    <span class="tools-hint tools-slider-hint">{{ edgeNoiseTransparencyLabel }}</span>
+                    <span class="tools-slider-note">{{ edgeNoiseTransparencyLabel }}</span>
                 </div>
                 <Slider
                     v-model="edgeNoiseTransparencyModel"
@@ -672,7 +672,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Pattern Length</span>
-                    <span class="tools-hint tools-slider-hint">{{ edgeNoisePatternLengthLabel }}</span>
+                    <span class="tools-slider-note">{{ edgeNoisePatternLengthLabel }}</span>
                 </div>
                 <Slider
                     v-model="edgeNoisePatternLengthModel"
@@ -693,7 +693,7 @@
                     <span>Mirror Shape</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ edgeNoiseMirroredModel ? 'On' : 'Off' }}</span>
+                    <span class="tools-slider-note">{{ edgeNoiseMirroredModel ? 'On' : 'Off' }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('edge-noise-mirrored')"
                         v-model="edgeNoiseMirroredModel"
@@ -707,7 +707,7 @@
                     <span>Filmstrip Style</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ filmstripStyleEnabledModel ? 'On' : 'Off'
+                    <span class="tools-slider-note">{{ filmstripStyleEnabledModel ? 'On' : 'Off'
                         }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('filmstrip-style-enabled')"
@@ -721,7 +721,7 @@
                     <span>Animate Filmstrip</span>
                 </label>
                 <div class="tools-toggle-control">
-                    <span class="tools-hint tools-toggle-hint">{{ filmstripMotionEnabledModel ? 'On' : 'Off' }}</span>
+                    <span class="tools-slider-note">{{ filmstripMotionEnabledModel ? 'On' : 'Off' }}</span>
                     <ToggleSwitch
                         :inputId="getInputId('filmstrip-motion-enabled')"
                         v-model="filmstripMotionEnabledModel"
@@ -732,7 +732,7 @@
             <div v-if="filmstripStyleEnabledModel && filmstripMotionEnabledModel" class="tools-slider-block">
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Motion Speed</span>
-                    <span class="tools-hint tools-slider-hint">{{ filmstripMotionSpeedModel }}%</span>
+                    <span class="tools-slider-note">{{ filmstripMotionSpeedModel }}%</span>
                 </div>
                 <Slider
                     v-model="filmstripMotionSpeedModel"
@@ -746,7 +746,7 @@
                     <span>Slower</span>
                     <span>Faster</span>
                 </div>
-                <p class="tools-hint">100% matches conveyor flow. With flow off, motion uses the selected conveyor speed.</p>
+                <p class="tools-slider-note">100% matches conveyor flow. With flow off, motion uses the selected conveyor speed.</p>
             </div>
 
             <div
@@ -755,7 +755,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Gap Length</span>
-                    <span class="tools-hint tools-slider-hint">{{ filmstripGapLengthLabel }}</span>
+                    <span class="tools-slider-note">{{ filmstripGapLengthLabel }}</span>
                 </div>
                 <Slider
                     v-model="filmstripGapLengthModel"
@@ -777,7 +777,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Hole Length</span>
-                    <span class="tools-hint tools-slider-hint">{{ filmstripHoleLengthLabel }}</span>
+                    <span class="tools-slider-note">{{ filmstripHoleLengthLabel }}</span>
                 </div>
                 <Slider
                     v-model="filmstripHoleLengthModel"
@@ -799,7 +799,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Aperture</span>
-                    <span class="tools-hint tools-slider-hint">{{ filmstripApertureLabel }}</span>
+                    <span class="tools-slider-note">{{ filmstripApertureLabel }}</span>
                 </div>
                 <Slider
                     v-model="filmstripApertureModel"
@@ -821,7 +821,7 @@
             >
                 <div class="tools-slider-head">
                     <span class="tools-slider-label">Hole Roundedness</span>
-                    <span class="tools-hint tools-slider-hint">{{ filmstripHoleRoundednessLabel }}</span>
+                    <span class="tools-slider-note">{{ filmstripHoleRoundednessLabel }}</span>
                 </div>
                 <Slider
                     v-model="filmstripHoleRoundednessModel"

@@ -152,7 +152,7 @@
                         <span>Normalize Orientation</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ normalizeTextureOrientationModel ? 'On' : 'Off'
+                        <span class="tools-slider-note">{{ normalizeTextureOrientationModel ? 'On' : 'Off'
                             }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('normalize-texture-orientation')"
@@ -170,7 +170,7 @@
                         <span>Mirror Tiles</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ mirrorTilesModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ mirrorTilesModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('mirror-tiles')"
                             v-model="mirrorTilesModel"
@@ -190,7 +190,7 @@
                         <span>Flip Vertically</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ verticalFlipModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ verticalFlipModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('vertical-flip')"
                             v-model="verticalFlipModel"
@@ -249,7 +249,7 @@
                 <div v-if="app.artworkBlendMode !== 'normal'" class="tools-slider-block">
                     <div class="tools-slider-head">
                         <label class="tools-slider-label" :for="getInputId('artwork-blend-strength')">Blend Strength</label>
-                        <span class="tools-hint tools-slider-hint">{{ Math.round(app.artworkBlendStrength * 100) }}%</span>
+                        <span class="tools-slider-note">{{ Math.round(app.artworkBlendStrength * 100) }}%</span>
                     </div>
                     <Slider :id="getInputId('artwork-blend-strength')" :model-value="Math.round(app.artworkBlendStrength * 100)"
                         :min="0" :max="100" :step="1" aria-label="Artwork blend strength" :disabled="disabled"
@@ -268,7 +268,7 @@
                         <span>Gradient Map</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ gradientMapFilterModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ gradientMapFilterModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('gradient-map-filter')"
                             v-model="gradientMapFilterModel"
@@ -292,7 +292,7 @@
                         </label>
                         <span
                             ref="contrastLabelRef"
-                            class="tools-hint tools-slider-hint"
+                            class="tools-slider-note"
                         >{{ initialContrast }}%</span>
                     </div>
                     <input
@@ -321,7 +321,7 @@
                         </label>
                         <span
                             ref="saturationLabelRef"
-                            class="tools-hint tools-slider-hint"
+                            class="tools-slider-note"
                         >{{ initialSaturation }}%</span>
                     </div>
                     <input

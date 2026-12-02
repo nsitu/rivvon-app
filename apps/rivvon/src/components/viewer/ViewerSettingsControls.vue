@@ -331,7 +331,7 @@
                         <span>Antialiasing</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">
+                        <span class="tools-slider-note">
                             {{ applyingRenderQuality ? 'Restarting' : (app.renderAntialiasEnabled ? 'On' : 'Off') }}
                         </span>
                         <ToggleSwitch
@@ -395,7 +395,7 @@
                         <span>Camera Tilt</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ app.scrollDrivenTiltEnabled ? 'On' : 'Off'
+                        <span class="tools-slider-note">{{ app.scrollDrivenTiltEnabled ? 'On' : 'Off'
                             }}</span>
                         <ToggleSwitch
                             inputId="scrollDrivenTiltToggle"
@@ -416,7 +416,7 @@
                         <span>Layer Cycle</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ app.scrollDrivenLayerCycleEnabled ? 'On' : 'Off'
+                        <span class="tools-slider-note">{{ app.scrollDrivenLayerCycleEnabled ? 'On' : 'Off'
                             }}</span>
                         <ToggleSwitch
                             inputId="scrollDrivenLayerCycleToggle"
@@ -437,7 +437,7 @@
                         <span>Conveyor Flow</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ app.scrollDrivenFlowEnabled ? 'On' : 'Off'
+                        <span class="tools-slider-note">{{ app.scrollDrivenFlowEnabled ? 'On' : 'Off'
                             }}</span>
                         <ToggleSwitch
                             inputId="scrollDrivenFlowToggle"
@@ -455,7 +455,7 @@
                         <span>Texture Metadata</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">M</span>
+                        <span class="tools-slider-note">M</span>
                         <ToggleSwitch
                             inputId="textureMetadataToggle"
                             v-model="textureMetadataOverlayModel"
@@ -472,7 +472,7 @@
                         <span>Technical Overlay</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">D</span>
+                        <span class="tools-slider-note">D</span>
                         <ToggleSwitch
                             inputId="technicalOverlayToggle"
                             v-model="technicalOverlayModel"
@@ -492,7 +492,7 @@
                         <span>Keep Screen Awake</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ screenWakeLockHint }}</span>
+                        <span class="tools-slider-note">{{ screenWakeLockHint }}</span>
                         <ToggleSwitch
                             inputId="screenWakeLockToggle"
                             v-model="screenWakeLockModel"
@@ -656,11 +656,7 @@
         flex-shrink: 0;
     }
 
-    .tools-toggle-hint {
-        margin-left: 0;
-    }
-
-    .tools-hint {
+    .tools-slider-note {
         margin-left: auto;
         font-size: 0.65rem;
         font-weight: 600;

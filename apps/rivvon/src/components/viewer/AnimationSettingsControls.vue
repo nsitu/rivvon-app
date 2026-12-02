@@ -1,10 +1,12 @@
 ﻿<script setup>
     import { computed, getCurrentInstance, inject, ref } from 'vue';
     import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
+    import RadioButton from 'primevue/radiobutton';
+    import RadioButtonGroup from 'primevue/radiobuttongroup';
     import Select from 'primevue/select';
     import Slider from 'primevue/slider';
     import { BLEND_MODE_OPTIONS } from '../../../../../packages/shared-types/src/blendModes.js';
-    import { BACKGROUND_IMAGE_POSITIONS } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
+    import { BACKGROUND_IMAGE_POSITIONS, resolveBackgroundImagePosition } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
     import { MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED } from '../../../../../packages/shared-types/src/scenePreset.js';
     import ToggleSwitch from 'primevue/toggleswitch';
     import GradientMapEditor from './GradientMapEditor.vue';
@@ -249,13 +251,15 @@
     ]);
     const backgroundImagePositionOptions = Object.entries(BACKGROUND_IMAGE_POSITIONS)
         .map(([value, { label }]) => ({ label, value }));
-    const verticalAnchors = new Map([[0, 'topCenter'], [0.5, 'center'], [1, 'bottomCenter']]);
-    const legacyImageAnchor = computed(() => verticalAnchors.get(app.backgroundTextureVerticalAlignment));
-    const staticImagePosition = computed(() => app.backgroundImageMotion.staticPosition ?? legacyImageAnchor.value ?? 'legacy');
-    const staticImagePositionOptions = computed(() => legacyImageAnchor.value ? backgroundImagePositionOptions : [
-        ...backgroundImagePositionOptions,
-        { label: `Saved alignment (${Math.round(app.backgroundTextureVerticalAlignment * 100)}%)`, value: 'legacy' },
-    ]);
+    const anchorRows = ['Top', 'Center', 'Bottom'];
+    const anchorColumns = ['Left', 'Center', 'Right'];
+    const backgroundImageAnchorPoints = Object.entries(BACKGROUND_IMAGE_POSITIONS).map(([value, { label, uv: [x, y] }]) => ({
+        value, label, row: 2 - 2 * y, column: 2 * x,
+    }));
+    const staticImagePosition = computed(() => resolveBackgroundImagePosition(
+        app.backgroundImageMotion.staticPosition, app.backgroundTextureVerticalAlignment,
+    ));
+    const anchorGroupId = getInputId('background-image-anchor');
     const backgroundImageMotionEndpoints = [
         { label: 'Start', position: 'startPosition', zoom: 'startZoom' },
         { label: 'End', position: 'endPosition', zoom: 'endZoom' },
@@ -432,7 +436,7 @@
                             class="tools-select"
                         />
                     </div>
-                    <div :id="getInputId('artwork-motion-description')" class="tools-setting-description">{{ artworkMotionDescription }}</div>
+                    <div :id="getInputId('artwork-motion-description')" class="tools-slider-note">{{ artworkMotionDescription }}</div>
                 </div>
 
                 <ArtworkTiltControls v-if="app.artworkMotionMode === 'circularTilt'" />
@@ -463,7 +467,7 @@
                             <span>8:1</span>
                         </div>
                     </div>
-                    <div :id="`${motionRateId}-description`" class="tools-setting-description">{{ viewerMotionLoopDescription }}</div>
+                    <div :id="`${motionRateId}-description`" class="tools-slider-note">{{ viewerMotionLoopDescription }}</div>
                 </div>
 
                 <div class="tools-toggle-row">
@@ -475,7 +479,7 @@
                         <span>Conveyor Belt (Flow)</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ flowEnabledModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ flowEnabledModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('flow-mode')"
                             v-model="flowEnabledModel"
@@ -495,7 +499,7 @@
                         <span>Reverse Flow</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ reverseFlowModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ reverseFlowModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('reverse-flow')"
                             v-model="reverseFlowModel"
@@ -532,7 +536,7 @@
                         <span>Ribbon Undulation</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ undulationModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ undulationModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('undulation')"
                             v-model="undulationModel"
@@ -554,7 +558,7 @@
                     <div v-if="tubeJoinOffsetAnimation" class="tools-slider-block">
                         <div class="tools-slider-head">
                             <span :id="getInputId('join-offset-speed')" class="tools-slider-label">Join Offset Speed</span>
-                            <span class="tools-hint tools-slider-hint" aria-hidden="true">{{ tubeJoinOffsetSpeed }}°/s</span>
+                            <span class="tools-slider-note" aria-hidden="true">{{ tubeJoinOffsetSpeed }}°/s</span>
                         </div>
                         <Slider
                             v-model="tubeJoinOffsetSpeed"
@@ -577,7 +581,7 @@
                         <span>Layer Cycling</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ app.textureAnimationEnabled ? 'On' : 'Off'
+                        <span class="tools-slider-note">{{ app.textureAnimationEnabled ? 'On' : 'Off'
                         }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('layer-cycling')"
@@ -598,7 +602,7 @@
                         <span>Reverse Layer Cycle</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ reverseLayerCycleModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ reverseLayerCycleModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('reverse-layer-cycle')"
                             v-model="reverseLayerCycleModel"
@@ -618,7 +622,7 @@
                         <span>Auto-Align Cycles</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ app.flowCycleAlignmentEnabled ? 'On' : 'Off'
+                        <span class="tools-slider-note">{{ app.flowCycleAlignmentEnabled ? 'On' : 'Off'
                             }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('auto-align-cycles')"
@@ -641,7 +645,7 @@
                         <span>Spherical background layers</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ backgroundSphericalLayersModel ? 'On' : 'Off' }}</span>
+                        <span class="tools-slider-note">{{ backgroundSphericalLayersModel ? 'On' : 'Off' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('background-spherical-layers')"
                             v-model="backgroundSphericalLayersModel"
@@ -660,7 +664,7 @@
                         >
                             <span>Background curvature</span>
                         </label>
-                        <span class="tools-hint tools-slider-hint">{{ backgroundCurvatureModel }}%</span>
+                        <span class="tools-slider-note">{{ backgroundCurvatureModel }}%</span>
                     </div>
                     <Slider
                         v-model="backgroundCurvatureModel"
@@ -686,7 +690,7 @@
                             <span>KTX2 Texture</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ backgroundBaseModel ? 'On' : 'Off' }}</span>
+                            <span class="tools-slider-note">{{ backgroundBaseModel ? 'On' : 'Off' }}</span>
                             <ToggleSwitch
                                 :inputId="getInputId('background-base')"
                                 v-model="backgroundBaseModel"
@@ -710,7 +714,7 @@
                                 <span>Animated Background</span>
                             </label>
                             <div class="tools-toggle-control">
-                                <span class="tools-hint tools-toggle-hint">{{ animatedBackgroundModel ? 'On' : 'Off' }}</span>
+                                <span class="tools-slider-note">{{ animatedBackgroundModel ? 'On' : 'Off' }}</span>
                                 <ToggleSwitch
                                     :inputId="getInputId('animated-background')"
                                     v-model="animatedBackgroundModel"
@@ -725,7 +729,7 @@
                                     <span>Sync to Scene Loop</span>
                                 </label>
                                 <div class="tools-toggle-control">
-                                    <span class="tools-hint tools-toggle-hint">{{ backgroundSyncModel ? 'On' : 'Off' }}</span>
+                                    <span class="tools-slider-note">{{ backgroundSyncModel ? 'On' : 'Off' }}</span>
                                     <ToggleSwitch :inputId="getInputId('background-sync')" v-model="backgroundSyncModel" />
                                 </div>
                             </div>
@@ -735,7 +739,7 @@
                                         <span class="material-symbols-outlined" aria-hidden="true">wallpaper</span>
                                         <span>Background Cycle Duration</span>
                                     </label>
-                                    <span class="tools-hint tools-slider-hint">{{ backgroundDurationDisplay }}</span>
+                                    <span class="tools-slider-note">{{ backgroundDurationDisplay }}</span>
                                 </div>
                                 <Slider v-if="!backgroundSyncModel" v-model="backgroundDurationSlider"
                                     :input-id="getInputId('background-duration')" :min="0" :max="100" :step="0.1"
@@ -765,7 +769,7 @@
                                     <span class="material-symbols-outlined">layers</span>
                                     <span>Background Layer</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundLayerDisplay }}</span>
+                                <span class="tools-slider-note">{{ backgroundLayerDisplay }}</span>
                             </div>
                             <Slider
                                 v-model="backgroundLayerIndexModel"
@@ -790,7 +794,7 @@
                                 <span>Flip Background Vertically</span>
                             </label>
                             <div class="tools-toggle-control">
-                                <span class="tools-hint tools-toggle-hint">{{ backgroundFlipVerticalModel ? 'On' : 'Off'
+                                <span class="tools-slider-note">{{ backgroundFlipVerticalModel ? 'On' : 'Off'
                                     }}</span>
                                 <ToggleSwitch
                                     :inputId="getInputId('background-flip-vertical')"
@@ -808,7 +812,7 @@
                                 <span>Flip Background Horizontally</span>
                             </label>
                             <div class="tools-toggle-control">
-                                <span class="tools-hint tools-toggle-hint">{{ backgroundFlipHorizontalModel ? 'On' : 'Off' }}</span>
+                                <span class="tools-slider-note">{{ backgroundFlipHorizontalModel ? 'On' : 'Off' }}</span>
                                 <ToggleSwitch
                                     :inputId="getInputId('background-flip-horizontal')"
                                     v-model="backgroundFlipHorizontalModel"
@@ -825,7 +829,7 @@
                                 <span>Background Flow</span>
                             </label>
                             <div class="tools-toggle-control">
-                                <span class="tools-hint tools-toggle-hint">{{ backgroundFlowModel ? 'On' : 'Off' }}</span>
+                                <span class="tools-slider-note">{{ backgroundFlowModel ? 'On' : 'Off' }}</span>
                                 <ToggleSwitch
                                     :inputId="getInputId('background-flow')"
                                     v-model="backgroundFlowModel"
@@ -871,7 +875,7 @@
                             <div class="tools-slider-block">
                                 <div class="tools-slider-head">
                                     <label class="tools-slider-label" :for="getInputId('gradient-influence')">Color Influence</label>
-                                    <span class="tools-hint tools-slider-hint">{{ backgroundGradientInfluenceModel.toFixed(2) }}</span>
+                                    <span class="tools-slider-note">{{ backgroundGradientInfluenceModel.toFixed(2) }}</span>
                                 </div>
                                 <Slider :id="getInputId('gradient-influence')" v-model="backgroundGradientInfluenceModel"
                                     :min="0.15" :max="1.5" :step="0.05" aria-label="Gradient color influence" />
@@ -880,7 +884,7 @@
                             <div class="tools-slider-block">
                                 <div class="tools-slider-head">
                                     <label class="tools-slider-label" :for="getInputId('gradient-falloff')">Color Falloff</label>
-                                    <span class="tools-hint tools-slider-hint">{{ backgroundGradientFalloffModel.toFixed(1) }}</span>
+                                    <span class="tools-slider-note">{{ backgroundGradientFalloffModel.toFixed(1) }}</span>
                                 </div>
                                 <Slider :id="getInputId('gradient-falloff')" v-model="backgroundGradientFalloffModel"
                                     :min="0.5" :max="6" :step="0.1" aria-label="Gradient color falloff" />
@@ -897,7 +901,7 @@
                                 <span>Background Blur</span>
                             </label>
                             <div class="tools-toggle-control">
-                                <span class="tools-hint tools-toggle-hint">{{ backgroundBlurModel ? 'On' : 'Off' }}</span>
+                                <span class="tools-slider-note">{{ backgroundBlurModel ? 'On' : 'Off' }}</span>
                                 <ToggleSwitch
                                     :inputId="getInputId('background-blur')"
                                     v-model="backgroundBlurModel"
@@ -914,7 +918,7 @@
                                     <span class="material-symbols-outlined">blur_linear</span>
                                     <span>Blur Amount</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundBlurDisplay }}</span>
+                                <span class="tools-slider-note">{{ backgroundBlurDisplay }}</span>
                             </div>
                             <Slider
                                 :id="getInputId('background-blur-amount')"
@@ -941,7 +945,7 @@
                             <span>{{ option.label }}</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ activeBackgroundMedia === option.kind ? 'On' : 'Off' }}</span>
+                            <span class="tools-slider-note">{{ activeBackgroundMedia === option.kind ? 'On' : 'Off' }}</span>
                             <ToggleSwitch
                                 :key="option.kind === 'clip' ? videoSwitchVersion : option.kind"
                                 :inputId="getInputId('background-' + option.kind)"
@@ -964,7 +968,7 @@
                         <div v-if="app.backgroundTextureBlendMode !== 'normal'" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <label class="tools-slider-label" :for="getInputId('background-blend-strength')">Blend Strength</label>
-                                <span class="tools-hint tools-slider-hint">{{ Math.round(app.backgroundTextureBlendStrength * 100) }}%</span>
+                                <span class="tools-slider-note">{{ Math.round(app.backgroundTextureBlendStrength * 100) }}%</span>
                             </div>
                             <Slider :id="getInputId('background-blend-strength')" :model-value="Math.round(app.backgroundTextureBlendStrength * 100)"
                                 :min="0" :max="100" :step="1" aria-label="Background blend strength"
@@ -988,7 +992,7 @@
                         <div v-if="showBackgroundImageZoom && !kenBurnsEnabled" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <span class="tools-slider-label" :id="getInputId('background-image-zoom-label')">Zoom</span>
-                                <span class="tools-hint tools-slider-hint">{{ imageZoomLabel(app.backgroundImageZoom) }}</span>
+                                <span class="tools-slider-note">{{ imageZoomLabel(app.backgroundImageZoom) }}</span>
                             </div>
                             <Slider
                                 v-model="backgroundImageZoomModel"
@@ -1000,22 +1004,35 @@
                             <div class="tools-slider-caption"><span>Fill</span><span>100%</span></div>
                         </div>
 
-                        <div v-if="option.kind === 'image' && !kenBurnsEnabled" class="tools-select-block">
-                            <label class="tools-select-label" :for="getInputId('background-image-anchor')">Anchor</label>
-                            <Select
-                                :input-id="getInputId('background-image-anchor')"
+                        <fieldset v-if="option.kind === 'image' && !kenBurnsEnabled" class="tools-select-block background-anchor-field"
+                            :disabled="disabled || app.isApplyingBackgroundImage">
+                            <legend class="tools-select-label">Anchor</legend>
+                            <RadioButtonGroup
+                                :name="anchorGroupId"
                                 :model-value="staticImagePosition"
-                                :options="staticImagePositionOptions"
-                                option-label="label" option-value="value" class="tools-select"
-                                :disabled="disabled || app.isApplyingBackgroundImage"
                                 @update:model-value="app.setBackgroundImageMotion({ staticPosition: $event })"
-                            />
-                        </div>
+                            >
+                                <div class="background-anchor-grid">
+                                    <span v-for="(label, column) in anchorColumns" :key="label"
+                                        class="tools-slider-note background-anchor-column" :style="{ gridColumn: column + 2 }" aria-hidden="true">{{ label }}</span>
+                                    <span v-for="(label, row) in anchorRows" :key="label"
+                                        class="tools-slider-note background-anchor-row" :style="{ gridRow: row + 2 }" aria-hidden="true">{{ label }}</span>
+                                    <div v-for="point in backgroundImageAnchorPoints" :key="point.value"
+                                        class="background-anchor-point"
+                                        :class="{ 'connect-right': point.column < 2, 'connect-down': point.row < 2 }"
+                                        :style="{ gridRow: point.row + 2, gridColumn: point.column + 2 }">
+                                        <label :for="`${anchorGroupId}-${point.value}`" class="background-anchor-target"></label>
+                                        <RadioButton :input-id="`${anchorGroupId}-${point.value}`" :value="point.value" :aria-label="point.label"
+                                            :disabled="disabled || app.isApplyingBackgroundImage" />
+                                    </div>
+                                </div>
+                            </RadioButtonGroup>
+                        </fieldset>
 
                         <div v-if="option.kind === 'clip'" class="tools-slider-block">
                             <div class="tools-slider-head">
                                 <label class="tools-slider-label" :for="getInputId('static-texture-vertical-alignment')">Vertical Alignment</label>
-                                <span class="tools-hint tools-slider-hint">{{ Math.round(app.backgroundTextureVerticalAlignment * 100) }}%</span>
+                                <span class="tools-slider-note">{{ Math.round(app.backgroundTextureVerticalAlignment * 100) }}%</span>
                             </div>
                             <Slider
                                 :id="getInputId('static-texture-vertical-alignment')"
@@ -1043,7 +1060,7 @@
                                 <div class="tools-slider-block">
                                     <div class="tools-slider-head">
                                         <span class="tools-slider-label" :id="getInputId(endpoint.zoom)">{{ endpoint.label }} Zoom</span>
-                                        <span class="tools-hint tools-slider-hint">{{ imageZoomLabel(app.backgroundImageMotion[endpoint.zoom]) }}</span>
+                                        <span class="tools-slider-note">{{ imageZoomLabel(app.backgroundImageMotion[endpoint.zoom]) }}</span>
                                     </div>
                                     <Slider
                                         :model-value="imageZoomToSlider(app.backgroundImageMotion[endpoint.zoom])"
@@ -1064,7 +1081,7 @@
                                 <span>Gradient Map</span>
                             </label>
                             <div class="tools-toggle-control">
-                                <span class="tools-hint tools-toggle-hint">{{ backgroundTextureGradientMapModel ? 'On' : 'Off' }}</span>
+                                <span class="tools-slider-note">{{ backgroundTextureGradientMapModel ? 'On' : 'Off' }}</span>
                                 <ToggleSwitch
                                     :inputId="getInputId('static-texture-gradient-map')"
                                     v-model="backgroundTextureGradientMapModel"
@@ -1088,7 +1105,7 @@
                                     <span class="material-symbols-outlined" aria-hidden="true">contrast</span>
                                     <span>Contrast</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ Math.round(app.backgroundTextureContrast * 100) }}%</span>
+                                <span class="tools-slider-note">{{ Math.round(app.backgroundTextureContrast * 100) }}%</span>
                             </div>
                             <Slider
                                 :id="getInputId('static-texture-contrast')"
@@ -1106,7 +1123,7 @@
                                     <span class="material-symbols-outlined" aria-hidden="true">palette</span>
                                     <span>Saturation</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ Math.round(app.backgroundTextureSaturation * 100) }}%</span>
+                                <span class="tools-slider-note">{{ Math.round(app.backgroundTextureSaturation * 100) }}%</span>
                             </div>
                             <Slider
                                 :id="getInputId('static-texture-saturation')"
@@ -1130,7 +1147,7 @@
                             <span>Water Texture</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ backgroundWaterModel ? 'On' : 'Off' }}</span>
+                            <span class="tools-slider-note">{{ backgroundWaterModel ? 'On' : 'Off' }}</span>
                             <ToggleSwitch
                                 :inputId="getInputId('background-water')"
                                 v-model="backgroundWaterModel"
@@ -1177,7 +1194,7 @@
                                     <span class="material-symbols-outlined">water</span>
                                     <span>Water Flow</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundWaterFlowDisplay }}</span>
+                                <span class="tools-slider-note">{{ backgroundWaterFlowDisplay }}</span>
                             </div>
                             <input
                                 :id="getInputId('background-water-flow')"
@@ -1201,7 +1218,7 @@
                                     <span class="material-symbols-outlined">zoom_in</span>
                                     <span>Water Scale</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundWaterScaleDisplay }}</span>
+                                <span class="tools-slider-note">{{ backgroundWaterScaleDisplay }}</span>
                             </div>
                             <input
                                 :id="getInputId('background-water-scale')"
@@ -1225,7 +1242,7 @@
                                     <span class="material-symbols-outlined">speed</span>
                                     <span>Water Speed</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundWaterSpeedDisplay }}</span>
+                                <span class="tools-slider-note">{{ backgroundWaterSpeedDisplay }}</span>
                             </div>
                             <input
                                 :id="getInputId('background-water-speed')"
@@ -1249,7 +1266,7 @@
                                     <span class="material-symbols-outlined">contrast</span>
                                     <span>Water Strength</span>
                                 </label>
-                                <span class="tools-hint tools-slider-hint">{{ backgroundWaterStrengthDisplay }}</span>
+                                <span class="tools-slider-note">{{ backgroundWaterStrengthDisplay }}</span>
                             </div>
                             <input
                                 :id="getInputId('background-water-strength')"
@@ -1277,7 +1294,7 @@
                             <span>Background Color Overlay</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ backgroundOverlayModel ? 'On' : 'Off' }}</span>
+                            <span class="tools-slider-note">{{ backgroundOverlayModel ? 'On' : 'Off' }}</span>
                             <ToggleSwitch
                                 :inputId="getInputId('background-overlay')"
                                 v-model="backgroundOverlayModel"
@@ -1329,7 +1346,7 @@
                                 <span class="material-symbols-outlined">opacity</span>
                                 <span>Overlay Opacity</span>
                             </label>
-                            <span class="tools-hint tools-slider-hint">{{ backgroundOverlayOpacityDisplay }}</span>
+                            <span class="tools-slider-note">{{ backgroundOverlayOpacityDisplay }}</span>
                         </div>
                         <input
                             :id="getInputId('background-overlay-opacity')"
@@ -1368,6 +1385,73 @@
         padding: 0.5rem;
     }
 
+    .background-anchor-field {
+        min-inline-size: 0;
+        margin: 0;
+        border: 0;
+    }
+
+    .background-anchor-grid {
+        display: grid;
+        grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+        grid-template-rows: auto repeat(3, var(--rivvon-button-min-target-size, 44px));
+        max-inline-size: 17rem;
+        align-items: center;
+    }
+
+    .background-anchor-column {
+        grid-row: 1;
+        text-align: center;
+    }
+
+    .background-anchor-row {
+        grid-column: 1;
+        padding-inline-end: 0.5rem;
+    }
+
+    .background-anchor-point {
+        position: relative;
+        display: grid;
+        place-items: center;
+        align-self: stretch;
+    }
+
+    .background-anchor-point::before,
+    .background-anchor-point::after {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline-start: 50%;
+        background: var(--p-content-border-color);
+        opacity: 0.55;
+        pointer-events: none;
+    }
+
+    .background-anchor-point.connect-right::before {
+        content: '';
+        inline-size: 100%;
+        block-size: 1px;
+    }
+
+    .background-anchor-point.connect-down::after {
+        content: '';
+        inline-size: 1px;
+        block-size: 100%;
+    }
+
+    .background-anchor-target {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+    }
+
+    .background-anchor-point :deep(.p-radiobutton) {
+        z-index: 2;
+    }
+
+    .background-anchor-field:not(:disabled) .background-anchor-target {
+        cursor: pointer;
+    }
+
     .tools-select-head {
         display: flex;
         align-items: center;
@@ -1398,13 +1482,6 @@
 
     :deep(.tools-select .p-select-label) {
         font-size: 0.95rem;
-    }
-
-    .tools-setting-description {
-        padding: 0 0.1rem;
-        font-size: 0.78rem;
-        line-height: 1.35;
-        color: rgba(255, 255, 255, 0.55);
     }
 
     .motion-rate-track {
@@ -1479,22 +1556,6 @@
         flex-shrink: 0;
     }
 
-    .tools-hint {
-        margin-left: auto;
-        font-size: 0.65rem;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.5);
-        background: rgba(255, 255, 255, 0.08);
-        padding: 0.2rem 0.45rem;
-        border-radius: 4px;
-        font-family: monospace;
-        letter-spacing: 0.02em;
-    }
-
-    .tools-toggle-hint {
-        margin-left: 0;
-    }
-
     .tools-slider-block {
         display: flex;
         flex-direction: column;
@@ -1523,10 +1584,6 @@
         font-size: 1.1rem;
         line-height: 1;
         opacity: 0.85;
-    }
-
-    .tools-slider-hint {
-        margin-left: 0;
     }
 
     .tools-range-slider {

@@ -5,6 +5,27 @@ import { serializeDrawingPaths, inflateDrawingPaths } from '../../modules/shared
 /** Owns the capture/restore boundary, including transactional GPU texture loading. */
 export function useScenePreset(ctx, { textures, ribbons, renderLoop, updateBackground, background }) {
     const managers = () => ctx.tileManagers.value.length ? ctx.tileManagers.value : [ctx.tileManager.value];
+
+    function captureCamera() {
+        const camera = ctx.camera.value;
+        const cinematic = ctx.cinematicCamera.getInstance();
+        return {
+            position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), up: camera.up.toArray(),
+            target: ctx.controls.value.target.toArray(), fov: camera.fov,
+            cinematic: { rois: (cinematic?.getROIs() || []).map(roi => ({ position: roi.position.toArray(), target: roi.target.toArray(), fov: roi.fov })),
+                minSpeedRatio: cinematic?.minSpeedRatio, dwellRadiusFraction: cinematic?.dwellRadiusFraction, microMotionEnabled: cinematic?.microMotionEnabled },
+            motion: ctx.cameraMotion.getTrack()?.toJSON() || null,
+        };
+    }
+
+    function capturePlayback() {
+        return {
+            time: renderLoop.getArtworkTime(),
+            backgroundLayerProgress: background?.getLayerProgress?.() ?? null,
+            motion: ctx.viewerMotion?.captureSnapshot?.() || null,
+        };
+    }
+
     function captureScene({ kind = 'gesture', title = '', source = null, audio = null, textureAssignments = [], includeAssets = true } = {}) {
         const series = ctx.ribbonSeries.value;
         const camera = ctx.camera.value;
@@ -31,7 +52,6 @@ export function useScenePreset(ctx, { textures, ribbons, renderLoop, updateBackg
                 tileCount: count, tileResolution: manager.currentTextureSet?.tile_resolution || manager.tileResolution || 512,
                 layerCount: manager.getLayerCount() || 1, variant: manager.variant };
         });
-        const cinematic = ctx.cinematicCamera.getInstance();
         const scene = normalizeScenePreset({
             schemaVersion: SCENE_PRESET_VERSION,
             geometry: { paths: serializeDrawingPaths(series.sourcePathsPoints), kind, title,
@@ -42,16 +62,12 @@ export function useScenePreset(ctx, { textures, ribbons, renderLoop, updateBackg
                 procedural: series.proceduralSource ? { type: series.proceduralSource.type, settings: series.proceduralSource.settings,
                     baseTimeMs: series.proceduralSource.runtimeState?.baseTimeMs } : null },
             artwork: ctx.app.getArtworkSettingsSnapshot(), textures: manifest,
-            camera: { position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), up: camera.up.toArray(),
-                target: ctx.controls.value.target.toArray(), fov: camera.fov,
-                cinematic: { rois: (cinematic?.getROIs() || []).map(roi => ({ position: roi.position.toArray(), target: roi.target.toArray(), fov: roi.fov })),
-                    minSpeedRatio: cinematic?.minSpeedRatio, dwellRadiusFraction: cinematic?.dwellRadiusFraction, microMotionEnabled: cinematic?.microMotionEnabled },
-                motion: ctx.cameraMotion.getTrack()?.toJSON() || null },
-            animation: { time: renderLoop.getArtworkTime(), backgroundLayerProgress: background?.getLayerProgress?.() ?? null,
+            camera: captureCamera(),
+            animation: { ...capturePlayback(),
                 textures: active.map(manager => ({
                 layerProgress: manager.getLayerCycleProgress(), flowOffset: manager.flowOffset, tileFlowOffset: manager.tileFlowOffset,
                 filmstripOffset: manager.sharedFilmstripOffsetUniform.value,
-            })), motion: ctx.viewerMotion?.captureSnapshot?.() || null }, audio,
+                })) }, audio,
         });
         return { scene, uploads };
     }
@@ -76,7 +92,12 @@ export function useScenePreset(ctx, { textures, ribbons, renderLoop, updateBackg
 
     async function restoreScene(input, textureEntries, onProgress = null, { backgroundPresetId = '' } = {}) {
         const scene = normalizeScenePreset(input);
-        const previous = captureScene({ includeAssets: false }).scene;
+        if (ctx.cameraMotion.isRecording.value) throw new Error('Finish recording camera motion before opening a preset.');
+        const previous = {
+            artwork: ctx.app.getArtworkSettingsSnapshot(),
+            camera: captureCamera(),
+            animation: capturePlayback(),
+        };
         // Decode every tile in separate managers before touching the working scene.
         const prepared = await textures.stagePresetTextures(textureEntries, scene.artwork, onProgress);
         onProgress?.('applying', 0, 3);
@@ -142,7 +163,8 @@ export function useScenePreset(ctx, { textures, ribbons, renderLoop, updateBackg
             ctx.app.mobiusSettings = old.mobiusSettings;
             await nextTick();
             renderLoop.setArtworkTime(old.snapshot.animation.time);
-            await updateBackground({ allowMissingImage: true });
+            if (old.manager) await updateBackground({ allowMissingImage: true });
+            else background?.disposeBackground();
             restoreCamera(old.snapshot.camera);
             ctx.viewerMotion?.restoreSnapshot?.(old.snapshot.animation.motion);
             background?.restoreLayerProgress?.(old.snapshot.animation.backgroundLayerProgress, old.snapshot.animation.time);

@@ -130,7 +130,7 @@
                             :aria-describedby="getInputId('smooth-svg-nodes-hint')"
                         />
                     </div>
-                    <div class="tools-hint" :id="getInputId('smooth-svg-nodes-hint')">
+                    <div class="tools-slider-note" :id="getInputId('smooth-svg-nodes-hint')">
                         Connect SVG nodes with a smooth curve, replacing sharp corners.
                     </div>
                 </div>
@@ -143,7 +143,7 @@
                             :aria-describedby="getInputId('grid-repeat-hint')"
                         />
                     </div>
-                    <div class="tools-hint tools-surface-hint" :id="getInputId('grid-repeat-hint')">
+                    <div class="tools-slider-note" :id="getInputId('grid-repeat-hint')">
                         Repeat the artwork before projection. The grid grows around its centre.
                     </div>
                     <div v-if="app.gridRepeatEnabled" class="tools-geometry-details">
@@ -213,23 +213,23 @@
                                 @focusout="commitGridSpacing('gridRepeatRowSpacing')"
                             />
                         </div>
-                        <div class="tools-hint tools-surface-hint" :id="getInputId('grid-spacing-hint')">
+                        <div class="tools-slider-note" :id="getInputId('grid-spacing-hint')">
                             Gap between artwork bounds, in base ribbon widths. Negative values overlap copies; zero removes the extra gap.
                         </div>
                         <div class="tools-toggle-row">
                             <label class="tools-toggle-main" :for="getInputId('grid-checkerboard')">Checkerboard</label>
                             <ToggleSwitch :inputId="getInputId('grid-checkerboard')" v-model="checkerboardModel" />
                         </div>
-                        <div class="tools-hint tools-surface-hint">Flip alternating cells horizontally in both rows and columns.</div>
+                        <div class="tools-slider-note">Flip alternating cells horizontally in both rows and columns.</div>
                     </div>
-                    <div v-if="app.gridRepeatError" role="alert" class="tools-hint tools-surface-hint">{{ app.gridRepeatError }}</div>
+                    <div v-if="app.gridRepeatError" role="alert" class="tools-slider-note">{{ app.gridRepeatError }}</div>
                 </div>
             </div>
         </div>
 
         <div v-show="show3d" class="tools-section">
             <div class="tools-section-label">3D Geometry</div>
-            <div v-if="app.proceduralPathMode === 'mobius'" class="tools-hint tools-surface-hint">
+            <div v-if="app.proceduralPathMode === 'mobius'" class="tools-slider-note">
                 Use the Möbius panel to change radius, width, handedness, and twist phase.
                 Caps, tube, helix, grid repeat, projection, and undulation are disabled to keep the band closed.
             </div>
@@ -307,7 +307,7 @@
                             @input="app.setTubeTextureJoinOffsetDegrees(parseInt($event.target.value, 10))"
                         />
                     </div>
-                    <div class="tools-hint tools-surface-hint">Texture wraps twice with mirrored seams. Tube ends are
+                    <div class="tools-slider-note">Texture wraps twice with mirrored seams. Tube ends are
                         open.</div>
                 </div>
 
@@ -337,7 +337,7 @@
                             <span>Spherical Projection</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ sphericalProjectionModel ? 'On' : 'Off'
+                            <span class="tools-slider-note">{{ sphericalProjectionModel ? 'On' : 'Off'
                                 }}</span>
                             <ToggleSwitch
                                 :inputId="getInputId('spherical-projection')"
@@ -391,7 +391,7 @@
                             <span>Double Helix</span>
                         </label>
                         <div class="tools-toggle-control">
-                            <span class="tools-hint tools-toggle-hint">{{ doubleHelixModel ? 'On' : 'Off' }}</span>
+                            <span class="tools-slider-note">{{ doubleHelixModel ? 'On' : 'Off' }}</span>
                             <ToggleSwitch
                                 :inputId="getInputId('double-helix')"
                                 v-model="doubleHelixModel"
@@ -455,7 +455,7 @@
                         <span>Adaptive Corner Narrowing</span>
                     </label>
                     <div class="tools-toggle-control">
-                        <span class="tools-hint tools-toggle-hint">{{ app.helixEnabled ? 'Flat only' : 'EXP' }}</span>
+                        <span class="tools-slider-note">{{ app.helixEnabled ? 'Flat only' : 'EXP' }}</span>
                         <ToggleSwitch
                             :inputId="getInputId('corner-narrowing')"
                             v-model="cornerNarrowingModel"
@@ -545,26 +545,8 @@
         flex-shrink: 0;
     }
 
-    .tools-hint {
-        margin-left: auto;
-        font-size: 0.65rem;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.5);
-        background: rgba(255, 255, 255, 0.08);
-        padding: 0.2rem 0.45rem;
-        border-radius: 4px;
-        font-family: monospace;
-        letter-spacing: 0.02em;
-    }
-
-    .tools-toggle-hint {
-        margin-left: 0;
-    }
-
-    .tools-surface-hint {
+    div.tools-slider-note {
         margin: 0.25rem 0.75rem 0.75rem;
-        line-height: 1.4;
-        white-space: normal;
     }
 
     .tools-latitude-range {

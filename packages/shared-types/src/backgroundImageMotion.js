@@ -20,6 +20,13 @@ export const DEFAULT_BACKGROUND_IMAGE_MOTION = Object.freeze({
     endZoom: 1,
 });
 
+export function resolveBackgroundImagePosition(position, legacyVerticalAlignment) {
+    if (Object.hasOwn(BACKGROUND_IMAGE_POSITIONS, position)) return position;
+    if (legacyVerticalAlignment === 0) return 'topCenter';
+    if (legacyVerticalAlignment === 1) return 'bottomCenter';
+    return 'center';
+}
+
 export function normalizeBackgroundImageMotion(value) {
     const defaults = DEFAULT_BACKGROUND_IMAGE_MOTION;
     const position = (key) => Object.hasOwn(BACKGROUND_IMAGE_POSITIONS, value?.[key]) ? value[key] : defaults[key];

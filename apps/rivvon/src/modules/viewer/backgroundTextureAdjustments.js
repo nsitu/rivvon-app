@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BLEND_MODES_GLSL, createBlendNode } from './blendModes.js';
 import { getBlendModeIndex, normalizeBlendStrength } from '../../../../../packages/shared-types/src/blendModes.js';
-import { BACKGROUND_IMAGE_POSITIONS } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
+import { BACKGROUND_IMAGE_POSITIONS, resolveBackgroundImagePosition } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
 import { createGradientMapLut, serializeGradientMapStops, GRADIENT_MAP_LUT_SIZE, normalizeGradientMapMix } from './gradientMap.js';
 import { getBackgroundImageCoverZoom, getBackgroundTextureCoverScale, normalizeBackgroundImageZoom, normalizeBackgroundTextureVerticalAlignment } from './backgroundTextures.js';
 
@@ -87,10 +87,10 @@ export function createBackgroundTextureAdjustments(app, sourceTexture = null, { 
             scale.multiplyScalar(lerp(startScale, endScale, motionWeight));
         } else {
             if (coverZoom && zoom > coverZoom) scale.multiplyScalar(coverZoom / zoom);
-            const alignment = normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment);
-            // Image UVs run from bottom to top. 0% selects the top crop, 100% the bottom.
-            const anchor = isVideo ? null : BACKGROUND_IMAGE_POSITIONS[motion?.staticPosition]?.uv;
-            offset.set((1 - scale.x) * (anchor?.[0] ?? 0.5), (1 - scale.y) * (anchor?.[1] ?? (1 - alignment)));
+            const [x, y] = isVideo
+                ? [0.5, 1 - normalizeBackgroundTextureVerticalAlignment(app.backgroundTextureVerticalAlignment)]
+                : BACKGROUND_IMAGE_POSITIONS[resolveBackgroundImagePosition(motion?.staticPosition, app.backgroundTextureVerticalAlignment)].uv;
+            offset.set((1 - scale.x) * x, (1 - scale.y) * y);
         }
         uniforms.uStaticTextureContrast.value = normalizeAmount(app.backgroundTextureContrast);
         uniforms.uStaticTextureSaturation.value = normalizeAmount(app.backgroundTextureSaturation);

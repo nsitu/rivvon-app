@@ -46,7 +46,7 @@
                 >
                     <span class="material-symbols-outlined">center_focus_strong</span>
                     <span>Capture View</span>
-                    <span class="tools-hint">C</span>
+                    <span class="tools-slider-note">C</span>
                 </Button>
 
                 <Button
@@ -57,7 +57,7 @@
                 >
                     <span class="material-symbols-outlined">{{ props.cinematicPlaying ? 'stop' : 'theaters' }}</span>
                     <span>{{ props.cinematicPlaying ? 'Stop Cinematic' : 'Play Cinematic' }}</span>
-                    <span class="tools-hint">P</span>
+                    <span class="tools-slider-note">P</span>
                 </Button>
 
                 <Button
@@ -71,7 +71,7 @@
                     <span class="material-symbols-outlined">delete_sweep</span>
                     <span>Clear Views</span>
                     <span class="tools-badge">{{ props.cinematicRoiCount }}</span>
-                    <span class="tools-hint">X</span>
+                    <span class="tools-slider-note">X</span>
                 </Button>
             </div>
         </div>
@@ -81,18 +81,6 @@
 <style scoped>
     .cinematic-camera-controls {
         width: 100%;
-    }
-
-    .tools-hint {
-        margin-left: auto;
-        font-size: 0.65rem;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.5);
-        background: rgba(255, 255, 255, 0.08);
-        padding: 0.2rem 0.45rem;
-        border-radius: 4px;
-        font-family: monospace;
-        letter-spacing: 0.02em;
     }
 
     .tools-badge {

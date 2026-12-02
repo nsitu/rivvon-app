@@ -25,10 +25,38 @@ function harness() {
     const deps = { textures: { stagePresetTextures: vi.fn(async () => staged) },
         ribbons: { createRibbonSeries: vi.fn(async () => { ctx.ribbonSeries.value = series(); }) },
         renderLoop: { getArtworkTime: () => 42, setArtworkTime: vi.fn(), pauseRenderLoop: vi.fn(), resumeRenderLoop: vi.fn() },
-        updateBackground: vi.fn(async () => {}) };
+        updateBackground: vi.fn(async () => {}), background: { disposeBackground: vi.fn() } };
     return { ctx, deps, staged, oldManager, oldSeries, engine: useScenePreset(ctx, deps) };
 }
 describe('scene restoration boundary', () => {
+    it('opens a linked preset in a viewer with no ribbon or texture loaded', async () => {
+        const h = harness();
+        const snapshot = h.engine.captureScene({ includeAssets: false }).scene;
+        h.ctx.ribbonSeries.value = null;
+        h.ctx.tileManager.value = null;
+
+        await h.engine.restoreScene(snapshot, []);
+
+        expect(h.ctx.ribbonSeries.value).toBeTruthy();
+        expect(h.ctx.tileManager.value).toBe(h.staged[0]);
+    });
+    it('restores the empty startup state if applying a linked preset fails', async () => {
+        const h = harness();
+        const snapshot = h.engine.captureScene({ includeAssets: false }).scene;
+        snapshot.artwork.contrast = 1.8;
+        h.ctx.ribbonSeries.value = null;
+        h.ctx.tileManager.value = null;
+        h.deps.updateBackground.mockRejectedValueOnce(new Error('Background unavailable'));
+
+        await expect(h.engine.restoreScene(snapshot, [])).rejects.toThrow('Background unavailable');
+
+        expect(h.ctx.app.contrast).toBe(1);
+        expect(h.ctx.ribbonSeries.value).toBeNull();
+        expect(h.ctx.tileManager.value).toBeNull();
+        expect(h.deps.background.disposeBackground).toHaveBeenCalledOnce();
+        expect(h.staged.every(manager => manager.dispose.mock.calls.length === 1)).toBe(true);
+        expect(h.deps.renderLoop.resumeRenderLoop).toHaveBeenCalledOnce();
+    });
     it('restores the original image grant and scene when a preset background fails to load', async () => {
         const h = harness();
         h.ctx.app.backgroundImagePresetId = 'original-grant';
