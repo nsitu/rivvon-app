@@ -1,12 +1,17 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
+import Dialog from 'primevue/dialog';
 import ScrollPanel from 'primevue/scrollpanel';
 import PanelActionBar from '../components/shared/PanelActionBar.vue';
 import ChromeButton from '../components/shared/ChromeButton.vue';
-import { fetchAudio } from '../services/audioService.js';
+import AudioCaptionField from '../components/viewer/AudioCaptionField.vue';
+import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
+import { fetchAudio, updateAudioPublication } from '../services/audioService.js';
+import { formatAudioCaptions, getActiveCaption, parseAudioCaptions } from '../modules/viewer/audioCaptions.js';
 import { getAudioPlaybackUrl } from '../modules/viewer/audioPlayback.js';
+import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
 
 const route = useRoute();
 const emit = defineEmits(['request-use-audio']);
@@ -16,6 +21,14 @@ const isLoading = ref(true);
 const error = ref('');
 const copied = ref(false);
 const audioElement = ref(null);
+const viewerAudio = inject(VIEWER_AUDIO_KEY, null);
+const currentTime = ref(0);
+const captionsEnabled = ref(true);
+const editingCaptions = ref(false);
+const savingCaptions = ref(false);
+const transcript = ref('');
+const captionError = ref('');
+const activeCaption = computed(() => captionsEnabled.value ? getActiveCaption(audio.value?.captions, currentTime.value) : '');
 const playbackUrl = computed(() => getAudioPlaybackUrl(audio.value?.playback_url));
 
 function formatDuration(seconds) {
@@ -28,16 +41,46 @@ function formatFileSize(bytes) {
     return value >= 1024 * 1024 ? `${(value / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(value / 1024))} KB`;
 }
 
-async function loadAudio() {
+async function loadAudio(id, _previousId, onCleanup) {
+    let active = true;
+    onCleanup(() => { active = false; });
     isLoading.value = true;
     error.value = '';
+    currentTime.value = 0;
+    editingCaptions.value = false;
     try {
-        const response = await fetchAudio(route.params.audioId);
-        audio.value = response.audio;
+        const response = await fetchAudio(id);
+        if (active) audio.value = response.audio;
     } catch (loadError) {
-        error.value = loadError?.message || 'Unable to load this audio.';
+        if (active) error.value = loadError?.message || 'Unable to load this audio.';
     } finally {
-        isLoading.value = false;
+        if (active) isLoading.value = false;
+    }
+}
+
+function editCaptions() {
+    audioElement.value?.pause();
+    transcript.value = formatAudioCaptions(audio.value.captions);
+    captionError.value = '';
+    editingCaptions.value = true;
+}
+
+async function saveCaptions() {
+    if (savingCaptions.value) return;
+    const { id, duration } = audio.value;
+    savingCaptions.value = true;
+    try {
+        const captions = parseAudioCaptions(transcript.value, duration);
+        const result = await updateAudioPublication(id, { captions });
+        viewerAudio?.setTrackCaptions(id, result.captions);
+        if (route.params.audioId === id) {
+            audio.value.captions = result.captions;
+            editingCaptions.value = false;
+        }
+    } catch (failure) {
+        if (route.params.audioId === id) captionError.value = failure.message;
+    } finally {
+        savingCaptions.value = false;
     }
 }
 
@@ -56,8 +99,8 @@ function useInViewer() {
     emit('request-use-audio', audio.value);
 }
 
-watch(() => route.params.audioId, loadAudio);
-onMounted(loadAudio);
+watch(() => route.params.audioId, loadAudio, { immediate: true });
+watch(transcript, () => { captionError.value = ''; });
 onBeforeUnmount(() => audioElement.value?.pause());
 </script>
 
@@ -82,11 +125,18 @@ onBeforeUnmount(() => audioElement.value?.pause());
                 <div class="audio-player-art"><span class="material-symbols-outlined">equalizer</span></div>
                 <h1>{{ audio.name }}</h1>
                 <p class="audio-player-meta">{{ formatDuration(audio.duration) }} · {{ formatFileSize(audio.file_size) }} · {{ audio.channel_count }} channel{{ audio.channel_count === 1 ? '' : 's' }}</p>
-                <audio ref="audioElement" :src="playbackUrl" crossorigin="anonymous" controls autoplay preload="metadata"></audio>
+                <audio ref="audioElement" :src="playbackUrl" crossorigin="anonymous" controls autoplay preload="metadata"
+                    @timeupdate="currentTime = $event.target.currentTime" @seeking="currentTime = $event.target.currentTime"></audio>
+                <AudioCaptionText :text="activeCaption" />
                 <div class="audio-player-actions rivvon-action-row">
                     <Button type="button" @click="useInViewer"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Use in viewer</Button>
                     <Button type="button" @click="copyLink"><span class="material-symbols-outlined">link</span>{{ copied ? 'Copied' : 'Copy Link' }}</Button>
                     <a :href="playbackUrl" :download="`${audio.name}.mp4`"><span class="material-symbols-outlined">download</span>Download</a>
+                    <Button v-if="audio.captions?.length" type="button" severity="secondary" variant="outlined"
+                        @click="captionsEnabled = !captionsEnabled">{{ captionsEnabled ? 'Hide captions' : 'Show captions' }}</Button>
+                    <Button type="button" severity="secondary" variant="outlined" :disabled="savingCaptions" @click="editCaptions">
+                        {{ audio.captions?.length ? 'Edit captions' : 'Add captions' }}
+                    </Button>
                 </div>
             </article>
             </ScrollPanel>
@@ -94,6 +144,17 @@ onBeforeUnmount(() => audioElement.value?.pause());
                 <Button type="button" severity="secondary" @click="router.push({ name: 'audio-library' })">Done</Button>
             </PanelActionBar>
         </div>
+        <Dialog v-model:visible="editingCaptions" modal header="Edit audio captions" :style="{ width: 'min(36rem, 92vw)' }"
+            :closable="!savingCaptions" :close-on-escape="!savingCaptions">
+            <form id="audio-captions-form" @submit.prevent="saveCaptions">
+                <AudioCaptionField v-model="transcript" timeline="the saved track"
+                    :disabled="savingCaptions" :error="captionError" />
+            </form>
+            <template #footer>
+                <Button type="button" severity="secondary" variant="text" :disabled="savingCaptions" @click="editingCaptions = false">Cancel</Button>
+                <Button type="submit" form="audio-captions-form" :loading="savingCaptions">Save captions</Button>
+            </template>
+        </Dialog>
     </main>
 </template>
 

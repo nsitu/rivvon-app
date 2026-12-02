@@ -30,6 +30,25 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('pooled SDR canvas export', () => {
+    it('paints captions before reading pixels for the software encoder', async () => {
+        Object.assign(context, {
+            save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(), fillText: vi.fn(),
+            measureText: (text) => ({ width: text.length * 8 }),
+        });
+        const read = context.getImageData;
+        context.getImageData = vi.fn(() => {
+            expect(context.fillText).toHaveBeenCalledWith('Hello', 0, expect.any(Number));
+            return read();
+        });
+        const writer = await createSdrVideoExport({}, {
+            width: 320, height: 240, logoOverlayEnabled: false,
+            yuvConversion: 'cpu', captionAt: () => 'Hello',
+        });
+        await writer.add(0);
+        expect(context.getImageData).toHaveBeenCalledOnce();
+        writer.dispose();
+    });
+
     it('forwards x264 CRF and its speed preset independently of QP or bitrate', async () => {
         const reports = vi.fn();
         const writer = await createSdrVideoExport({}, { width: 2, height: 2, bitrateMode: 'crf', crf: 23.5, encoderPreset: 'fast',

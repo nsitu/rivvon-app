@@ -90,6 +90,27 @@ describe('encoder selection and final reports', () => {
         await writer.dispose();
     });
 
+    it('paints active captions into the same canvas the encoder reads', async () => {
+        const context = {
+            clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+            translate: vi.fn(), scale: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
+            measureText: (text) => ({ width: text.length * 8 }),
+        };
+        const compositor = { getContext: () => context };
+        vi.stubGlobal('document', { createElement: () => compositor });
+        const writer = await createCanvasVideoExport({}, {
+            ...options, captionAt: (time) => time < 0.5 ? 'Hello' : '',
+        });
+        const source = mocks.sources[0];
+        expect(source.canvas).toBe(compositor);
+        source.add.mockImplementationOnce(() => expect(context.fillText).toHaveBeenCalledWith('Hello', 0, expect.any(Number)));
+        await writer.add(0, 1 / 30);
+        await writer.add(0.5, 1 / 30);
+        expect(context.clearRect).toHaveBeenCalledTimes(2);
+        expect(context.fillText).toHaveBeenCalledOnce();
+        await writer.dispose();
+    });
+
     it.each(['ffmpeg', 'webcodecs'])('starts preflight timing after %s initialization', async encodingMethod => {
         const ready = vi.fn();
         const writer = await createCanvasVideoExport({}, { ...options, encodingMethod, onEncodingReady: ready });

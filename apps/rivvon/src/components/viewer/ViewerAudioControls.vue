@@ -4,11 +4,16 @@ import Button from 'primevue/button';
 import Slider from 'primevue/slider';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AudioReactiveSettings from './AudioReactiveSettings.vue';
+import AudioCaptionText from './AudioCaptionText.vue';
+import { getActiveCaption } from '../../modules/viewer/audioCaptions.js';
 
 const props = defineProps({ audio: { type: Object, required: true } });
 const expanded = ref(false);
+const captionsEnabled = ref(true);
 const state = computed(() => props.audio.state);
 const microphoneSelected = computed(() => state.value.microphoneActive || state.value.microphonePending);
+const activeCaption = computed(() => !microphoneSelected.value && !state.value.blocked && captionsEnabled.value
+    ? getActiveCaption(state.value.track?.captions, state.value.currentTime) : '');
 const seekPosition = computed({ get: () => state.value.currentTime, set: (value) => props.audio.seek(value) });
 const volume = computed({ get: () => Math.round(state.value.volume * 100), set: (value) => props.audio.setVolume(value / 100) });
 const looping = computed({ get: () => state.value.loop, set: (value) => props.audio.setLoop(value) });
@@ -49,6 +54,7 @@ function formatTime(seconds) {
         </div>
         <Slider v-if="!microphoneSelected" v-model="seekPosition" :min="0" :max="Math.max(1, state.duration)" :step="0.1"
             :disabled="!state.duration || state.blocked" aria-label="Audio position" class="audio-seek" />
+        <AudioCaptionText :text="activeCaption" />
         <p v-if="!microphoneSelected && state.error" class="audio-message audio-error" role="alert">{{ state.error }}</p>
         <p v-if="state.blocked" class="audio-message" role="status">Audio paused while the viewer is busy.</p>
         <div v-if="expanded" id="viewer-audio-settings" class="audio-settings">
@@ -65,6 +71,10 @@ function formatTime(seconds) {
             <div v-if="!microphoneSelected" class="audio-toggle-row">
                 <label for="viewer-audio-loop">Loop track</label>
                 <ToggleSwitch v-model="looping" input-id="viewer-audio-loop" />
+            </div>
+            <div v-if="!microphoneSelected && state.track?.captions?.length" class="audio-toggle-row">
+                <label for="viewer-audio-captions">Captions</label>
+                <ToggleSwitch v-model="captionsEnabled" input-id="viewer-audio-captions" />
             </div>
             <AudioReactiveSettings :audio="audio" />
         </div>

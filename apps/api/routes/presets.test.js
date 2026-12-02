@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { presetRoutes } from './presets';
 import { uploadRoutes } from './upload';
 import { audioUploadRoutes } from './audioUpload';
+import { audioRoutes } from './audios';
 import { createSessionToken } from '../utils/session';
 import { prepareMediaDeletion } from '../utils/presetDependencies';
 
@@ -141,6 +142,37 @@ describe('stored scene presets and referenced media', () => {
         const id = (await created.json()).preset.id;
         expect((await presetRoutes.request(`/${id}/complete`, { method: 'POST', headers }, env)).status).toBe(409);
         expect((await presetRoutes.request(`/${id}`, { headers }, env)).status).toBe(404);
+    });
+
+    it('edits captions on an existing soundtrack and serves them through its authorized audio and preset routes', async () => {
+        const patch = (captions, userHeaders = headers) =>
+            audioUploadRoutes.request('/audio', { ...json({ captions }, userHeaders), method: 'PATCH' }, env);
+        const readAudio = () => audioRoutes.request('/audio', { headers }, env).then(response => response.json());
+        const strangerHeaders = { Cookie: `session=${await createSessionToken(other, env.SESSION_SECRET)}` };
+        const captions = [{ start: 0.25, end: 0.75, text: 'Come on in.' }];
+        const id = await save('unlisted', { ...scene(), audio: { assetId: 'audio', loop: true } });
+        expect((await readAudio()).audio.captions).toEqual([]);
+        expect((await patch(captions, strangerHeaders)).status).toBe(403);
+        expect((await patch([{ ...captions[0], end: 1.25 }])).status).toBe(400);
+        expect((await patch(captions)).status).toBe(200);
+        expect((await readAudio()).audio).toMatchObject({ name: 'Audio', captions });
+        const saved = await presetRoutes.request(`/${id}`, {}, env).then(response => response.json());
+        expect(saved.audio.captions).toEqual(captions);
+        expect((await patch([])).status).toBe(200);
+        expect((await readAudio()).audio.captions).toEqual([]);
+    });
+
+    it('stores normalized captions with a new soundtrack publication', async () => {
+        Object.assign(env, { R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test', R2_SECRET_ACCESS_KEY: 'test' });
+        const captions = [{ start: 0.5, end: 1, text: ' Ending ' }, { start: 0, end: 0.5, text: 'Start' }];
+        const response = await audioUploadRoutes.request('/', json({
+            name: 'Captioned audio', mimeType: 'audio/mp4', duration: 1, sampleRate: 48000,
+            channelCount: 2, fileSize: 1000, captions,
+        }), env);
+        expect(response.status).toBe(201);
+        const { audioId } = await response.json();
+        const { captions_json } = sqlite.prepare('SELECT captions_json FROM audio_assets WHERE id = ?').get(audioId);
+        expect(JSON.parse(captions_json)).toEqual([captions[1], { ...captions[0], text: 'Ending' }]);
     });
 
     it.each(['texture', 'audio'])('requires explicit reviewed preset IDs before deleting %s', async kind => {

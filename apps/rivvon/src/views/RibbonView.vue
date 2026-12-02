@@ -3681,6 +3681,7 @@
                 backgroundInterpolation: settings.backgroundInterpolation,
                 audioTrackId: settings.audioTrackId,
                 audioLoop: settings.audioLoop,
+                audioCaptions: settings.audioCaptions,
                 audioSensitivity: settings.audioSensitivity,
                 audioZoomAmount: settings.audioZoomAmount,
                 quality: settings.quality,

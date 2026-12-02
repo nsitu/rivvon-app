@@ -59,6 +59,25 @@ describe('scene video export timing and restoration', () => {
         }
     });
 
+    it.each([true, false])('passes captions to the encoder only when enabled (%s)', async audioCaptions => {
+        const { ctx, exporter } = fixture();
+        ctx.audio.state = { track: { id: 'track', playback_url: '/track.m4a', duration: 2,
+            captions: [{ start: 0, end: 0.5, text: 'Hello' }] } };
+        prepareVideoExportAudio.mockImplementationOnce(async (_track, options) => {
+            options.onSourceDuration?.(2.1);
+            return {};
+        });
+
+        await exporter.exportVideo({ duration: 4, fps: 10, audioTrackId: 'track', audioLoop: true, audioCaptions });
+        const { captionAt } = createCanvasVideoExport.mock.calls[0][1];
+        if (audioCaptions) {
+            expect(captionAt(2)).toBe('');
+            expect(captionAt(2.1)).toBe('Hello');
+        } else {
+            expect(captionAt).toBeUndefined();
+        }
+    });
+
     it('draws the logo after the scene and before encoding each frame, then disposes the pass', async () => {
         const { ctx, deps, writer, exporter } = fixture();
         const events = [];

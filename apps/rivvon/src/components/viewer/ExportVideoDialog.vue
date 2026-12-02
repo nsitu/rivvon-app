@@ -67,6 +67,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const yuvConversion = ref('gpu');
     const exportMode = ref('ribbons');
     const includeSoundtrack = ref(true);
+    const includeCaptions = ref(true);
     const soundtrackLoops = ref(true);
     const soundtrackPlaybackOptions = [
         { label: 'Play once', value: false },
@@ -412,6 +413,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         if (!visible) return;
         const settings = props.initialSettings;
         soundtrackLoops.value = settings?.audioLoop ?? viewerAudio?.state.loop ?? true;
+        includeCaptions.value = settings?.audioCaptions ?? true;
         if (settings?.format) format.value = settings.format;
         if (settings?.format) videoCodec.value = settings.videoCodec ?? (settings.format === 'webm' ? 'vp9' : 'avc');
         if (settings?.encodingMethod) encodingMethod.value = settings.encodingMethod;
@@ -473,6 +475,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         yuvConversion,
         exportMode,
         includeSoundtrack,
+        includeCaptions,
         soundtrackLoops,
         () => viewerAudio?.state.track?.id,
         () => viewerAudio?.state.reactiveEnabled,
@@ -555,6 +558,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             customDuration: customDuration.value,
             loopCount: cycleCount.value,
             audioLoop: soundtrackLoops.value,
+            audioCaptions: includeCaptions.value,
             bitrateMode: bitrateMode.value,
             bitrate: bitrateMbps.value == null ? null : Math.round(bitrateMbps.value * 1_000_000),
             quality: basicQualityLevel.value,
@@ -593,6 +597,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             ...(soundtrackEnabled.value ? {
                 audioTrackId: soundtrackTrack.value.id,
                 audioLoop: soundtrackLoops.value,
+                audioCaptions: Boolean(includeCaptions.value && soundtrackTrack.value.captions?.length),
                 audioZoomAmount: viewerAudio.state.reactiveEnabled ? viewerAudio.state.amount : 0,
                 audioSensitivity: viewerAudio.state.reactiveEnabled ? viewerAudio.state.sensitivity : 0,
             } : {}),
@@ -653,6 +658,10 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                                 <template v-if="viewerAudio.state.reactiveEnabled && viewerAudio.state.amount > 0">
                                     Audio reactive zoom fades in at the start and out at the end.
                                 </template>
+                            </div>
+                            <div v-if="soundtrackTrack.captions?.length" class="duration-option">
+                                <Checkbox v-model="includeCaptions" binary :disabled="isEncoding" input-id="export-audio-captions" />
+                                <label for="export-audio-captions">Burn captions into video</label>
                             </div>
                         </template>
                     </div>

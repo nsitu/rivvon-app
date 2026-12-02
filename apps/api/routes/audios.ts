@@ -8,7 +8,7 @@ const AUDIO_COLUMNS = `
     a.mime_type, a.format, a.duration, a.source_duration, a.source_trim_start,
     a.source_trim_end, a.playback_rate, a.pitch_mode, a.sample_rate, a.channel_count,
     a.file_size, a.storage_provider, a.playback_url, a.status, a.is_public,
-    a.created_at, a.updated_at,
+    a.created_at, a.updated_at, a.captions_json,
     u.name AS owner_name, u.picture AS owner_picture
 `;
 
@@ -23,7 +23,8 @@ function parseOffset(value: string | undefined) {
 }
 
 function serializeAudio(row: Record<string, any>) {
-    return { ...row, is_public: Boolean(row.is_public) };
+    const { captions_json, ...asset } = row;
+    return { ...asset, is_public: Boolean(row.is_public), captions: JSON.parse(captions_json ?? '[]') };
 }
 
 export const audioRoutes = new Hono<AppEnv>();

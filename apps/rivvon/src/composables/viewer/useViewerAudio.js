@@ -85,7 +85,7 @@ export function createViewerAudioController({
         on('pause', () => { state.playing = false; state.buffering = false; resetSignal(); });
         on('ended', () => { state.playing = false; resetSignal(); syncTransport(); });
         on('waiting', () => { state.buffering = true; resetSignal(); });
-        on('seeking', resetSignal);
+        on('seeking', () => { resetSignal(); syncTransport(); });
         on('timeupdate', syncTransport);
         on('loadedmetadata', syncTransport);
         on('durationchange', syncTransport);
@@ -210,7 +210,8 @@ export function createViewerAudioController({
             return;
         }
         state.track = { id: track.id, name: track.name, playback_url: track.playback_url,
-            channel_count: track.channel_count, sourcePresetId: track.sourcePresetId };
+            channel_count: track.channel_count, duration: track.duration, sourcePresetId: track.sourcePresetId,
+            captions: track.captions ?? [] };
         state.duration = Math.max(0, Number(track.duration) || 0);
         state.currentTime = 0;
         state.analysisError = '';
@@ -341,6 +342,7 @@ export function createViewerAudioController({
     }
 
     function tick(now) {
+        if (state.playing && state.track?.captions.length) syncTransport();
         const delta = lastTick === null ? 1 / 60 : Math.max(0, (now - lastTick) / 1000);
         lastTick = now;
         let target = 0;
@@ -392,7 +394,11 @@ export function createViewerAudioController({
         media = null;
     }
 
-    return { state, activate, play, pause, seek, remove, dispose, tick, setVolume, setMuted,
+    function setTrackCaptions(id, captions) {
+        if (state.track?.id === id) state.track.captions = captions;
+    }
+
+    return { state, activate, play, pause, seek, remove, dispose, tick, setVolume, setMuted, setTrackCaptions,
         setLoop, setBlocked, startMicrophone, stopMicrophone, resetSettings,
         getAmplitude: () => state.reactiveEnabled && !state.blocked ? amplitude : 0 };
 }

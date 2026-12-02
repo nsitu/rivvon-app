@@ -8,6 +8,7 @@ import { createExportYuvConversion } from './exportYuvConversion.js';
 import { createExportBlob } from './exportBlob.js';
 import { inspectAv1ColourObus } from './av1ColourMetadata.js';
 import { EXPORT_AUDIO_BITRATE } from './videoExportAudio.js';
+import { createExportCaptionPainter } from './exportAudioCaptions.js';
 
 // Shared encoder choice and diagnostics for all three public video entry points.
 export async function createCanvasVideoExport(canvas, options) {
@@ -54,7 +55,8 @@ async function createCanvasVideoEncoder(canvas, options) {
     let av1InspectionError = null;
     const logo = logoOverlayEnabled && !options.logoOverlayRendered ? await loadExportLogoAsset() : null;
     let sourceCanvas = canvas, context;
-    if (logo || explicitYuv) {
+    const paintCaption = options.captionAt ? createExportCaptionPainter(options.captionAt, width, height) : null;
+    if (logo || explicitYuv || paintCaption) {
         sourceCanvas = document.createElement('canvas'); sourceCanvas.width = width; sourceCanvas.height = height;
         context = sourceCanvas.getContext('2d', { alpha: !explicitYuv, colorSpace: 'srgb', willReadFrequently: explicitYuv && options.yuvConversion === 'cpu' });
         if (!context) throw new Error('Failed to create export overlay compositor.');
@@ -136,6 +138,7 @@ async function createCanvasVideoEncoder(canvas, options) {
                     else context.clearRect(0, 0, width, height);
                     context.drawImage(canvas, 0, 0, width, height);
                     if (logo) drawExportLogoOverlay(context, logo.image, width, height, logo.aspectRatio, logoOverlayCorner);
+                    paintCaption?.(context, time);
                 }
                 if (explicitYuv) {
                     converter.convert(sourceCanvas, yuv);

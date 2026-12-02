@@ -156,7 +156,15 @@ presetRoutes.get('/:id', async (c) => {
     if (!accessible(row, c.get('auth')?.userId)) return c.json({ error: 'Preset not found or private.' }, 404);
     const object = await c.env.PRESETS_BUCKET.get(key(row.id, 'scene.json'));
     if (!object) return c.json({ error: 'Preset scene is unavailable.' }, 404);
-    return c.json({ preset: metadata(row), scene: await object.json(), audio: row.audio_json ? JSON.parse(row.audio_json) : null });
+    const audio = row.audio_json ? JSON.parse(row.audio_json) : null;
+    if (audio) {
+        const dependency = await c.env.DB.prepare(`SELECT a.captions_json FROM audio_assets a
+            JOIN preset_media_dependencies d ON d.audio_asset_id = a.id
+            WHERE d.preset_id = ? AND a.id = ? AND a.status = 'complete'`)
+            .bind(row.id, audio.id).first<{ captions_json: string }>();
+        audio.captions = JSON.parse(dependency?.captions_json ?? '[]');
+    }
+    return c.json({ preset: metadata(row), scene: await object.json(), audio });
 });
 
 // Access through a preset grants read access only to its registered dependencies.

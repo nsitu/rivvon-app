@@ -6,7 +6,7 @@ const SAMPLE_RATE = 48_000;
 const ANALYSER_WINDOW = 1024;
 const ZOOM_FADE_SECONDS = 0.5;
 
-export async function prepareVideoExportAudio(track, { duration, loop, signal }) {
+export async function prepareVideoExportAudio(track, { duration, loop, signal, onSourceDuration }) {
     signal?.throwIfAborted();
     const response = await fetch(getAudioPlaybackUrl(track.playback_url), {
         credentials: track.sourcePresetId ? 'include' : 'same-origin',
@@ -20,6 +20,7 @@ export async function prepareVideoExportAudio(track, { duration, loop, signal })
     if (!OfflineContext) throw new Error('Soundtrack export requires offline audio processing.');
     const decoded = await new OfflineContext(1, 1, SAMPLE_RATE).decodeAudioData(bytes);
     signal?.throwIfAborted();
+    onSourceDuration?.(decoded.duration);
 
     const exportSamples = Math.max(1, Math.floor(duration * decoded.sampleRate));
     // The offline render fills the remainder with silence when a non-looping source ends.

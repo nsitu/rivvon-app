@@ -4,6 +4,8 @@ import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import Slider from 'primevue/slider';
 import ScrollPanel from 'primevue/scrollpanel';
+import AudioCaptionField from './AudioCaptionField.vue';
+import AudioCaptionText from './AudioCaptionText.vue';
 import AudioFileSource from './AudioFileSource.vue';
 import AudioRecorderSource from './AudioRecorderSource.vue';
 import { useRouter } from 'vue-router';
@@ -19,6 +21,7 @@ import {
     trimAudioSource,
 } from '../../modules/viewer/audioProcessing.js';
 import { publishAudioBlob } from '../../services/audioService.js';
+import { getActiveCaption, parseAudioCaptions, trimAudioCaptions } from '../../modules/viewer/audioCaptions.js';
 
 const props = defineProps({
     initialMode: {
@@ -39,6 +42,16 @@ const recordingWaveformCanvas = ref(null);
 const filePickerResetKey = ref(0);
 const mediaElement = ref(null);
 const title = ref('');
+const transcript = ref('');
+const captionError = ref('');
+const sourceCaptions = computed(() => {
+    try {
+        return parseAudioCaptions(transcript.value, sourceMetadata.value?.duration);
+    } catch {
+        return [];
+    }
+});
+const previewCaption = computed(() => getActiveCaption(sourceCaptions.value, playhead.value));
 const start = ref(0);
 const end = ref(0);
 const playbackRateStopIndex = ref(AUDIO_PLAYBACK_RATE_STOPS.indexOf(1));
@@ -484,6 +497,8 @@ function clearSource() {
     sourceMetadata.value = null;
     waveform.value = [];
     title.value = '';
+    transcript.value = '';
+    captionError.value = '';
     start.value = 0;
     end.value = 0;
     playbackRate.value = 1;
@@ -518,31 +533,39 @@ async function saveAudio() {
         error.value = 'Enter a title before saving.';
         return;
     }
+    const selection = { start: start.value, end: end.value, playbackRate: playbackRate.value };
+    let captions;
+    try {
+        const sourceCaptions = parseAudioCaptions(transcript.value, sourceMetadata.value.duration);
+        captions = trimAudioCaptions(sourceCaptions, selection.start, selection.end, selection.playbackRate);
+    } catch (failure) {
+        captionError.value = failure.message;
+        return;
+    }
     isSaving.value = true;
     error.value = '';
     progress.value = 0;
     try {
         status.value = 'Encoding selected range…';
         const blob = await trimAudioSource(sourceFile.value, {
-            start: start.value,
-            end: end.value,
-            playbackRate: playbackRate.value,
+            ...selection,
             onProgress: (value) => { progress.value = value; },
         });
         await publishAudioBlob({
             metadata: {
                 name: title.value.trim(),
-                duration: outputDuration.value,
+                duration: getAudioOutputDuration(selection.start, selection.end, selection.playbackRate),
                 sampleRate: sourceMetadata.value.sampleRate,
                 channelCount: sourceMetadata.value.channelCount,
                 sourceFilename: sourceFile.value.name,
                 sourceMimeType: sourceFile.value.type,
                 sourceDuration: sourceMetadata.value.duration,
                 sourceFrameRate: sourceMetadata.value.frameRate,
-                sourceTrimStart: start.value,
-                sourceTrimEnd: end.value,
-                playbackRate: playbackRate.value,
+                sourceTrimStart: selection.start,
+                sourceTrimEnd: selection.end,
+                playbackRate: selection.playbackRate,
                 pitchMode: 'tape-speed',
+                captions,
                 userProfile: user.value ? {
                     name: user.value.name,
                     email: user.value.email,
@@ -569,6 +592,7 @@ watch(() => props.initialMode, (mode) => {
 });
 watch([start, end, waveform], drawWaveform);
 watch(playbackRate, applyPreviewPlaybackRate);
+watch(transcript, () => { captionError.value = ''; });
 watch(objectUrl, async () => {
     await nextTick();
     applyPreviewPlaybackRate();
@@ -689,6 +713,7 @@ onBeforeUnmount(() => {
                     <div class="audio-preview">
                         <video v-if="sourceIsVideo" ref="mediaElement" :src="objectUrl" controls playsinline preload="metadata" @timeupdate="updateMediaTime"></video>
                         <audio v-else ref="mediaElement" :src="objectUrl" controls preload="metadata" @timeupdate="updateMediaTime"></audio>
+                        <AudioCaptionText :text="previewCaption" />
                     </div>
 
                     <div class="rate-controls">
@@ -714,6 +739,8 @@ onBeforeUnmount(() => {
                         <label for="audio-title">Title</label>
                         <InputText id="audio-title" v-model="title" maxlength="120" :disabled="isSaving" required />
                     </div>
+                    <AudioCaptionField v-model="transcript" timeline="the original file before trimming or changing speed"
+                        :disabled="isSaving" :error="captionError" />
                     <p class="audio-selection-summary">Selected {{ formatDuration(selectedDuration) }} from {{ formatDuration(start) }} to {{ formatDuration(end) }}. Saved output: {{ formatDuration(outputDuration) }} at {{ formattedPlaybackRate }}.</p>
                     <div v-if="status || error" class="audio-status" :class="{ error }" role="status">
                         <span class="material-symbols-outlined">{{ error ? 'warning' : 'cloud_upload' }}</span>

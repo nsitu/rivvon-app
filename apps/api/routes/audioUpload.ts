@@ -5,6 +5,7 @@ import { nanoid } from 'nanoid';
 import { verifySession } from '../middleware/session';
 import type { AppEnv, SessionAuthContext } from '../types/hono';
 import { buildAudioR2Key, buildCdnUrl } from '../utils/storagePaths';
+import { normalizeAudioCaptions } from '../utils/audioCaptions';
 import {
     badRequestResponse,
     forbiddenResponse,
@@ -28,6 +29,7 @@ type AudioRecord = {
     id: string;
     owner_id: string;
     name: string;
+    duration: number;
     status: string;
     expected_file_size: number;
     r2_key: string | null;
@@ -66,7 +68,7 @@ async function createPresignedPutUrl(env: AppEnv['Bindings'], key: string, mimeT
 async function getOwnedAudio(c: Context<AppEnv>, audioId: string) {
     const auth = c.get('auth') as SessionAuthContext;
     const audio = await c.env.DB.prepare(`
-        SELECT id, owner_id, name, status, expected_file_size, r2_key
+        SELECT id, owner_id, name, duration, status, expected_file_size, r2_key
         FROM audio_assets WHERE id = ?
     `).bind(audioId).first<AudioRecord>();
     if (!audio) return { error: notFoundResponse('Audio not found'), audio: null };
@@ -113,6 +115,8 @@ audioUploadRoutes.post('/', async (c) => {
         || !Number.isInteger(channelCount) || channelCount <= 0 || channelCount > 32) {
         return badRequestResponse('Missing or invalid audio metadata');
     }
+    const captions = normalizeAudioCaptions(body.captions === undefined ? [] : body.captions, duration);
+    if (captions === null) return badRequestResponse('Invalid captions or transcript exceeds 256 KiB');
 
     const audioId = nanoid();
     const r2Key = buildAudioR2Key(audioId, typeInfo.extension);
@@ -126,13 +130,13 @@ audioUploadRoutes.post('/', async (c) => {
             mime_type, format, duration, source_duration, source_trim_start, source_trim_end,
             playback_rate, pitch_mode, sample_rate, channel_count,
             expected_file_size, storage_provider, r2_key, playback_url,
-            status, is_public
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'r2', ?, ?, 'uploading', 0)
+            status, is_public, captions_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'r2', ?, ?, 'uploading', 0, ?)
     `).bind(
         audioId, auth.userId, name, sourceFilename, sourceMimeType,
         'audio/mp4', typeInfo.format, duration, sourceDuration, sourceTrimStart, sourceTrimEnd,
         playbackRate, pitchMode, sampleRate, channelCount,
-        fileSize, r2Key, playbackUrl,
+        fileSize, r2Key, playbackUrl, captions,
     ).run();
 
     return successResponse({
@@ -173,7 +177,15 @@ audioUploadRoutes.patch('/:id', async (c) => {
     const access = await getOwnedAudio(c, audioId);
     if (access.error || !access.audio) return access.error;
     const body = await c.req.json<Record<string, any>>();
-    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    const name = body.name === undefined ? null : typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    if (body.captions !== undefined) {
+        const captions = normalizeAudioCaptions(body.captions, access.audio.duration);
+        if (captions === null) return badRequestResponse('Invalid captions or transcript exceeds 256 KiB');
+        if (name === '') return badRequestResponse('name must be a non-empty string');
+        await c.env.DB.prepare(`UPDATE audio_assets SET name = COALESCE(?, name), captions_json = ?, updated_at = unixepoch()
+            WHERE id = ?`).bind(name, captions, audioId).run();
+        return successResponse({ audioId, name: name ?? access.audio.name, captions: JSON.parse(captions) });
+    }
     if (!name) return badRequestResponse('name must be a non-empty string');
     await c.env.DB.prepare(`UPDATE audio_assets SET name = ?, updated_at = unixepoch() WHERE id = ?`)
         .bind(name, audioId).run();

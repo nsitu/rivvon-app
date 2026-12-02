@@ -6,6 +6,7 @@ import { drawExportLogoOverlay, loadExportLogoAsset } from './exportLogoOverlay.
 import { collectExportEnvironment, completeExportColourReport } from './exportColourReport.js';
 import { createSdrEncoderPool } from './sdrEncoderPool.js';
 import { createExportBlob } from './exportBlob.js';
+import { createExportCaptionPainter } from './exportAudioCaptions.js';
 
 const RAW_BATCH_BYTES = 32 * 1024 * 1024;
 const abortError = () => new DOMException('Video export cancelled', 'AbortError');
@@ -47,6 +48,7 @@ export async function createSdrVideoExport(canvas, options = {}) {
         compositor.width = width; compositor.height = height;
         const context = compositor.getContext('2d', { alpha: false, colorSpace: 'srgb', willReadFrequently: options.yuvConversion === 'cpu' });
         if (!context || context.getContextAttributes?.().colorSpace !== 'srgb') throw new Error('An sRGB export canvas is required.');
+        const paintCaption = options.captionAt ? createExportCaptionPainter(options.captionAt, width, height) : null;
         converter = createExportYuvConversion(width, height, { method: options.yuvConversion ?? 'gpu' });
         raw = new Uint8Array(batchFrames * frameBytes);
         const report = { schemaVersion: 1, phase: 'encoding', encodingMethod: 'ffmpeg', format: 'mp4',
@@ -67,11 +69,12 @@ export async function createSdrVideoExport(canvas, options = {}) {
             pending = 0;
         }
         return {
-            async add() {
+            async add(time) {
                 check();
                 context.fillStyle = '#000'; context.fillRect(0, 0, width, height);
                 context.drawImage(canvas, 0, 0, width, height);
                 if (logo) drawExportLogoOverlay(context, logo.image, width, height, logo.aspectRatio, logoOverlayCorner);
+                paintCaption?.(context, time);
                 converter.convert(compositor, raw.subarray(pending * frameBytes, (pending + 1) * frameBytes));
                 const previousMethod = report.yuvConversion.method;
                 report.yuvConversion = converter.info;

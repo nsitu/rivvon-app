@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS audio_assets (
     source_trim_end REAL,
     playback_rate REAL NOT NULL DEFAULT 1,
     pitch_mode TEXT NOT NULL DEFAULT 'tape-speed',
+    captions_json TEXT NOT NULL DEFAULT '[]',
     sample_rate INTEGER,
     channel_count INTEGER,
     expected_file_size INTEGER NOT NULL,
