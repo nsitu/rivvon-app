@@ -5,6 +5,8 @@ export function getDefaultVideoBitrate(width, height, quality = 'very-high') {
     return Math.ceil(3_000_000 * (width * height / (1920 * 1080)) ** 0.95 * (factors[quality] ?? 4) / 1000) * 1000;
 }
 
+export const getVideoCodecLabel = codec => ({ av1: 'AV1', avc: 'H.264', hevc: 'H.265 (HEVC)', vp9: 'VP9' })[codec ?? 'avc'];
+
 export const getVideoQuantizerMax = (format, videoCodec) => videoCodec === 'av1' ? 255 : format === 'webm' ? 63 : 51;
 
 export const VIDEO_QUALITY_LEVELS = ['very-low', 'low', 'medium', 'high', 'very-high'];
@@ -18,7 +20,7 @@ export function getBasicVideoQuality(quality = 'medium', { videoCodec, format = 
     const index = VIDEO_QUALITY_LEVELS.indexOf(quality);
     if (index < 0) throw new Error('Choose a quality level from Very Low to Very High.');
     const codec = videoCodec ?? (format === 'webm' ? 'vp9' : 'avc');
-    const mappings = { avc: { worst: 41, best: 16, efficiency: 1 }, vp9: { worst: 52, best: 20, efficiency: 0.6 },
+    const mappings = { avc: { worst: 41, best: 16, efficiency: 1 }, hevc: { worst: 41, best: 16, efficiency: 0.6 }, vp9: { worst: 52, best: 20, efficiency: 0.6 },
         av1: { worst: 208, best: 80, efficiency: 0.4 } };
     const mapping = mappings[codec];
     if (!mapping) throw new Error('Unsupported quality-level codec.');
@@ -59,7 +61,7 @@ export function resolveVideoRateControl({ bitrateMode = 'variable', bitrate, qua
     if (bitrateMode === 'quantizer') {
         const max = getVideoQuantizerMax(format, videoCodec);
         if (!Number.isInteger(quantizer) || quantizer < 0 || quantizer > max) {
-            throw new Error(`Quantizer must be an integer from 0 to ${max} for ${videoCodec === 'av1' ? 'AV1' : format === 'webm' ? 'VP9' : 'H.264'}.`);
+            throw new Error(`Quantizer must be an integer from 0 to ${max} for ${getVideoCodecLabel(videoCodec ?? (format === 'webm' ? 'vp9' : 'avc'))}.`);
         }
         return { bitrateMode, bitrate: null, quantizer };
     }

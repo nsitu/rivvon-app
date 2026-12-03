@@ -2,10 +2,10 @@
 import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
     import { isVideoPreflightReady } from '../../modules/viewer/videoBitrateEstimate.js';
     import { getSdrBitrate } from '../../modules/viewer/exportColour.js';
-    import { getBasicVideoQuality, getVideoQuantizerMax, resolveVideoRateControl, resolveFfmpegVideoRateControl, VIDEO_QUALITY_LEVELS, VIDEO_QUALITY_OPTIONS, X264_ENCODER_PRESETS } from '../../modules/viewer/videoRateControl.js';
+    import { getBasicVideoQuality, getVideoCodecLabel, getVideoQuantizerMax, resolveVideoRateControl, resolveFfmpegVideoRateControl, VIDEO_QUALITY_LEVELS, VIDEO_QUALITY_OPTIONS, X264_ENCODER_PRESETS } from '../../modules/viewer/videoRateControl.js';
     import { ref, computed, watch, inject, onBeforeUnmount } from 'vue';
     import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
-    import { EXPORT_AUDIO_BITRATE } from '../../modules/viewer/videoExportAudio.js';
+    import { describeSoundtrackPlayback, EXPORT_AUDIO_BITRATE, formatExportDuration } from '../../modules/viewer/videoExportAudio.js';
     import LoopDetails from './LoopDetails.vue';
     import Button from 'primevue/button';
     import Checkbox from 'primevue/checkbox';
@@ -38,6 +38,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         isEncoding: { type: Boolean, default: false },
         isPreflighting: { type: Boolean, default: false },
         exportStatus: { type: String, default: '' },
+        activeEncoder: { type: Object, default: null },
         encodedFilename: { type: String, default: '' },
         encodedSize: { type: Number, default: 0 },
         draftStorage: { type: Object, default: () => ({}) },
@@ -64,6 +65,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const encodingMethod = ref('webcodecs');
     const hardwareAcceleration = ref('prefer-hardware');
     const videoRange = ref('limited');
+    const videoTransfer = ref('srgb');
+    const videoMatrix = ref('bt709');
     const yuvConversion = ref('gpu');
     const exportMode = ref('ribbons');
     const includeSoundtrack = ref(true);
@@ -130,6 +133,10 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const textureOnlyMode = computed(() => exportMode.value === 'textureOnly');
     const soundtrackTrack = computed(() => textureOnlyMode.value ? null : viewerAudio?.state.track);
     const soundtrackEnabled = computed(() => Boolean(includeSoundtrack.value && soundtrackTrack.value?.playback_url));
+    const soundtrackDuration = computed(() => {
+        const duration = Number(viewerAudio?.state.duration || soundtrackTrack.value?.duration);
+        return Number.isFinite(duration) && duration > 0 ? duration : 0;
+    });
 
     function isCircularOrbitMovement(value) {
         return value === 'circularOrbit' || value === 'circularOrbitReverse';
@@ -177,32 +184,68 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const exportLogoOverlayCorner = computed(() => app.exportLogoOverlayCorner);
 
     const formatOptions = [
-        { label: 'MP4 (H.264)', value: 'mp4' },
-        { label: 'MP4 (AV1)', value: 'mp4-av1' },
-        { label: 'WebM (VP9)', value: 'webm' }
+        { label: 'MP4 (H.264)', value: 'mp4', format: 'mp4', codec: 'avc' },
+        { label: 'MP4 (AV1)', value: 'mp4-av1', format: 'mp4', codec: 'av1' },
+        { label: 'MP4 (H.265 / HEVC)', value: 'mp4-hevc', format: 'mp4', codec: 'hevc' },
+        { label: 'WebM (VP9)', value: 'webm', format: 'webm', codec: 'vp9' },
     ];
     const formatSelection = computed({
-        get: () => format.value === 'mp4' && videoCodec.value === 'av1' ? 'mp4-av1' : format.value,
-        set: value => { format.value = value === 'mp4-av1' ? 'mp4' : value; videoCodec.value = value === 'mp4-av1' ? 'av1' : value === 'webm' ? 'vp9' : 'avc'; },
+        get: () => formatOptions.find(option => option.format === format.value && option.codec === videoCodec.value)?.value ?? format.value,
+        set: value => {
+            const option = formatOptions.find(candidate => candidate.value === value);
+            if (!option) return;
+            format.value = option.format;
+            videoCodec.value = option.codec;
+            if (format.value === 'webm' || videoCodec.value === 'hevc') videoMatrix.value = 'bt709';
+            if (videoMatrix.value === 'rgb' && videoCodec.value === 'avc') encodingMethod.value = 'ffmpeg';
+        },
     });
 
     const encodingMethodOptions = computed(() => [
-        { label: 'FFmpeg WASM', value: 'ffmpeg', disabled: videoCodec.value === 'av1' },
-        { label: 'WebCodecs', value: 'webcodecs' },
+        { label: 'FFmpeg WASM', value: 'ffmpeg', disabled: videoCodec.value === 'hevc' || (videoCodec.value === 'av1' && videoMatrix.value !== 'rgb') },
+        { label: 'WebCodecs', value: 'webcodecs', disabled: props.exportInfo?.hasWebCodecs === false },
     ]);
     const hardwareAccelerationOptions = [
         { label: 'Browser decides', value: 'no-preference' },
         { label: 'Prefer hardware', value: 'prefer-hardware' },
         { label: 'Prefer software', value: 'prefer-software' },
     ];
-    const usesWebCodecs = computed(() => videoCodec.value === 'av1' || format.value === 'webm' || encodingMethod.value === 'webcodecs');
-    const selectedEncodingMethod = computed({ get: () => usesWebCodecs.value ? 'webcodecs' : 'ffmpeg', set: value => { rateControlNotice.value = ''; encodingMethod.value = value; } });
-    const videoRangeOptions = [
-        { label: 'Limited (recommended)', value: 'limited' },
-        { label: 'Full', value: 'full' },
-        { label: 'Browser default', value: 'auto' },
+    const usesWebCodecs = computed(() => ['av1', 'hevc'].includes(videoCodec.value) || format.value === 'webm' || encodingMethod.value === 'webcodecs');
+    const selectedEncodingMethod = computed({
+        get: () => usesWebCodecs.value ? 'webcodecs' : 'ffmpeg',
+        set: value => {
+            rateControlNotice.value = '';
+            encodingMethod.value = value;
+            if (videoMatrix.value === 'rgb') videoCodec.value = value === 'webcodecs' ? 'av1' : 'avc';
+        },
+    });
+    const colourMatrixOptions = computed(() => [
+        { label: 'BT.709 · 4:2:0', value: 'bt709' },
+        { label: 'RGB identity · 4:4:4', value: 'rgb', disabled: videoCodec.value === 'hevc' },
+    ]);
+    const colourTransferOptions = [
+        { label: 'sRGB · match viewer', value: 'srgb' },
+        { label: 'BT.709', value: 'bt709' },
     ];
-    const usesExplicitYuv = computed(() => format.value === 'mp4' && (!usesWebCodecs.value || videoRange.value !== 'auto'));
+    const matrixSelection = computed({
+        get: () => videoMatrix.value,
+        set: value => {
+            if (value === 'rgb' && videoCodec.value === 'hevc') return;
+            const useBrowserEncoder = usesWebCodecs.value && props.exportInfo?.hasWebCodecs !== false;
+            videoMatrix.value = value;
+            if (value === 'rgb') selectedEncodingMethod.value = useBrowserEncoder ? 'webcodecs' : 'ffmpeg';
+        },
+    });
+    const videoRangeOptions = computed(() => [
+        { label: 'Limited', value: 'limited' },
+        { label: 'Full', value: 'full' },
+        ...(usesWebCodecs.value ? [{ label: 'Browser default', value: 'auto' }] : []),
+    ]);
+    const selectedRange = computed({
+        get: () => !usesWebCodecs.value && videoRange.value === 'auto' ? 'limited' : videoRange.value,
+        set: value => { videoRange.value = value; },
+    });
+    const usesExplicitYuv = computed(() => format.value === 'mp4' && videoMatrix.value === 'bt709' && selectedRange.value !== 'auto');
     const yuvConversionOptions = [
         { label: 'GPU shader', value: 'gpu' },
         { label: 'CPU', value: 'cpu' },
@@ -233,7 +276,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         crf: 'Recommended for most exports. Targets quality using x264’s constant rate factor. The encoder varies quantization with the content; this is different from a fixed QP.',
     })[bitrateMode.value]);
     const quantizerMax = computed(() => getVideoQuantizerMax(format.value, videoCodec.value));
-    const quantizerCodecLabel = computed(() => videoCodec.value === 'av1' ? 'AV1' : format.value === 'webm' ? 'VP9' : 'H.264');
+    const quantizerCodecLabel = computed(() => getVideoCodecLabel(videoCodec.value));
     const showBitrateCeilingWarning = computed(() => usesWebCodecs.value && videoCodec.value === 'avc'
         && ['variable', 'constant'].includes(bitrateMode.value) && hardwareAcceleration.value !== 'prefer-software');
     const usesQualityEstimate = computed(() => ['basic', 'quantizer', 'crf'].includes(bitrateMode.value));
@@ -349,13 +392,15 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     }, { immediate: true });
     onBeforeUnmount(() => { app.backgroundClipPreviewDuration = 0; });
     const totalFrames = computed(() => clipExportPeriod.value?.totalFrames ?? Math.ceil(resolvedDuration.value * fps.value));
+    const videoDuration = computed(() => totalFrames.value / fps.value);
+    const soundtrackPlaybackDetails = computed(() =>
+        describeSoundtrackPlayback(soundtrackDuration.value, videoDuration.value, soundtrackLoops.value));
 
     const estimatedSize = computed(() => {
         if (!preflightReady.value) return '—';
         const rate = props.preflight.bitrate;
-        const videoDuration = totalFrames.value / fps.value;
-        const audioDuration = soundtrackEnabled.value ? videoDuration : 0;
-        const bytes = (rate * videoDuration + EXPORT_AUDIO_BITRATE * audioDuration) / 8;
+        const audioDuration = soundtrackEnabled.value ? videoDuration.value : 0;
+        const bytes = (rate * videoDuration.value + EXPORT_AUDIO_BITRATE * audioDuration) / 8;
         if (bytes > 1024 * 1024) return `~${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         return `~${(bytes / 1024).toFixed(0)} KiB`;
     });
@@ -365,6 +410,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     });
     const canEncode = computed(() => encodingAvailable.value && Boolean(rateControlState.value.control));
     const preflightReady = computed(() => canEncode.value && isVideoPreflightReady(props.preflight, getExportSettings()));
+    const encoderIndicator = computed(() => props.isEncoding || props.isPreflighting
+        ? props.activeEncoder : preflightReady.value ? props.preflight.encoder : null);
     const estimatedEncodingTime = computed(() => {
         if (!preflightReady.value) return '—';
         const seconds = Math.max(1, Math.ceil(props.preflight.estimatedEncodingSeconds));
@@ -419,6 +466,13 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         if (settings?.encodingMethod) encodingMethod.value = settings.encodingMethod;
         if (settings?.hardwareAcceleration) hardwareAcceleration.value = settings.hardwareAcceleration;
         if (settings?.videoRange) videoRange.value = settings.videoRange;
+        videoTransfer.value = settings?.videoTransfer
+            ?? (settings?.videoRange && settings.videoRange !== 'auto' ? 'bt709' : 'srgb');
+        videoMatrix.value = settings?.videoMatrix ?? 'bt709';
+        if (videoMatrix.value === 'rgb') {
+            if (format.value !== 'mp4' || videoCodec.value === 'hevc') videoMatrix.value = 'bt709';
+            else if (videoCodec.value === 'avc') encodingMethod.value = 'ffmpeg';
+        }
         if (settings?.yuvConversion) yuvConversion.value = settings.yuvConversion;
         if (settings?.fps != null) fps.value = settings.fps;
         if (settings?.durationMode) durationMode.value = settings.durationMode;
@@ -472,6 +526,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         encodingMethod,
         hardwareAcceleration,
         videoRange,
+        videoTransfer,
+        videoMatrix,
         yuvConversion,
         exportMode,
         includeSoundtrack,
@@ -552,6 +608,8 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             encodingMethod: encodingMethod.value,
             hardwareAcceleration: hardwareAcceleration.value,
             videoRange: videoRange.value,
+            videoTransfer: videoTransfer.value,
+            videoMatrix: videoMatrix.value,
             yuvConversion: yuvConversion.value,
             fps: fps.value,
             durationMode: durationMode.value,
@@ -580,7 +638,9 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
             videoCodec: videoCodec.value,
             encodingMethod: usesWebCodecs.value ? 'webcodecs' : 'ffmpeg',
             hardwareAcceleration: usesWebCodecs.value ? hardwareAcceleration.value : null,
-            videoRange: format.value === 'mp4' && usesWebCodecs.value ? videoRange.value : null,
+            videoRange: format.value === 'mp4' ? (videoMatrix.value === 'rgb' ? 'full' : selectedRange.value) : null,
+            videoTransfer: format.value === 'mp4' && (videoMatrix.value === 'rgb' || selectedRange.value !== 'auto') ? videoTransfer.value : null,
+            videoMatrix: format.value === 'mp4' && (videoMatrix.value === 'rgb' || selectedRange.value !== 'auto') ? videoMatrix.value : null,
             yuvConversion: usesExplicitYuv.value ? yuvConversion.value : null,
             duration: durationMode.value === 'custom' ? resolvedDuration.value : null,
             resolvedDuration: resolvedDuration.value,
@@ -646,18 +706,26 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                     <div v-if="soundtrackTrack?.playback_url" class="form-field">
                         <div class="duration-option">
                             <Checkbox v-model="includeSoundtrack" binary :disabled="isEncoding" input-id="export-viewer-soundtrack" />
-                            <label for="export-viewer-soundtrack">Include soundtrack · {{ soundtrackTrack.name }}</label>
+                            <label for="export-viewer-soundtrack" class="soundtrack-label">
+                                Include soundtrack · {{ soundtrackTrack.name }}<template v-if="soundtrackDuration"> · {{ formatExportDuration(soundtrackDuration) }}</template>
+                            </label>
                         </div>
                         <template v-if="soundtrackEnabled">
                             <label for="export-soundtrack-playback">Soundtrack playback</label>
                             <Select v-model="soundtrackLoops" :options="soundtrackPlaybackOptions" option-label="label"
                                 option-value="value" input-id="export-soundtrack-playback" :disabled="isEncoding" class="w-full"
                                 :pt="{ label: { 'aria-describedby': 'export-soundtrack-details' } }" />
-                            <div id="export-soundtrack-details" class="field-description">
-                                {{ soundtrackLoops ? 'Repeats until the video ends.' : 'Plays from the beginning. If the track ends first, the rest of the video is silent.' }}
-                                <template v-if="viewerAudio.state.reactiveEnabled && viewerAudio.state.amount > 0">
+                            <div id="export-soundtrack-details" class="field-description" role="status">
+                                <div v-if="videoDuration > 0">
+                                    Expected video · {{ formatExportDuration(videoDuration) }}
+                                    <template v-if="durationMode === 'loop' && cycleCount > 1">
+                                        · {{ cycleCount }} artwork loops of {{ formatExportDuration(videoDuration / cycleCount) }} each
+                                    </template>
+                                </div>
+                                <div>{{ soundtrackPlaybackDetails }}</div>
+                                <div v-if="viewerAudio.state.reactiveEnabled && viewerAudio.state.amount > 0">
                                     Audio reactive zoom fades in at the start and out at the end.
-                                </template>
+                                </div>
                             </div>
                             <div v-if="soundtrackTrack.captions?.length" class="duration-option">
                                 <Checkbox v-model="includeCaptions" binary :disabled="isEncoding" input-id="export-audio-captions" />
@@ -704,6 +772,9 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                                 class="w-full"
                             />
                             <div v-if="videoCodec === 'av1'" class="field-description">AV1 in an MP4 container using WebCodecs. Keeps the colour range and conversion selected below. Encoder and playback support depend on the browser and device.</div>
+                            <div v-else-if="videoCodec === 'hevc'" class="field-description">
+                                HEVC Main exports 8-bit 4:2:0 through WebCodecs. Preflight checks encoder support on this device. Playback support varies by device and player.
+                            </div>
                         </div>
 
                         <div v-if="format === 'mp4'" class="form-field">
@@ -712,7 +783,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                                 option-value="value" option-disabled="disabled" input-id="videoEncodingMethod" :disabled="isEncoding" class="w-full" />
                             <div class="field-description">
                                 {{ selectedEncodingMethod === 'ffmpeg'
-                                    ? 'Consistent BT.709 limited colour. Encoding runs on the CPU and loads a 32 MB encoder; pixel conversion is selected below.'
+                                    ? 'Software encoding with explicit colour settings. Loads a 32 MB encoder.'
                                     : 'Uses the browser encoder. Colour can vary by browser and device. Keeps the original encoded video without metadata repair; inspect the final colour report.' }}
                             </div>
                         </div>
@@ -721,21 +792,47 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                             <label for="videoHardwarePreference">Encoder preference</label>
                             <Select v-model="hardwareAcceleration" :options="hardwareAccelerationOptions" option-label="label"
                                 option-value="value" input-id="videoHardwarePreference" :disabled="isEncoding" class="w-full" />
-                            <div class="field-description">Controls compression, independently of colour conversion. The browser may choose another encoder.</div>
+                            <div class="field-description">
+                                {{ videoMatrix === 'rgb'
+                                    ? 'Rivvon checks for AV1 High Profile support and can use the browser’s software encoder when hardware encoding is unavailable.'
+                                    : 'Controls compression independently of colour conversion. The browser may choose another encoder.' }}
+                            </div>
                         </div>
 
-                        <div v-if="format === 'mp4' && usesWebCodecs" class="form-field">
+                        <div v-if="format === 'mp4' && (videoMatrix === 'rgb' || selectedRange !== 'auto')" class="form-field">
+                            <label for="videoColourMatrix">Colour matrix</label>
+                            <Select v-model="matrixSelection" :options="colourMatrixOptions" option-label="label"
+                                option-value="value" option-disabled="disabled" input-id="videoColourMatrix" :disabled="isEncoding" class="w-full"
+                                :pt="{ label: { 'aria-describedby': 'videoColourMatrixHelp' } }" />
+                            <div id="videoColourMatrixHelp" class="field-description">
+                                BT.709 4:2:0 shares colour samples across neighbouring pixels for efficient storage and broad playback.
+                                <template v-if="videoCodec === 'hevc'">HEVC Main uses 4:2:0. Some GPUs can encode HEVC 4:4:4 through native applications. This browser export uses the Main profile.</template>
+                                <template v-else>RGB 4:4:4 keeps each pixel’s colour channels and uses full range. WebCodecs uses AV1 High Profile. FFmpeg WASM offers H.264 as an alternative. 4:4:4 can need more data at comparable quality, and playback support varies by device.</template>
+                            </div>
+                        </div>
+
+                        <div v-if="format === 'mp4' && (videoMatrix === 'rgb' || selectedRange !== 'auto')" class="form-field">
+                            <label for="videoColourTransfer">Transfer curve</label>
+                            <Select v-model="videoTransfer" :options="colourTransferOptions" option-label="label"
+                                option-value="value" input-id="videoColourTransfer" :disabled="isEncoding" class="w-full"
+                                :pt="{ label: { 'aria-describedby': 'videoColourTransferHelp' } }" />
+                            <div id="videoColourTransferHelp" class="field-description">
+                                sRGB keeps the viewer’s tone curve and is a good starting point for web playback. BT.709 uses a video tone curve. A player’s handling of that curve can change how dark the shadows look.
+                            </div>
+                        </div>
+
+                        <div v-if="format === 'mp4' && videoMatrix !== 'rgb'" class="form-field">
                             <label id="videoColourRangeLabel" for="videoColourRange">Colour range</label>
-                            <Select v-model="videoRange" :options="videoRangeOptions" option-label="label"
+                            <Select v-model="selectedRange" :options="videoRangeOptions" option-label="label"
                                 option-value="value" input-id="videoColourRange" :disabled="isEncoding" class="w-full"
                                 aria-labelledby="videoColourRangeLabel"
                                 :pt="{ label: { 'aria-describedby': 'videoColourRangeHelp' } }" />
                             <div id="videoColourRangeHelp" class="field-description">
-                                {{ videoRange === 'auto'
-                                    ? 'The browser chooses RGB-to-YUV conversion and range, which can differ between hardware and software encoders. Skips explicit YUV conversion and its readback step.'
-                                    : videoRange === 'full'
-                                        ? 'Converts actual pixels to BT.709 full range (0–255). Some players handle full range poorly. Export stops if its colour declarations do not match.'
-                                        : 'Converts actual pixels to BT.709 limited range (luma 16–235, chroma 16–240). Missing colour declarations are reported as warnings; conflicting output declarations stop export.' }}
+                                {{ selectedRange === 'auto'
+                                    ? 'The browser chooses the matrix, transfer curve and range. The final colour report shows what the browser wrote.'
+                                    : selectedRange === 'full'
+                                        ? 'Uses 0–255 for luma. A player that treats full range as limited can crush shadow detail.'
+                                        : 'Uses 16–235 for luma. This is a useful starting point for playback compatibility. Range and transfer are independent.' }}
                             </div>
                         </div>
 
@@ -748,7 +845,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                                 {{ yuvConversion === 'gpu'
                                     ? 'Converts pixels on the GPU, then reads YUV bytes back for encoding. This reads less data than the CPU method, but speed depends on your device. Falls back to CPU if needed; see the colour report.'
                                     : 'Reads RGBA pixels back, then converts them on the CPU. Useful for compatibility or comparison.' }}
-                                Both use BT.709 and the selected range, only during export. Viewer navigation is unaffected.
+                                Both apply the selected transfer and range with the BT.709 matrix.
                             </div>
                         </div>
 
@@ -1055,6 +1152,10 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                     </template>
                     <template v-else>Run preflight to check these settings and estimate bitrate, size and encoding time from a short sample. The sample is discarded.</template>
                 </div>
+                <div v-if="!hasEncodedVideo && encoderIndicator" class="field-description" role="status">
+                    <div>{{ encoderIndicator.label }}</div>
+                    <div v-if="encoderIndicator.detail">{{ encoderIndicator.detail }}</div>
+                </div>
                 <div class="summary-row" aria-label="Video export summary" aria-live="polite">
                     <div class="summary-item">
                         <span class="summary-label">Frames</span>
@@ -1062,7 +1163,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                     </div>
                     <div class="summary-item">
                         <span class="summary-label">Duration</span>
-                        <span class="summary-value">{{ resolvedDuration.toFixed(2) }}s</span>
+                        <span class="summary-value">{{ videoDuration > 0 ? formatExportDuration(videoDuration) : '—' }}</span>
                     </div>
                     <div class="summary-item">
                         <span class="summary-label">Est. size</span>
@@ -1419,6 +1520,10 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         font-size: 1.1rem;
         line-height: 1;
         flex-shrink: 0;
+    }
+
+    .soundtrack-label {
+        overflow-wrap: anywhere;
     }
 
     .form-field label {

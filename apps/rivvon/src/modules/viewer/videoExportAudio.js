@@ -5,6 +5,34 @@ export const EXPORT_AUDIO_BITRATE = 128_000;
 const SAMPLE_RATE = 48_000;
 const ANALYSER_WINDOW = 1024;
 const ZOOM_FADE_SECONDS = 0.5;
+const TIMING_TOLERANCE = 0.001;
+
+export function formatExportDuration(seconds) {
+    return seconds < 0.01 ? '<0.01s' : `${seconds.toFixed(2)}s`;
+}
+
+export function describeSoundtrackPlayback(trackDuration, videoDuration, loop) {
+    if (!(trackDuration > 0) || !Number.isFinite(trackDuration)) return 'Soundtrack duration is unavailable.';
+    if (!(videoDuration > 0) || !Number.isFinite(videoDuration)) return 'Set a video duration to see how the soundtrack fits.';
+
+    const difference = videoDuration - trackDuration;
+    if (Math.abs(difference) < TIMING_TOLERANCE) return 'The soundtrack plays once and ends with the video.';
+    if (difference < 0) {
+        return `The video ends mid-track with ${formatExportDuration(-difference)} of soundtrack left.`;
+    }
+    if (!loop) {
+        return `The full soundtrack plays once, followed by ${formatExportDuration(difference)} of silence.`;
+    }
+
+    const nearestPlayCount = Math.round(videoDuration / trackDuration);
+    if (Math.abs(videoDuration - nearestPlayCount * trackDuration) < TIMING_TOLERANCE) {
+        return `The soundtrack plays ${nearestPlayCount} times in full and ends with the video.`;
+    }
+    const fullPlays = Math.floor(videoDuration / trackDuration);
+    const partialPlay = videoDuration - fullPlays * trackDuration;
+    const fullPlayLabel = fullPlays === 1 ? 'once' : `${fullPlays} times`;
+    return `The soundtrack plays ${fullPlayLabel} in full, then plays the first ${formatExportDuration(partialPlay)} again before the video ends mid-track.`;
+}
 
 export async function prepareVideoExportAudio(track, { duration, loop, signal, onSourceDuration }) {
     signal?.throwIfAborted();

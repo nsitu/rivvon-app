@@ -1,4 +1,4 @@
-import { getSdrEncodeArgs, getSdrMuxArgs } from './exportColour.js';
+import { getExportColourTarget, getSdrEncodeArgs, getSdrMuxArgs } from './exportColour.js';
 import { assertSdrSps, inspectAnnexBSps } from './videoColourMetadata.js';
 import { getRuntimeAssetUrl } from '../shared/runtimeAssets.js';
 import { encodeExportAudioWav, EXPORT_AUDIO_BITRATE } from './videoExportAudio.js';
@@ -14,7 +14,9 @@ export function getSdrWorkerLimit(requested = 4, nav = globalThis.navigator) {
 
 // Each FFmpeg instance already owns a Web Worker. Keep x264 single-threaded
 // inside each instance, so this pool requires neither shared memory nor COEP.
-export async function createSdrEncoderPool({ width, height, fps, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, signal, onStatus, workerLimit = 4, measurementOnly = false }) {
+export async function createSdrEncoderPool({ width, height, fps, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, signal, onStatus, workerLimit = 4, measurementOnly = false, videoTransfer, videoMatrix, videoRange }) {
+    const colourOptions = { videoTransfer, videoMatrix, videoRange };
+    const colour = getExportColourTarget(colourOptions);
     const { FFmpeg } = await import('@ffmpeg/ffmpeg');
     const slots = [], chunks = [];
     let limit = getSdrWorkerLimit(workerLimit);
@@ -104,10 +106,10 @@ export async function createSdrEncoderPool({ width, height, fps, quality, bitrat
                 slot.batch = batch;
                 const run = async () => {
                     await slot.ffmpeg.writeFile('frames.yuv', data);
-                    await exec(slot, getSdrEncodeArgs({ width, height, fps, frames, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset }));
+                    await exec(slot, getSdrEncodeArgs({ width, height, fps, frames, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, ...colourOptions }));
                     const chunk = await slot.ffmpeg.readFile('chunk.h264');
                     check();
-                    assertSdrSps(inspectAnnexBSps(chunk), { width, height });
+                    assertSdrSps(inspectAnnexBSps(chunk), { width, height, colour });
                     await slot.ffmpeg.deleteFile('frames.yuv');
                     await slot.ffmpeg.deleteFile('chunk.h264');
                     check();
@@ -151,7 +153,7 @@ export async function createSdrEncoderPool({ width, height, fps, quality, bitrat
                     check();
                     await slot.ffmpeg.writeFile('soundtrack.wav', encodeExportAudioWav(soundtrack));
                 }
-                await exec(slot, getSdrMuxArgs(fps, soundtrack ? EXPORT_AUDIO_BITRATE : null));
+                await exec(slot, getSdrMuxArgs(fps, soundtrack ? EXPORT_AUDIO_BITRATE : null, colourOptions));
                 const data = await slot.ffmpeg.readFile('video.mp4');
                 check();
                 return data;

@@ -6,7 +6,7 @@ import { repairMissingSpsColour } from './repairWebCodecsColour.js';
 import { createGpuYuvConversion } from './gpuYuvConversion.js';
 import { getSdrBitrate } from './exportColour.js';
 
-const mocks = vi.hoisted(() => ({ outputs: [], sources: [], samples: [], overlay: vi.fn() }));
+const mocks = vi.hoisted(() => ({ outputs: [], sources: [], samples: [], overlay: vi.fn(), canEncodeVideo: vi.fn() }));
 vi.mock('./sdrVideoExport.js', () => ({ createSdrVideoExport: vi.fn().mockResolvedValue({ software: true }) }));
 vi.mock('./videoColourMetadata.js', () => ({ inspectMp4Colour: vi.fn() }));
 vi.mock('./repairWebCodecsColour.js', () => ({ repairMissingSpsColour: vi.fn() }));
@@ -23,6 +23,7 @@ vi.mock('mediabunny', () => ({
         close = vi.fn();
     },
     canEncodeAudio: async () => true,
+    canEncodeVideo: mocks.canEncodeVideo,
     AudioBufferSource: class {
         constructor(config) { this.config = config; }
         add = vi.fn().mockResolvedValue(undefined);
@@ -42,6 +43,7 @@ vi.mock('mediabunny', () => ({
 }));
 let frameClose;
 beforeEach(() => {
+    mocks.canEncodeVideo.mockResolvedValue(true);
     vi.clearAllMocks(); mocks.outputs.length = 0; mocks.sources.length = 0; mocks.samples.length = 0;
     createGpuYuvConversion.mockImplementation(() => { throw new Error('WebGL2 unavailable'); });
     frameClose = vi.fn();
@@ -241,6 +243,65 @@ describe('encoder selection and final reports', () => {
         vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
         return context;
     }
+    it('preserves RGB planes and verifies AV1 High Profile when hardware falls back to browser software', async () => {
+        const isConfigSupported = vi.fn(async config => ({ supported: config.hardwareAcceleration === 'prefer-software' }));
+        vi.stubGlobal('VideoEncoder', { isConfigSupported });
+        const context = yuvContext();
+        context.getImageData = () => ({ data: new Uint8Array([1,2,3,255, 4,5,6,255, 7,8,9,255, 10,11,12,255]) });
+        vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
+        inspectMp4Colour.mockReturnValue({ container: [{ primaries: 1, transfer: 13, matrix: 0, fullRange: true }] });
+        const reports = vi.fn();
+        const writer = await createCanvasVideoExport({}, { ...options, width: 2, height: 2, videoCodec: 'av1',
+            videoMatrix: 'rgb', videoTransfer: 'srgb', hardwareAcceleration: 'prefer-hardware', onColourMetadata: reports });
+        await writer.add(0, 1 / 30);
+        const [{ frame }] = mocks.samples;
+        expect([...frame.data]).toEqual([2,5,8,11, 3,6,9,12, 1,4,7,10]);
+        expect(frame.config).toMatchObject({ format: 'I444', colorSpace: { matrix: 'rgb', fullRange: true } });
+        const [{ config }] = mocks.sources;
+        expect(config).toMatchObject({ fullCodecString: 'av01.1.31M.08.0.000.01.13.00.1', hardwareAcceleration: 'prefer-software' });
+        expect(isConfigSupported.mock.calls.map(([probe]) => probe.hardwareAcceleration)).toEqual(['prefer-hardware', 'prefer-software']);
+        config.onEncodedPacket({ data: Uint8Array.from('12000a0c20000002a7ff0069010d00203216104a00082082100020b29405c2601571726eaf0b9818'.match(/../g), x => parseInt(x, 16)) });
+        await writer.finalize();
+        expect(reports.mock.calls[0][0]).toMatchObject({
+            phase: 'encoding',
+            encoderSupportChecks: [
+                { hardwareAcceleration: 'prefer-hardware', supported: false },
+                { hardwareAcceleration: 'prefer-software', supported: true },
+            ],
+        });
+        expect(reports.mock.calls.at(-1)[0]).toMatchObject({ requestedHardwareAcceleration: 'prefer-hardware',
+            verification: { matchesRequestedColour: true } });
+    });
+
+    it('checks HEVC Main output during a limited sRGB preflight', async () => {
+        vi.stubGlobal('document', { createElement: () => ({ getContext: () => yuvContext() }) });
+        inspectMp4Colour.mockReturnValue({
+            container: [{ primaries: 1, transfer: 13, matrix: 1, fullRange: false }],
+            hevcConfigs: [{ profile: 1, chromaFormat: 1, bitDepthLuma: 8, bitDepthChroma: 8 }],
+        });
+        const writer = await createCanvasVideoExport({}, { ...options, width: 2, height: 2, videoCodec: 'hevc',
+            videoRange: 'limited', videoTransfer: 'srgb', measurementOnly: true });
+        expect(mocks.canEncodeVideo).toHaveBeenCalledWith('hevc', expect.objectContaining({ width: 2, height: 2 }));
+        expect(mocks.sources[0].config.codec).toBe('hevc');
+        await writer.add(0, 1 / 30);
+        mocks.sources[0].config.onEncodedPacket({ data: new Uint8Array(12) });
+        await expect(writer.finalize()).resolves.toMatchObject({ measurementOnly: true, size: 12, frames: 1 });
+        expect(inspectMp4Colour).toHaveBeenCalled();
+    });
+
+    it('reports unavailable HEVC support before allocating export resources', async () => {
+        mocks.canEncodeVideo.mockResolvedValue(false);
+        await expect(createCanvasVideoExport({}, { ...options, videoCodec: 'hevc' })).rejects.toThrow('cannot encode H.265/HEVC');
+        expect(mocks.outputs).toHaveLength(0);
+    });
+
+    it('offers the explicit WASM fallback if no browser encoder can use AV1 RGB', async () => {
+        vi.stubGlobal('VideoEncoder', { isConfigSupported: async () => ({ supported: false }) });
+        await expect(createCanvasVideoExport({}, { ...options, videoCodec: 'av1', videoMatrix: 'rgb' }))
+            .rejects.toThrow('Choose FFmpeg WASM');
+        expect(createSdrVideoExport).not.toHaveBeenCalled();
+    });
+
     it.each(['limited', 'full'])('encodes real %s I420 pixels and keeps the hardware preference', async videoRange => {
         const context = yuvContext(), reports = vi.fn(), fullRange = videoRange === 'full';
         const colour = { primaries: 1, transfer: 1, matrix: 1, fullRange };

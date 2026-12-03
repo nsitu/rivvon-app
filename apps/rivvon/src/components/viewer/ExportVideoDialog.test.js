@@ -4,6 +4,7 @@ import { renderToString } from 'vue/server-renderer';
 import PrimeVue from 'primevue/config';
 import { createPinia } from 'pinia';
 import ExportVideoDialog from './ExportVideoDialog.vue';
+import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
 
 // Exercise the actual setup/watchers without requiring browser encoder or DOM APIs.
 const renderer = createRenderer({
@@ -17,7 +18,7 @@ const renderer = createRenderer({
 let app;
 afterEach(() => app?.unmount());
 
-async function mountWorkflow(initialSettings = null) {
+async function mountWorkflow(initialSettings = null, audioState = null) {
     let form;
     let rememberedSettings;
     const visible = ref(true);
@@ -34,6 +35,7 @@ async function mountWorkflow(initialSettings = null) {
     });
     app.use(createPinia());
     app.provide(ssrContextKey, {});
+    if (audioState) app.provide(VIEWER_AUDIO_KEY, { state: audioState });
     app.mount({});
     await nextTick();
     return {
@@ -43,6 +45,55 @@ async function mountWorkflow(initialSettings = null) {
 }
 
 describe('video export settings', () => {
+    it.each([true, false])('shows the live encoder indicator with preflight set to %s', async isPreflighting => {
+        const instance = createSSRApp(ExportVideoDialog, {
+            visible: true, isEncoding: true, isPreflighting,
+            activeEncoder: { label: 'WebCodecs · Prefer hardware → Prefer software', detail: 'Backend unreported.' },
+            exportInfo: { hasWebCodecs: true, modes: { ribbons: { seamlessLoopDuration: 5 } } },
+        });
+        instance.use(createPinia()).use(PrimeVue);
+        const html = await renderToString(instance);
+        expect(html).toContain('WebCodecs · Prefer hardware → Prefer software');
+        expect(html).toContain('Backend unreported.');
+    });
+
+    it('shows the soundtrack length and its fit in the expected video', async () => {
+        const instance = createSSRApp(ExportVideoDialog, {
+            visible: true,
+            initialSettings: { loopCount: 2 },
+            exportInfo: { hasWebCodecs: true, modes: { ribbons: { seamlessLoopDuration: 5 } } },
+        });
+        instance.use(createPinia()).use(PrimeVue);
+        instance.provide(VIEWER_AUDIO_KEY, { state: {
+            track: { id: 'audio', name: 'Sample track', playback_url: '/track.m4a', duration: 3 },
+            duration: 6, loop: false,
+        } });
+        const html = await renderToString(instance);
+        expect(html).toContain('Include soundtrack · Sample track');
+        expect(html).toContain('· 6.00s');
+        expect(html).toContain('Expected video · 10.00s');
+        expect(html).toContain('2 artwork loops of 5.00s each');
+        expect(html).toContain('The full soundtrack plays once, followed by 4.00s of silence.');
+    });
+
+    it('updates playback implications when video length or playback mode changes', async () => {
+        const audioState = {
+            track: { id: 'audio', playback_url: '/track.m4a', duration: 6 }, loop: true,
+        };
+        const { form } = await mountWorkflow(null, audioState);
+        expect(form.soundtrackPlaybackDetails).toContain('ends mid-track with 1.00s of soundtrack left');
+        form.cycleCount = 2;
+        expect(form.soundtrackPlaybackDetails).toContain('plays once in full, then plays the first 4.00s again');
+        form.soundtrackLoops = false;
+        expect(form.soundtrackPlaybackDetails).toContain('4.00s of silence');
+        Object.assign(form, { durationMode: 'custom', customDuration: 8.01 });
+        expect(form.soundtrackPlaybackDetails).toContain('2.03s of silence');
+        form.customDuration = 6;
+        expect(form.soundtrackPlaybackDetails).toContain('plays once and ends with the video');
+        Object.assign(form, { soundtrackLoops: true, customDuration: 18 });
+        expect(form.soundtrackPlaybackDetails).toContain('plays 3 times in full and ends with the video');
+    });
+
     it('offers Publish after encoding without inline publication fields', async () => {
         const instance = createSSRApp(ExportVideoDialog, {
             visible: true, encodedFilename: 'loop.mp4', canPublish: true,
@@ -63,8 +114,50 @@ describe('video export settings', () => {
         expect(workflow.form.formatOptions.find(option => option.value === 'mp4-av1').label).toBe('MP4 (AV1)');
         expect(workflow.form.getExportSettings()).toMatchObject({
             format: 'mp4', videoCodec: 'av1', encodingMethod: 'webcodecs',
-            hardwareAcceleration: 'prefer-hardware', bitrateMode: 'quantizer', videoRange: 'limited',
+            hardwareAcceleration: 'prefer-hardware', bitrateMode: 'quantizer', videoRange: 'limited', videoTransfer: 'srgb', videoMatrix: 'bt709',
         });
+    });
+
+    it('keeps WebCodecs for RGB, offers H.264 explicitly, and restores the selected fallback', async () => {
+        const workflow = await mountWorkflow();
+        workflow.form.matrixSelection = 'rgb';
+        await nextTick();
+        expect(workflow.form.getExportSettings()).toMatchObject({
+            format: 'mp4', videoCodec: 'av1', encodingMethod: 'webcodecs', videoMatrix: 'rgb',
+            videoTransfer: 'srgb', videoRange: 'full', yuvConversion: null,
+        });
+        workflow.form.selectedEncodingMethod = 'ffmpeg';
+        workflow.form.videoTransfer = 'bt709';
+        await nextTick();
+        expect(workflow.form.getExportSettings()).toMatchObject({
+            format: 'mp4', videoCodec: 'avc', encodingMethod: 'ffmpeg', videoMatrix: 'rgb',
+            videoTransfer: 'bt709', videoRange: 'full', yuvConversion: null,
+        });
+        workflow.form.handleCancel();
+        await nextTick();
+        await workflow.reopen();
+        expect(workflow.form.matrixSelection).toBe('rgb');
+        expect(workflow.form.videoTransfer).toBe('bt709');
+        workflow.form.formatSelection = 'mp4-av1';
+        await nextTick();
+        expect(workflow.form.getExportSettings()).toMatchObject({ videoCodec: 'av1', encodingMethod: 'webcodecs', videoMatrix: 'rgb' });
+    });
+
+    it('selects HEVC through WebCodecs and keeps its Main profile controls on reopening', async () => {
+        const workflow = await mountWorkflow();
+        workflow.form.matrixSelection = 'rgb';
+        workflow.form.formatSelection = 'mp4-hevc';
+        await nextTick();
+        expect(workflow.form.getExportSettings()).toMatchObject({
+            format: 'mp4', videoCodec: 'hevc', encodingMethod: 'webcodecs',
+            videoRange: 'limited', videoTransfer: 'srgb', videoMatrix: 'bt709',
+        });
+        expect(workflow.form.colourMatrixOptions.find(option => option.value === 'rgb').disabled).toBe(true);
+        expect(workflow.form.encodingMethodOptions.find(option => option.value === 'ffmpeg').disabled).toBe(true);
+        workflow.form.handleCancel();
+        await nextTick();
+        await workflow.reopen();
+        expect(workflow.form.formatSelection).toBe('mp4-hevc');
     });
 
     it.each(['handleCancel', 'handleClose'])('restores encoder choices after %s and reopening', async action => {

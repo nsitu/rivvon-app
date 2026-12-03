@@ -1,3 +1,5 @@
+import { getExportColourTarget } from './exportColour.js';
+
 const colourNames = {
     primaries: { 1: 'BT.709', 6: 'SMPTE 170M', bt709: 'BT.709', smpte170m: 'SMPTE 170M' },
     transfer: { 1: 'BT.709', 6: 'SMPTE 170M', 13: 'sRGB', bt709: 'BT.709', smpte170m: 'SMPTE 170M', 'iec61966-2-1': 'sRGB' },
@@ -6,6 +8,31 @@ const colourNames = {
 const colourKeys = ['primaries', 'transfer', 'matrix', 'fullRange'];
 const declared = (colour, key) => colour?.[key] != null && (key === 'fullRange' || colour[key] !== 2);
 const target = colour => colour?.primaries === 1 && colour.transfer === 1 && colour.matrix === 1 && colour.fullRange === false;
+
+const encoderPreferenceLabels = {
+    'no-preference': 'Browser decides',
+    'prefer-hardware': 'Prefer hardware',
+    'prefer-software': 'Prefer software',
+};
+
+export function describeExportEncoder(report) {
+    if (!report) return null;
+    if (report.encodingMethod === 'ffmpeg') {
+        return { label: 'FFmpeg WASM · software encoding (CPU)' };
+    }
+    const effective = report.encoderConfig?.hardwareAcceleration ?? report.hardwareAcceleration ?? 'no-preference';
+    const requested = report.requestedHardwareAcceleration ?? report.hardwareAcceleration ?? effective;
+    const declined = report.encoderSupportChecks?.find(check => check.hardwareAcceleration === requested && !check.supported);
+    const preference = effective === requested
+        ? encoderPreferenceLabels[effective]
+        : `${encoderPreferenceLabels[requested]} → ${encoderPreferenceLabels[effective]}`;
+    return {
+        label: `WebCodecs · ${preference}`,
+        detail: declined
+            ? 'The browser declined the first preference for this AV1 RGB 4:4:4 configuration. WebCodecs does not report the active backend.'
+            : 'WebCodecs reports the preference, while the browser chooses the active backend.',
+    };
+}
 
 export function describeColour(colour) {
     if (!colour) return 'Not declared';
@@ -65,7 +92,9 @@ export function completeExportColourReport(base, metadata = null, inspectionErro
         }
     }
     const container = metadata?.container ?? [];
+    const hevc = base.videoCodec === 'hevc';
     const bitstream = base.videoCodec === 'av1' ? base.sequenceHeaders ?? [] : metadata?.sps ?? [];
+    const pixelFormats = hevc ? metadata?.hevcConfigs ?? [] : bitstream;
     const bitstreamLabel = base.videoCodec === 'av1' ? 'AV1 sequence header' : 'H.264 SPS';
     const declarations = [...container, ...bitstream];
     const warnings = [];
@@ -75,35 +104,42 @@ export function completeExportColourReport(base, metadata = null, inspectionErro
         colourKeys.some(k => declared(c, k) && declared(other, k) && c[k] !== other[k])))) agreement = 'conflict';
     const matchesSdrTarget = !inspectionError && base.format === 'mp4' && container.length > 0 && bitstream.length > 0
         && declarations.every(target) && bitstream.every(s => s.chromaFormat === 1 && s.bitDepthLuma === 8 && s.bitDepthChroma === 8);
-    const requestedColour = base.explicitYuv && ['limited', 'full'].includes(base.videoRange);
-    const matchesRequestedColour = requestedColour ? !inspectionError && base.format === 'mp4' && container.length > 0 && bitstream.length > 0
-        && declarations.every(c => c.primaries === 1 && c.transfer === 1 && c.matrix === 1 && c.fullRange === (base.videoRange === 'full'))
-        && bitstream.every(s => s.chromaFormat === 1 && s.bitDepthLuma === 8 && s.bitDepthChroma === 8) : null;
-    const requested = { primaries: 1, transfer: 1, matrix: 1, fullRange: base.videoRange === 'full' };
+    const requested = base.requestedColour ?? (base.explicitYuv && ['limited', 'full'].includes(base.videoRange)
+        ? getExportColourTarget(base) : null);
+    const requestedColour = Boolean(requested);
+    const pixelKeys = ['chromaFormat', 'bitDepthLuma', 'bitDepthChroma'];
+    const matchesRequestedColour = requestedColour ? !inspectionError && base.format === 'mp4' && container.length > 0 && pixelFormats.length > 0
+        && declarations.every(c => colourKeys.every(key => c[key] === requested[key]))
+        && pixelFormats.every(s => pixelKeys.every(key => s[key] === requested[key])) : null;
+    const requestedLabel = requested ? describeColour(requested) : '';
     const conflictsWithRequestedColour = requestedColour ? declarations.some(c =>
         colourKeys.some(key => declared(c, key) && c[key] !== requested[key]))
-        || bitstream.some(s => Object.entries({ chromaFormat: 1, bitDepthLuma: 8, bitDepthChroma: 8 })
-            .some(([key, value]) => s[key] != null && s[key] !== value))
+        || pixelFormats.some(s => pixelKeys.some(key => s[key] != null && s[key] !== requested[key]))
         || (base.decoderColourSpaces ?? []).some(c => c && (
-            ['primaries', 'transfer', 'matrix'].some(key => c[key] != null && c[key] !== 'bt709')
+            ['primaries', 'transfer', 'matrix'].some(key => c[key] != null && colourNames[key][c[key]] !== colourNames[key][requested[key]])
             || (typeof c.fullRange === 'boolean' && c.fullRange !== requested.fullRange))) : null;
     if (base.format === 'mp4') {
         if (!container.length) warnings.push('MP4 colour declaration is absent or could not be inspected.');
-        if (!bitstream.length || bitstream.some(s => colourKeys.some(k => !declared(s, k)))) warnings.push(`${bitstreamLabel} colour declaration is absent or incomplete.`);
+        if (hevc) {
+            warnings.push('HEVC colour is checked in the MP4 container and sampling in the HEVC configuration record. SPS colour declarations are not independently inspected.');
+        } else if (!bitstream.length || bitstream.some(s => colourKeys.some(k => !declared(s, k)))) {
+            warnings.push(`${bitstreamLabel} colour declaration is absent or incomplete.`);
+        }
         if (agreement === 'conflict') warnings.push('Container and/or bitstream colour declarations conflict.');
-        if (conflictsWithRequestedColour) warnings.push(`Known output declarations or pixel format conflict with the requested BT.709 ${base.videoRange}, 8-bit 4:2:0 output.`);
-        else if (requestedColour && !matchesRequestedColour) warnings.push(`Incomplete metadata does not fully confirm BT.709 ${base.videoRange} output; player interpretation may vary.`);
-        else if (!requestedColour && !matchesSdrTarget) warnings.push('This file does not establish the complete BT.709 limited, 8-bit 4:2:0 contract.');
+        if (conflictsWithRequestedColour) warnings.push(`Known output declarations or pixel format conflict with the requested output (${requestedLabel}).`);
+        else if (requestedColour && !matchesRequestedColour) warnings.push(`Incomplete metadata does not fully confirm the requested output (${requestedLabel}); player interpretation may vary.`);
+        else if (!hevc && !requestedColour && !matchesSdrTarget) warnings.push('This file does not establish the complete BT.709 limited, 8-bit 4:2:0 contract.');
     } else warnings.push('WebM container and VP9 bitstream colour are not independently inspected; encoder metadata is reported.');
     if (inspectionError) warnings.push(`Colour inspection failed: ${inspectionError}`);
     if (base.spsRepair?.status === 'skipped') warnings.push(`Missing SPS colour was not added: ${base.spsRepair.reason}`);
-    if (base.encodingMethod === 'webcodecs') warnings.push(base.explicitYuv
-        ? 'BT.709 I420 pixels were explicitly supplied; colour tags alone do not verify that the encoder preserved their values.'
+    if (base.encodingMethod === 'webcodecs') warnings.push(requestedColour
+        ? `${requested.matrix === 0 ? 'RGB 4:4:4' : 'I420'} pixels were explicitly supplied; colour tags alone do not verify that the encoder preserved their values.`
         : 'Colour tags describe the output; they do not prove correct browser-managed pixel conversion.');
     return { ...base, ...(metadata ?? {}), output, rateControlWarnings, phase: 'complete', completedAt: new Date().toISOString(),
         verification: { matchesSdrTarget: Boolean(matchesSdrTarget), matchesRequestedColour, conflictsWithRequestedColour, containerAndBitstream: agreement,
-            pixelConversion: base.encodingMethod === 'ffmpeg' ? 'explicit-sRGB-to-BT.709-limited-I420'
-                : base.explicitYuv ? `explicit-sRGB-to-BT.709-${base.videoRange}-I420` : 'browser-managed-unverified', warnings } };
+            pixelConversion: requested
+                ? `explicit-sRGB-to-${requested.transfer === 13 ? 'sRGB' : 'BT.709'}-${requested.fullRange ? 'full' : 'limited'}-${requested.matrix === 0 ? 'RGB444' : 'I420'}`
+                : base.encodingMethod === 'ffmpeg' ? 'explicit-sRGB-to-BT.709-limited-I420' : 'browser-managed-unverified', warnings } };
 }
 
 export function exportEnvironmentLabel(environment) {

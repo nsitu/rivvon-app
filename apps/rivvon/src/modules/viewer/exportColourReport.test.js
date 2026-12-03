@@ -1,10 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectExportEnvironment, completeExportColourReport, describeColour, describeColourEntries, exportEnvironmentLabel } from './exportColourReport.js';
+import { collectExportEnvironment, completeExportColourReport, describeColour, describeColourEntries, describeExportEncoder, exportEnvironmentLabel } from './exportColourReport.js';
 
 const colour = { primaries: 1, transfer: 1, matrix: 1, fullRange: false };
 const sps = { ...colour, chromaFormat: 1, bitDepthLuma: 8, bitDepthChroma: 8 };
 const base = { format: 'mp4', encodingMethod: 'webcodecs' };
 describe('export colour reports', () => {
+    it('distinguishes a known software encoder from browser preferences and a declined probe', () => {
+        expect(describeExportEncoder({ encodingMethod: 'ffmpeg' }).label).toContain('software encoding (CPU)');
+        expect(describeExportEncoder({ ...base, hardwareAcceleration: 'prefer-hardware' })).toEqual({
+            label: 'WebCodecs · Prefer hardware',
+            detail: 'WebCodecs reports the preference, while the browser chooses the active backend.',
+        });
+        expect(describeExportEncoder({ ...base, requestedHardwareAcceleration: 'prefer-hardware',
+            hardwareAcceleration: 'prefer-software', encoderSupportChecks: [
+                { hardwareAcceleration: 'prefer-hardware', supported: false },
+                { hardwareAcceleration: 'prefer-software', supported: true },
+            ] })).toEqual({
+            label: 'WebCodecs · Prefer hardware → Prefer software',
+            detail: 'The browser declined the first preference for this AV1 RGB 4:4:4 configuration. WebCodecs does not report the active backend.',
+        });
+    });
+
     it('verifies AV1 sequence declarations and detects conflicts without H.264 SPS assumptions', () => {
         const av1 = { ...base, videoCodec: 'av1', videoRange: 'limited', explicitYuv: true, sequenceHeaders: [sps] };
         const report = completeExportColourReport(av1, { container: [colour], sps: [] });

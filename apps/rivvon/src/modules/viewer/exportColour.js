@@ -2,8 +2,18 @@ import { getX264EncoderPreset, resolveFfmpegVideoRateControl } from './videoRate
 export { getDefaultVideoBitrate as getSdrBitrate } from './videoRateControl.js';
 
 // Canvas bytes are display-referred sRGB, including the legacy numeric-RGB shaders.
-// Decode sRGB and re-encode BT.709 BEFORE the BT.709 limited-range Y'CbCr matrix.
+// Apply the requested transfer before packing the RGB or Y'CbCr channels.
 export const SDR_VIDEO_COLOUR = Object.freeze({ primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false });
+
+export function getExportColourTarget({ videoTransfer = 'bt709', videoMatrix = 'bt709', videoRange = 'limited' } = {}) {
+    if (!['srgb', 'bt709'].includes(videoTransfer) || !['rgb', 'bt709'].includes(videoMatrix)
+        || !['auto', 'limited', 'full'].includes(videoRange)) throw new Error('Unknown export colour setting.');
+    const rgb = videoMatrix === 'rgb';
+    return {
+        primaries: 1, matrix: rgb ? 0 : 1, transfer: videoTransfer === 'srgb' ? 13 : 1,
+        fullRange: rgb || videoRange === 'full', chromaFormat: rgb ? 3 : 1, bitDepthLuma: 8, bitDepthChroma: 8,
+    };
+}
 
 export function validateSdrDimensions(width, height, fps) {
     if (![width, height].every(n => Number.isSafeInteger(n) && n > 0 && n % 2 === 0)) {
@@ -18,13 +28,26 @@ export function srgbToBt709(value) {
     return linear < 0.018 ? linear * 4.5 : 1.099 * linear ** 0.45 - 0.099;
 }
 
-const transferLut = Float64Array.from({ length: 256 }, (_, i) => srgbToBt709(i / 255));
+export const exportTransferLuts = {
+    bt709: Float64Array.from({ length: 256 }, (_, i) => srgbToBt709(i / 255)),
+    srgb: Float64Array.from({ length: 256 }, (_, i) => i / 255),
+};
+
+export function rgbaToExportRgb(rgba, target, transfer) {
+    const lut = exportTransferLuts[transfer];
+    for (let src = 0, dst = 0; src < rgba.length; src += 4) {
+        target[dst++] = Math.round(lut[rgba[src]] * 255);
+        target[dst++] = Math.round(lut[rgba[src + 1]] * 255);
+        target[dst++] = Math.round(lut[rgba[src + 2]] * 255);
+    }
+}
 const byte = (value, min, max) => Math.max(min, Math.min(max, Math.round(value)));
 
 // Input must be opaque, unpremultiplied sRGB RGBA. Chroma is a 2x2 box average,
 // centred (chroma_sample_loc_type=1), with only one final quantization per sample.
 // Full range changes the actual YUV quantization as well as its frame metadata.
-export function rgbaToBt709I420(rgba, width, height, target = new Uint8Array(width * height * 3 / 2), { fullRange = false } = {}) {
+export function rgbaToBt709I420(rgba, width, height, target = new Uint8Array(width * height * 3 / 2), { fullRange = false, transfer = 'bt709' } = {}) {
+    const transferLut = exportTransferLuts[transfer];
     validateSdrDimensions(width, height, 30);
     if (rgba.length !== width * height * 4 || target.length !== width * height * 3 / 2) throw new Error('Invalid frame buffer size.');
     const pixels = width * height;
@@ -63,27 +86,48 @@ function frameRateFraction(fps) {
     return `${numerator}/${denominator}`;
 }
 
-export function getSdrEncodeArgs({ width, height, fps, frames, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset }) {
+// WebCodecs I444 uses three planes. With an identity matrix, those
+// planes carry G, B and R respectively rather than luma and chroma.
+export function rgbaToIdentityI444(rgba, target, transfer) {
+    const lut = exportTransferLuts[transfer];
+    const pixels = target.length / 3;
+    for (let src = 0, pixel = 0; pixel < pixels; src += 4, pixel++) {
+        target[pixel] = Math.round(lut[rgba[src + 1]] * 255);
+        target[pixels + pixel] = Math.round(lut[rgba[src + 2]] * 255);
+        target[2 * pixels + pixel] = Math.round(lut[rgba[src]] * 255);
+    }
+}
+
+function getFfmpegColourArgs(target) {
+    const range = target.fullRange ? 'pc' : 'tv';
+    const transfer = target.transfer === 13 ? 'iec61966-2-1' : 'bt709';
+    const matrix = target.matrix === 0 ? '0' : 'bt709';
+    return ['-color_range', range, '-colorspace', matrix, '-color_primaries', 'bt709', '-color_trc', transfer];
+}
+
+export function getSdrEncodeArgs({ width, height, fps, frames, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, ...colour }) {
     validateSdrDimensions(width, height, fps);
     const control = resolveFfmpegVideoRateControl({ width, height, quality, bitrateMode, bitrate, quantizer, crf, encoderPreset });
-    return ['-f', 'rawvideo', '-pixel_format', 'yuv420p', '-video_size', `${width}x${height}`,
+    const target = getExportColourTarget(colour);
+    const rgb = target.matrix === 0;
+    const pixelFormat = rgb ? 'rgb24' : 'yuv420p';
+    return ['-f', 'rawvideo', '-pixel_format', pixelFormat, '-video_size', `${width}x${height}`,
         '-framerate', frameRateFraction(fps), '-i', 'frames.yuv', '-frames:v', String(frames), '-an',
-        '-c:v', 'libx264', '-preset', getX264EncoderPreset(encoderPreset), '-threads', '1',
+        '-c:v', rgb ? 'libx264rgb' : 'libx264', '-preset', getX264EncoderPreset(encoderPreset), '-threads', '1',
         ...(control.bitrateMode === 'crf' ? ['-crf', String(control.crf)]
             : control.bitrateMode === 'quantizer' ? ['-qp', String(control.quantizer)] : ['-b:v', String(control.bitrate)]),
-        '-pix_fmt', 'yuv420p', '-bf', '0', '-color_range', 'tv', '-colorspace', 'bt709',
-        '-color_primaries', 'bt709', '-color_trc', 'bt709', '-chroma_sample_location', 'center',
-        '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv:chromaloc=1',
+        '-pix_fmt', pixelFormat, '-bf', '0', ...getFfmpegColourArgs(target),
+        ...(rgb ? [] : ['-chroma_sample_location', 'center', '-x264-params', 'chromaloc=1']),
         '-f', 'h264', 'chunk.h264'];
 }
 
-export function getSdrMuxArgs(fps, audioBitrate = null) {
+export function getSdrMuxArgs(fps, audioBitrate = null, colour = {}) {
     // No B frames: raw AVC timestamps can be generated exactly at the input rate.
     const numerator = Number(frameRateFraction(fps).split('/')[0]);
     const timescale = String(numerator * 1000 <= 2_147_483_647 ? numerator * 1000 : numerator);
     return ['-r', frameRateFraction(fps), '-i', 'video.h264',
         ...(audioBitrate ? ['-i', 'soundtrack.wav'] : []), '-map', '0:v:0', '-c:v', 'copy',
         ...(audioBitrate ? ['-map', '1:a:0', '-c:a', 'aac', '-b:a', String(audioBitrate)] : []),
-        '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+        ...getFfmpegColourArgs(getExportColourTarget(colour)),
         '-video_track_timescale', timescale, '-movie_timescale', timescale, '-movflags', '+faststart+write_colr', 'video.mp4'];
 }

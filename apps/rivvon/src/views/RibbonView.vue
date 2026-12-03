@@ -1,4 +1,5 @@
 <script setup>
+    import { describeExportEncoder } from '../modules/viewer/exportColourReport.js';
     import { calculateVideoPreflight, isVideoPreflightReady } from '../modules/viewer/videoBitrateEstimate.js';
     import { CLIP_LIBRARY_KEY, fetchClip } from '../services/clipService.js';
     import { acquireBackgroundClip, invalidateBackgroundClip, setBackgroundClipAccessScope } from '../services/backgroundClip.js';
@@ -2514,6 +2515,7 @@
             colourReport: null,
         };
         videoExportStatus.value = '';
+        activeVideoEncoder.value = null;
         resetVideoPublishState();
         resetVideoDriveState();
     }
@@ -3052,6 +3054,7 @@
     });
     const encodedVideoDraft = computed(() => videoDrafts.getDraft(encodedVideoExport.value.id));
     const videoExportStatus = ref('');
+    const activeVideoEncoder = ref(null);
     const videoPreflight = ref(null);
     const isPreflightingVideo = ref(false);
     let videoPreflightRevision = 0;
@@ -3766,6 +3769,7 @@
         isPreflightingVideo.value = true;
         videoPreflight.value = null;
         videoExportStatus.value = 'Preparing preflight...';
+        activeVideoEncoder.value = null;
         viewerAudio.setBlocked('encoding', true);
         const startedAt = performance.now();
         let encodingStartedAt = null;
@@ -3773,10 +3777,15 @@
             const sample = await renderVideoWithSettings(settings, {
                 videoCodec: settings.videoCodec, encodingMethod: settings.encodingMethod,
                 hardwareAcceleration: settings.hardwareAcceleration, videoRange: settings.videoRange,
-                yuvConversion: settings.yuvConversion, bitrateMode: settings.bitrateMode, bitrate: settings.bitrate,
+                yuvConversion: settings.yuvConversion, videoTransfer: settings.videoTransfer, videoMatrix: settings.videoMatrix, bitrateMode: settings.bitrateMode, bitrate: settings.bitrate,
                 quantizer: settings.quantizer, crf: settings.crf, encoderPreset: settings.encoderPreset,
                 measurementOnly: true, signal: controller.signal,
                 onEncodingReady: () => { encodingStartedAt = performance.now(); },
+                onColourMetadata: report => {
+                    if (revision === videoPreflightRevision && !controller.signal.aborted) {
+                        activeVideoEncoder.value = describeExportEncoder(report);
+                    }
+                },
                 onStatus: status => { videoExportStatus.value = `Preflight: ${status}`; },
             });
             if (controller.signal.aborted || !sample || revision !== videoPreflightRevision) {
@@ -3784,15 +3793,19 @@
                 return;
             }
             if (encodingStartedAt == null) throw new Error('Encoder timing was unavailable.');
-            videoPreflight.value = calculateVideoPreflight(sample, { settings,
-                processingSeconds: (performance.now() - encodingStartedAt) / 1000,
-                setupSeconds: (encodingStartedAt - startedAt) / 1000 });
+            videoPreflight.value = {
+                ...calculateVideoPreflight(sample, { settings,
+                    processingSeconds: (performance.now() - encodingStartedAt) / 1000,
+                    setupSeconds: (encodingStartedAt - startedAt) / 1000 }),
+                encoder: activeVideoEncoder.value,
+            };
             videoExportStatus.value = '';
         } catch (error) {
             videoExportStatus.value = controller.signal.aborted ? 'Preflight cancelled. Run preflight again before encoding.' : `Preflight failed: ${error.message}`;
         } finally {
             exportAbortController.value = null;
             isPreflightingVideo.value = false;
+            activeVideoEncoder.value = null;
             viewerAudio.setBlocked('encoding', false);
         }
     }
@@ -3831,12 +3844,17 @@
                 hardwareAcceleration: settings.hardwareAcceleration,
                 videoRange: settings.videoRange,
                 yuvConversion: settings.yuvConversion,
+                videoTransfer: settings.videoTransfer,
+                videoMatrix: settings.videoMatrix,
                 bitrateMode: settings.bitrateMode,
                 bitrate: settings.bitrate,
                 quantizer: settings.quantizer,
                 crf: settings.crf, encoderPreset: settings.encoderPreset,
                 signal: exportAbortController.value.signal,
-                onColourMetadata: (report) => { colourReport = report; },
+                onColourMetadata: report => {
+                    colourReport = report;
+                    activeVideoEncoder.value = describeExportEncoder(report);
+                },
                 onStatus: (status) => {
                     videoExportStatus.value = status;
                 },
@@ -3879,6 +3897,7 @@
             videoExportStatus.value = 'Export failed: ' + errorMessage;
         } finally {
             exportAbortController.value = null;
+            activeVideoEncoder.value = null;
             viewerAudio.setBlocked('encoding', false);
         }
     }
@@ -4817,6 +4836,7 @@
             :initial-settings="exportDialogInitialSettings"
             :is-encoding="!!exportAbortController"
             :export-status="videoExportStatus"
+            :active-encoder="activeVideoEncoder"
             :encoded-filename="encodedVideoExport.filename"
             :encoded-size="encodedVideoExport.size"
             :draft-storage="encodedVideoDraft?.storage"

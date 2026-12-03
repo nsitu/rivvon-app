@@ -1,4 +1,4 @@
-import { srgbToBt709, validateSdrDimensions } from './exportColour.js';
+import { exportTransferLuts, validateSdrDimensions } from './exportColour.js';
 
 const vertexSource = `#version 300 es
 void main() {
@@ -54,7 +54,7 @@ void main() {
 
 // Export-owned WebGL2 context; never changes the scene renderer or its state.
 // Source is the opaque sRGB export compositor, already including the logo.
-export function createGpuYuvConversion(width, height, { fullRange = false } = {}) {
+export function createGpuYuvConversion(width, height, { fullRange = false, transfer = 'bt709' } = {}) {
     validateSdrDimensions(width, height, 30);
     const surface = document.createElement('canvas');
     const packedWidth = Math.ceil(width / 4), bytes = width * height * 3 / 2;
@@ -106,7 +106,7 @@ export function createGpuYuvConversion(width, height, { fullRange = false } = {}
         };
         const rgb = texture(0, gl.RGBA8, width, height, gl.RGBA, gl.UNSIGNED_BYTE, null);
         texture(1, gl.R32F, 256, 1, gl.RED, gl.FLOAT,
-            Float32Array.from({ length: 256 }, (_, i) => srgbToBt709(i / 255)));
+            Float32Array.from(exportTransferLuts[transfer]));
         const output = texture(2, gl.RGBA8, packedWidth, packedHeight, gl.RGBA, gl.UNSIGNED_BYTE, null);
         framebuffer = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, output, 0);

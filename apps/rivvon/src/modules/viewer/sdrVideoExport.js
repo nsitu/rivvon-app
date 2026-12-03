@@ -1,4 +1,4 @@
-import { validateSdrDimensions } from './exportColour.js';
+import { getExportColourTarget, rgbaToExportRgb, validateSdrDimensions } from './exportColour.js';
 import { getX264EncoderPreset, resolveFfmpegVideoRateControl } from './videoRateControl.js';
 import { createExportYuvConversion } from './exportYuvConversion.js';
 import { assertSdrMp4, restoreCfrMp4Timing } from './videoColourMetadata.js';
@@ -16,6 +16,12 @@ const abortError = () => new DOMException('Video export cancelled', 'AbortError'
 export async function createSdrVideoExport(canvas, options = {}) {
     const { width = canvas.width, height = canvas.height, fps = 30, quality = 'very-high', signal,
         onStatus, onColourMetadata, logoOverlayEnabled = true, logoOverlayCorner = 'bottomLeft' } = options;
+    const videoTransfer = options.videoTransfer ?? 'bt709';
+    const videoMatrix = options.videoMatrix ?? 'bt709';
+    const rgb = videoMatrix === 'rgb';
+    const videoRange = rgb || options.videoRange === 'full' ? 'full' : 'limited';
+    const colourOptions = { videoTransfer, videoMatrix, videoRange };
+    const colour = getExportColourTarget(colourOptions);
     validateSdrDimensions(width, height, fps);
     const control = resolveFfmpegVideoRateControl({ ...options, width, height, quality });
     const encoderPreset = getX264EncoderPreset(options.encoderPreset);
@@ -23,7 +29,7 @@ export async function createSdrVideoExport(canvas, options = {}) {
     let pool = null, converter = null;
     let terminated = false, count = 0, pending = 0, raw = null;
     const packagingController = new AbortController();
-    const frameBytes = width * height * 3 / 2;
+    const frameBytes = width * height * (rgb ? 3 : 1.5);
     const batchFrames = Math.max(1, Math.min(Math.floor(RAW_BATCH_BYTES / frameBytes),
         options.totalFrames > 0 ? Math.ceil(options.totalFrames) : Infinity));
     const dispose = () => {
@@ -41,24 +47,28 @@ export async function createSdrVideoExport(canvas, options = {}) {
         const paintCaption = options.captionAt ? await createExportCaptionPainter(options.captionAt, width, height) : null;
         check();
         const batches = options.totalFrames > 0 ? Math.ceil(options.totalFrames / batchFrames) : 4;
-        pool = await createSdrEncoderPool({ width, height, fps, quality, ...control, encoderPreset, signal, onStatus,
+        pool = await createSdrEncoderPool({ width, height, fps, quality, ...control, encoderPreset, signal, onStatus, ...colourOptions,
             workerLimit: Math.min(options.wasmWorkerCount ?? 4, batches), measurementOnly: options.measurementOnly });
         check();
         const logo = logoOverlayEnabled && !options.logoOverlayRendered ? await loadExportLogoAsset() : null;
         check();
         const compositor = document.createElement('canvas');
         compositor.width = width; compositor.height = height;
-        const context = compositor.getContext('2d', { alpha: false, colorSpace: 'srgb', willReadFrequently: options.yuvConversion === 'cpu' });
+        const context = compositor.getContext('2d', { alpha: false, colorSpace: 'srgb', willReadFrequently: rgb || options.yuvConversion === 'cpu' });
         if (!context || context.getContextAttributes?.().colorSpace !== 'srgb') throw new Error('An sRGB export canvas is required.');
-        converter = createExportYuvConversion(width, height, { method: options.yuvConversion ?? 'gpu' });
+        if (!rgb) converter = createExportYuvConversion(width, height, {
+            method: options.yuvConversion ?? 'gpu', fullRange: colour.fullRange, transfer: videoTransfer,
+        });
         raw = new Uint8Array(batchFrames * frameBytes);
         const report = { schemaVersion: 1, phase: 'encoding', encodingMethod: 'ffmpeg', format: 'mp4',
-            pipeline: 'sRGB → BT.709 transfer → limited I420 → x264', encoder: '@ffmpeg/core 0.12.10 / libx264',
+            ...colourOptions, explicitYuv: !rgb, requestedColour: colour,
+            pipeline: `sRGB → ${videoTransfer === 'srgb' ? 'sRGB' : 'BT.709'} transfer → ${rgb ? 'full RGB 4:4:4 → x264rgb' : `${videoRange} I420 → x264`}`,
+            encoder: `@ffmpeg/core 0.12.10 / ${rgb ? 'libx264rgb' : 'libx264'}`,
             width, height, fps, targetBitrate: control.bitrate, bitrateMode: control.bitrateMode,
             quantizer: control.quantizer, logo: Boolean(logoOverlayEnabled),
             ...(control.bitrateMode === 'crf' ? { crf: control.crf } : {}), encoderPreset,
             workerLimit: pool.workerLimit, workerCount: pool.workerCount,
-            yuvConversion: converter.info,
+            yuvConversion: converter?.info,
             environment: await collectExportEnvironment(options.renderContext) };
         check();
         onColourMetadata?.(report);
@@ -76,10 +86,15 @@ export async function createSdrVideoExport(canvas, options = {}) {
                 context.drawImage(canvas, 0, 0, width, height);
                 if (logo) drawExportLogoOverlay(context, logo.image, width, height, logo.aspectRatio, logoOverlayCorner);
                 paintCaption?.(context, time);
-                converter.convert(compositor, raw.subarray(pending * frameBytes, (pending + 1) * frameBytes));
-                const previousMethod = report.yuvConversion.method;
-                report.yuvConversion = converter.info;
-                if (previousMethod !== report.yuvConversion.method) onColourMetadata?.({ ...report });
+                const frame = raw.subarray(pending * frameBytes, (pending + 1) * frameBytes);
+                if (rgb) {
+                    rgbaToExportRgb(context.getImageData(0, 0, width, height).data, frame, videoTransfer);
+                } else {
+                    converter.convert(compositor, frame);
+                    const previousMethod = report.yuvConversion.method;
+                    report.yuvConversion = converter.info;
+                    if (previousMethod !== report.yuvConversion.method) onColourMetadata?.({ ...report });
+                }
                 count++; pending++;
                 if (pending === batchFrames) await flush();
                 // Allow rendering progress and AbortController events between batches.
@@ -94,7 +109,7 @@ export async function createSdrVideoExport(canvas, options = {}) {
                     if (options.measurementOnly) return await pool.measure();
                     const data = await pool.mux(options.soundtrack);
                     restoreCfrMp4Timing(data, { fps, frames: count });
-                    const metadata = assertSdrMp4(data, { width, height, fps, frames: count });
+                    const metadata = assertSdrMp4(data, { width, height, fps, frames: count, colour });
                     const blob = await createExportBlob(data, { signal: packagingController.signal });
                     check();
                     onColourMetadata?.(completeExportColourReport({ ...report,

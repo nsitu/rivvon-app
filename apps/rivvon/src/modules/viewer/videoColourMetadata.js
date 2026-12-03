@@ -1,3 +1,4 @@
+import { getExportColourTarget } from './exportColour.js';
 // Small independent, bounds-checked parser. No dependence on encoder metadata.
 class Bits {
     constructor(data) { this.data = data; this.position = 0; }
@@ -122,6 +123,14 @@ export function inspectMp4Colour(data, { includeTiming = false } = {}) {
                 if (limit - payload < 11 || text(payload) !== 'nclx') throw new Error('Expected MP4 nclx colour box.');
                 result.container.push({ primaries: view.getUint16(payload + 4), transfer: view.getUint16(payload + 6),
                     matrix: view.getUint16(payload + 8), fullRange: Boolean(data[payload + 10] & 128) });
+            } else if (type === 'hvcC') {
+                if (limit - payload < 23 || data[payload] !== 1) throw new Error('Invalid HEVC configuration record.');
+                (result.hevcConfigs ??= []).push({
+                    profile: data[payload + 1] & 31,
+                    chromaFormat: data[payload + 16] & 3,
+                    bitDepthLuma: 8 + (data[payload + 17] & 7),
+                    bitDepthChroma: 8 + (data[payload + 18] & 7),
+                });
             } else if (type === 'avcC') {
                 if (limit - payload < 7) throw new Error('Truncated avcC.');
                 let cursor = payload + 6;
@@ -172,10 +181,9 @@ export function inspectMp4Colour(data, { includeTiming = false } = {}) {
     return result;
 }
 
-export function assertSdrSps(entries, { width, height }) {
-    if (!entries.length || entries.some(s => s.chromaFormat !== 1 || s.bitDepthLuma !== 8 || s.bitDepthChroma !== 8
-        || s.fullRange !== false || s.primaries !== 1 || s.transfer !== 1 || s.matrix !== 1
-        || s.width !== width || s.height !== height)) throw new Error('Encoded H.264 does not conform to BT.709 limited, 8-bit 4:2:0.');
+export function assertSdrSps(entries, { width, height, colour = getExportColourTarget() }) {
+    if (!entries.length || entries.some(s => Object.entries(colour).some(([key, value]) => s[key] !== value)
+        || s.width !== width || s.height !== height)) throw new Error('Encoded H.264 does not conform to the requested colour and pixel format.');
 }
 
 // FFmpeg's raw AVC reader has a fixed timestamp clock and can round the last
@@ -222,10 +230,10 @@ export function restoreCfrMp4Timing(data, { fps, frames }) {
     return data;
 }
 
-export function assertSdrMp4(data, { width, height, fps, frames }) {
+export function assertSdrMp4(data, { width, height, fps, frames, colour = getExportColourTarget() }) {
     const metadata = inspectMp4Colour(data);
-    assertSdrSps(metadata.sps, { width, height });
-    if (!metadata.container.length || metadata.container.some(c => c.primaries !== 1 || c.transfer !== 1 || c.matrix !== 1 || c.fullRange !== false)) {
+    assertSdrSps(metadata.sps, { width, height, colour });
+    if (!metadata.container.length || metadata.container.some(c => ['primaries', 'transfer', 'matrix', 'fullRange'].some(key => c[key] !== colour[key]))) {
         throw new Error('MP4 nclx and H.264 VUI colour metadata disagree.');
     }
     if (metadata.frameCount !== frames || !metadata.timescale

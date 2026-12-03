@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { patchFfmpegCore } from './patchFfmpegCore.mjs';
-import { getSdrEncodeArgs } from '../src/modules/viewer/exportColour.js';
+import { getExportColourTarget, getSdrEncodeArgs, getSdrMuxArgs } from '../src/modules/viewer/exportColour.js';
+
+import { assertSdrMp4, restoreCfrMp4Timing } from '../src/modules/viewer/videoColourMetadata.js';
 
 const require = createRequire(import.meta.url);
 const source = readFileSync(require.resolve('@ffmpeg/core'), 'utf8');
@@ -31,6 +33,24 @@ function encodeBatch(core) {
 }
 
 describe('pinned FFmpeg WASM stack fix', () => {
+    it.each([
+        [{ videoMatrix: 'bt709', videoRange: 'limited', videoTransfer: 'srgb' }, 6],
+        [{ videoMatrix: 'rgb', videoRange: 'full', videoTransfer: 'srgb' }, 12],
+    ])('writes the selected colour and sampling into the stream and container', async (settings, frameBytes) => {
+        const core = await loadCore(true);
+        const dimensions = { width: 2, height: 2, fps: 30, frames: 4 };
+        core.FS.writeFile('frames.yuv', Uint8Array.from({ length: 4 * frameBytes }, (_, i) => 30 + i * 3));
+        expect(core.exec(...getSdrEncodeArgs({ ...dimensions, ...settings, bitrateMode: 'quantizer', quantizer: 0 }))).toBe(0);
+        core.reset();
+        core.FS.rename('chunk.h264', 'video.h264');
+        expect(core.exec(...getSdrMuxArgs(30, null, settings))).toBe(0);
+        const file = core.FS.readFile('video.mp4');
+        restoreCfrMp4Timing(file, dimensions);
+        const colour = getExportColourTarget(settings);
+        const metadata = assertSdrMp4(file, { ...dimensions, colour });
+        expect(metadata.sps[0]).toMatchObject(colour);
+    });
+
     it('rejects missing, duplicate, or already-patched bindings', () => {
         expect(() => patchFfmpegCore('')).toThrow('Cannot patch FFmpeg exec');
         expect(() => patchFfmpegCore(source + source)).toThrow('exactly once');

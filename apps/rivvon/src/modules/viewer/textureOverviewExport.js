@@ -398,7 +398,7 @@ export async function exportTextureOverviewVideo(options = {}) {
 
         logoPass = await createExportLogoPass(renderer, width, height, logoOverlayEnabled, logoOverlayCorner);
         videoExport = await createCanvasVideoExport(renderer.domElement, {
-            width, height, fps, totalFrames: renderedFrames, measurementOnly: options.measurementOnly, format, videoCodec, encodingMethod, hardwareAcceleration, videoRange, yuvConversion,
+            width, height, fps, totalFrames: renderedFrames, measurementOnly: options.measurementOnly, format, videoCodec, encodingMethod, hardwareAcceleration, videoRange, yuvConversion, videoTransfer: options.videoTransfer, videoMatrix: options.videoMatrix,
             quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, logoOverlayEnabled, logoOverlayCorner,
             logoOverlayRendered: Boolean(logoPass),
             renderContext: renderer.getContext?.(),

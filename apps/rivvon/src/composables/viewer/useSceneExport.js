@@ -714,7 +714,7 @@ export function useSceneExport(ctx, deps = {}) {
         }
 
         // AV1 MP4, WebM and explicitly selected browser encoding require WebCodecs.
-        if ((videoCodec === 'av1' || format === 'webm' || encodingMethod === 'webcodecs') && typeof VideoEncoder === 'undefined') {
+        if ((['av1', 'hevc'].includes(videoCodec) || format === 'webm' || encodingMethod === 'webcodecs') && typeof VideoEncoder === 'undefined') {
             throw new Error('WebCodecs API is not available in this browser. Use Chrome 94+, Edge 94+, or Firefox 130+.');
         }
 
@@ -918,7 +918,7 @@ export function useSceneExport(ctx, deps = {}) {
 
             logoPass = await createExportLogoPass(ctx.renderer.value, width, height, logoOverlayEnabled, logoOverlayCorner);
             videoExport = await createCanvasVideoExport(ctx.renderer.value.domElement, {
-                width, height, fps, totalFrames: renderedFrames, measurementOnly: options.measurementOnly, format, videoCodec, encodingMethod, hardwareAcceleration, videoRange, yuvConversion,
+                width, height, fps, totalFrames: renderedFrames, measurementOnly: options.measurementOnly, format, videoCodec, encodingMethod, hardwareAcceleration, videoRange, yuvConversion, videoTransfer: options.videoTransfer, videoMatrix: options.videoMatrix,
                 quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, logoOverlayEnabled, logoOverlayCorner,
                 logoOverlayRendered: Boolean(logoPass),
                 ...(soundtrack && !options.measurementOnly ? { soundtrack } : {}),
