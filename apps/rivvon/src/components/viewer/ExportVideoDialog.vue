@@ -7,6 +7,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
     import { describeSoundtrackPlayback, EXPORT_AUDIO_BITRATE, formatExportDuration } from '../../modules/viewer/videoExportAudio.js';
     import LoopDetails from './LoopDetails.vue';
+    import ExportEncodingGlossary from './ExportEncodingGlossary.vue';
     import Button from 'primevue/button';
     import Checkbox from 'primevue/checkbox';
     import Select from 'primevue/select';
@@ -220,7 +221,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         },
     });
     const colourMatrixOptions = computed(() => [
-        { label: 'BT.709 · 4:2:0', value: 'bt709' },
+        { label: 'BT.709 (YUV) · 4:2:0', value: 'bt709' },
         { label: 'RGB identity · 4:4:4', value: 'rgb', disabled: videoCodec.value === 'hevc' },
     ]);
     const colourTransferOptions = [
@@ -805,7 +806,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                                 option-value="value" option-disabled="disabled" input-id="videoColourMatrix" :disabled="isEncoding" class="w-full"
                                 :pt="{ label: { 'aria-describedby': 'videoColourMatrixHelp' } }" />
                             <div id="videoColourMatrixHelp" class="field-description">
-                                BT.709 4:2:0 shares colour samples across neighbouring pixels for efficient storage and broad playback.
+                                The BT.709 matrix converts RGB to Y′CbCr, commonly called YUV. With 4:2:0, neighbouring pixels share chroma samples for efficient storage and broad playback support.
                                 <template v-if="videoCodec === 'hevc'">HEVC Main uses 4:2:0. Some GPUs can encode HEVC 4:4:4 through native applications. This browser export uses the Main profile.</template>
                                 <template v-else>RGB 4:4:4 keeps each pixel’s colour channels and uses full range. WebCodecs uses AV1 High Profile. FFmpeg WASM offers H.264 as an alternative. 4:4:4 can need more data at comparable quality, and playback support varies by device.</template>
                             </div>
@@ -1096,9 +1097,11 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                             <small v-else>Original speed repeats independently. The exported file may end partway through the clip. Enable “Speed up to align with loop” under Background Video to align it.</small>
                         </div>
                         <LoopDetails
+                            class="export-loop-details"
                             :info="activeModeInfo"
                             :summary="loopDetailsSummary"
                         />
+                        <ExportEncodingGlossary class="export-encoding-glossary" />
 
                     </div>
                     <ExportColourReport v-if="hasEncodedVideo && colourReport?.phase === 'complete'"
@@ -1339,6 +1342,15 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         height: 100%;
         width: 100%;
         background: rgba(0, 0, 0, 0.8);
+    }
+
+    .export-loop-details,
+    .export-encoding-glossary {
+        --p-accordion-header-background: transparent;
+        --p-accordion-header-active-background: transparent;
+        --p-accordion-header-hover-background: var(--rivvon-chrome-button-hover-background);
+        --p-accordion-header-active-hover-background: var(--rivvon-chrome-button-hover-background);
+        --p-accordion-content-background: transparent;
     }
 
     .export-video-panel-content {

@@ -20,7 +20,7 @@ import './components/shared/buttonPrimitives.css';
 import { loadMaterialSymbols } from './modules/shared/iconLoader';
 loadMaterialSymbols([ 
     'sprint', 'upload', 'grid_view', 'text_fields', 
-    'fullscreen', 'fullscreen_exit', 'logout', 'login', 'draw', 'info', 'drive_file_move', 'cloud', 'person',
+    'fullscreen', 'fullscreen_exit', 'logout', 'login', 'draw', 'info', 'dictionary', 'drive_file_move', 'cloud', 'person',
     'home', 'palette', 'settings', 'rotate_90_degrees_cw',
     'step_over', 'close_fullscreen', 'open_in_full', 'warning',
     'video_file', 'frame_source', 'barcode', 'timer', 'speed',
