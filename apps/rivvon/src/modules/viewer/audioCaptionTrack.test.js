@@ -1,79 +1,94 @@
 import { describe, expect, it } from 'vitest';
 import { createAudioCaptionTrack } from './audioCaptionTrack.js';
 
-describe('moving audio captions', () => {
-    it('moves left continuously and appends overlapping cues when they start', () => {
-        const captions = [
-            { start: 1, end: 1.8, text: 'First' },
-            { start: 1.2, end: 2, text: 'A longer phrase' },
-        ];
-        const track = createAudioCaptionTrack(captions, 300, text => text.length * 10, 10);
-        expect(track(0.99)).toEqual([]);
-        expect(track(1)[0].x).toBe(250);
-        expect(track(1.1)[0].x).toBeCloseTo(170);
-        expect(track(1.19)).toHaveLength(1);
-        const [first, second] = track(1.2);
-        expect(first.opacity).toBe(1);
-        expect(first.x + first.width + 10).toBe(second.x);
-        expect(second.x + second.width).toBe(300);
-        expect(track(1.3)[1].x).toBeLessThan(second.x);
-        expect(track(4)).toEqual([]);
-        expect(track(1.1)[0].x).toBeCloseTo(170);
+describe('anchored audio captions', () => {
+    it('holds still, then nudges the phrase before the next cue arrives flush at the anchor', () => {
+        const track = createAudioCaptionTrack([
+            { start: 1, end: 1.5, text: 'First' },
+            { start: 1.5, end: 2, text: 'Next' },
+        ], 300, text => text.length * 10);
+
+        expect(track(0.99)).toBeNull();
+        const first = track(1);
+        expect(first.cues[0].x).toBeCloseTo(168);
+        expect(track(1.3)).toEqual(first);
+
+        const nudging = track(1.425);
+        expect(nudging.cues).toHaveLength(1);
+        expect(nudging.cues[0].x).toBeCloseTo(143);
+        expect(nudging.background.width).toBeCloseTo(70);
+
+        const { cues: [earlier, newest], background } = track(1.5);
+        expect(earlier.x + earlier.width).toBeCloseTo(newest.x);
+        expect(newest.x).toBeCloseTo(168);
+        expect(background.x).toBeCloseTo(earlier.x);
+        expect(background.width).toBeCloseTo(earlier.width + newest.width);
+        expect(track(1.425)).toEqual(nudging);
     });
 
-    it('keeps cues in order when they share a start time', () => {
-        const captions = [
+    it('shows simultaneous cues in input order with a single background', () => {
+        const track = createAudioCaptionTrack([
             { start: 1, end: 2, text: 'One' },
             { start: 1, end: 3, text: 'Two' },
-        ];
-        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
-        expect(track(1).map(cue => [cue.text, cue.x])).toEqual([['One', 210], ['Two', 260]]);
-        expect(track(2.25)[0].opacity).toBeLessThan(1);
-        expect(track(2.25)[1].opacity).toBe(1);
+        ], 300, () => 40);
+
+        const { cues, background, opacity } = track(1);
+        expect(cues.map(cue => cue.text)).toEqual(['One', 'Two']);
+        expect(cues[1].x).toBeCloseTo(168);
+        expect(cues[0].x + cues[0].width).toBeCloseTo(cues[1].x);
+        expect(background.width).toBeCloseTo(80);
+        expect(opacity).toBe(1);
+        expect(track(2.9).cues).toEqual(cues);
     });
 
-    it('keeps a fixed gap across uneven arrivals and starts at the right after a pause', () => {
-        const captions = [
-            { start: 1, end: 1.25, text: 'One' },
-            { start: 1.9, end: 2, text: 'Two' },
-            { start: 2.15, end: 2.4, text: 'Three' },
-            { start: 4.5, end: 5, text: 'Restart' },
-        ];
-        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
-        const [one, two] = track(1.9);
-        expect(two.x - (one.x + one.width)).toBeCloseTo(10);
-        expect(two.x + two.width).toBeCloseTo(260);
-        const [, previous, three] = track(2.15);
-        expect(three.x - (previous.x + previous.width)).toBeCloseTo(10);
-        expect(three.x + three.width).toBeCloseTo(285);
-        expect(track(4.4)).toEqual([]);
-        expect(track(4.5)).toMatchObject([{ text: 'Restart', x: 260 }]);
+    it('holds and fades the phrase together, then returns to the anchor after a pause', () => {
+        const track = createAudioCaptionTrack([
+            { start: 1, end: 1.2, text: 'One' },
+            { start: 1.2, end: 2, text: 'Two' },
+            { start: 3.5, end: 4, text: 'Restart' },
+        ], 300, () => 40);
+
+        const settled = track(2);
+        expect(track(2.4)).toEqual(settled);
+        const fading = track(2.6);
+        expect(fading.opacity).toBeCloseTo(2 / 3);
+        expect(fading.cues).toEqual(settled.cues);
+        expect(fading.background).toEqual(settled.background);
+        expect(track(3.4)).toBeNull();
+        const { cues, background } = track(3.5);
+        expect(cues.map(cue => cue.text)).toEqual(['Restart']);
+        expect(cues[0].x).toBeCloseTo(168);
+        expect(background.width).toBeCloseTo(40);
     });
 
-    it('starts a marked phrase at the right even when the earlier cue has no punctuation', () => {
-        const captions = [
+    it('resets at a marked phrase boundary and keeps punctuation inside a phrase', () => {
+        const track = createAudioCaptionTrack([
             { start: 1, end: 2.2, text: 'earlier' },
-            { start: 2, end: 2.4, text: 'Next', phraseStart: true },
-            { start: 2.7, end: 3, text: 'phrase' },
-        ];
-        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
-        expect(track(1.99)).toHaveLength(1);
-        const [previous, next] = track(2);
-        expect(next.x + next.width).toBe(300);
-        expect(next.x - (previous.x + previous.width)).toBeGreaterThan(10);
-        expect(previous.x).toBeCloseTo(track(1.999)[0].x, 0);
-        const [, middle, last] = track(2.7);
-        expect(last.x - (middle.x + middle.width)).toBeCloseTo(10);
+            { start: 2, end: 2.4, text: 'Next.', phraseStart: true },
+            { start: 2.4, end: 3, text: 'word' },
+        ], 300, () => 40);
+
+        expect(track(1.99)).toEqual(track(1));
+        expect(track(2).cues.map(cue => cue.text)).toEqual(['Next.']);
+        const [first, second] = track(2.4).cues;
+        expect(first.x + first.width).toBeCloseTo(second.x);
+        expect(second.x).toBeCloseTo(168);
     });
 
-    it('keeps the usual gap across punctuation inside a phrase', () => {
-        const captions = [
-            { start: 1, end: 2.2, text: 'Done.' },
-            { start: 2, end: 2.4, text: 'next' },
-        ];
-        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
-        const [first, second] = track(2);
-        expect(second.x - (first.x + first.width)).toBe(10);
-        expect(second.x + second.width).toBeLessThan(300);
+    it('keeps wide cues and the background inside a narrow viewport', () => {
+        const track = createAudioCaptionTrack([
+            { start: 1, end: 1.2, text: 'One' },
+            { start: 1.2, end: 2, text: 'Two' },
+            { start: 2, end: 3, text: 'A long caption' },
+        ], 80, text => text.length * 10);
+
+        const { cues: [first, second], background } = track(1.2);
+        expect(first.x).toBeCloseTo(14.8);
+        expect(second.x + second.width).toBeCloseTo(74.8);
+        expect(background.width).toBeCloseTo(60);
+        expect(track(2)).toMatchObject({
+            cues: [{ x: 0, width: 80, text: 'A long caption' }],
+            background: { x: 0, width: 80 },
+        });
     });
 });

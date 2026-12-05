@@ -1,61 +1,66 @@
-const TRAIL_SECONDS = 1.5;
+const ARRIVAL_FRACTION = 0.56;
+const MAX_NUDGE_SECONDS = 0.15;
+const HOLD_SECONDS = 0.45;
+const FADE_SECONDS = 0.45;
 
-function hasVisibleCue(entries, leftEdge, time) {
-    for (let index = entries.length - 1; index >= 0; index--) {
-        const { cue, right } = entries[index];
-        if (right <= leftEdge) break;
-        if (time - cue.end < TRAIL_SECONDS) return true;
-    }
-    return false;
-}
-
-export function createAudioCaptionTrack(captions, viewportWidth, measure, gap) {
-    const speed = viewportWidth / 3;
+export function createAudioCaptionTrack(captions, viewportWidth, measure) {
     const entries = [];
-    const groups = [];
-    for (const cue of captions) {
+    const arrivals = [];
+    let phrase;
+    for (const [index, cue] of captions.entries()) {
         const width = Math.min(viewportWidth, measure(cue.text));
-        let group = groups.at(-1);
-        const sameStart = group?.start === cue.start;
-        if (!sameStart) {
-            const distance = group ? group.distance + speed * (cue.start - group.start) : 0;
-            group = { start: cue.start, distance };
-            groups.push(group);
+        const previous = arrivals.at(-1);
+        const sameStart = previous?.start === cue.start;
+        if (!phrase || (!sameStart && (cue.phraseStart || cue.start >= phrase.end + HOLD_SECONDS + FADE_SECONDS))) {
+            phrase = { first: index, end: cue.end, width: 0 };
         }
-        const previous = entries.at(-1);
-        const followsVisibleCue = sameStart || hasVisibleCue(entries, group.distance - viewportWidth, cue.start);
-        const phraseBreak = followsVisibleCue && cue.phraseStart;
-        const spacing = phraseBreak ? gap * 3 : gap;
-        const adjacent = followsVisibleCue ? previous.right + spacing + width : group.distance;
-        // Leave room for the newcomer without jumping the earlier cues at its start.
-        group.distance = Math.max(group.distance, adjacent);
-        const right = phraseBreak ? group.distance : adjacent;
-        group.last = entries.length;
-        entries.push({ cue, width, right });
+        phrase.end = Math.max(phrase.end, cue.end);
+        // Shift a wide cue's landing left so its full width remains readable.
+        const left = Math.min(viewportWidth * ARRIVAL_FRACTION, viewportWidth - width) - phrase.width;
+        entries.push({ index, text: cue.text, offset: phrase.width, width });
+        phrase.width += width;
+        const arrival = { start: cue.start, last: index, phrase, left, right: phrase.width };
+        if (sameStart) arrivals[arrivals.length - 1] = arrival;
+        else arrivals.push(arrival);
     }
 
     return (time) => {
-        if (!Number.isFinite(time)) return [];
+        if (!Number.isFinite(time)) return null;
         let low = 0;
-        let high = groups.length;
+        let high = arrivals.length;
         while (low < high) {
             const middle = (low + high) >>> 1;
-            if (groups[middle].start <= time) low = middle + 1;
+            if (arrivals[middle].start <= time) low = middle + 1;
             else high = middle;
         }
-        const group = groups[low - 1];
-        if (!group) return [];
-        const next = groups[low];
-        const velocity = next ? (next.distance - group.distance) / (next.start - group.start) : speed;
-        const distance = group.distance + velocity * (time - group.start);
-        const visible = [];
-        for (let index = group.last; index >= 0; index--) {
-            const { cue, width, right } = entries[index];
-            const x = viewportWidth + right - distance - width;
-            if (x + width <= 0) break;
-            const opacity = 1 - Math.max(0, time - cue.end) / TRAIL_SECONDS;
-            if (opacity > 0) visible.push({ index, text: cue.text, x, width, opacity });
+        const arrival = arrivals[low - 1];
+        if (!arrival) return null;
+        const opacity = 1 - Math.max(0, time - arrival.phrase.end - HOLD_SECONDS) / FADE_SECONDS;
+        if (opacity <= 0) return null;
+
+        let { left, right } = arrival;
+        const next = arrivals[low];
+        if (next?.phrase === arrival.phrase) {
+            // Keep the line still until the final part of the interval before the next cue.
+            const duration = Math.min(MAX_NUDGE_SECONDS, (next.start - arrival.start) / 2);
+            const fraction = Math.max(0, 1 - (next.start - time) / duration);
+            const progress = fraction * fraction * (3 - 2 * fraction);
+            left += (next.left - left) * progress;
+            right += (next.right - right) * progress;
         }
-        return visible.reverse();
+
+        const cues = [];
+        for (let index = arrival.last; index >= arrival.phrase.first; index--) {
+            const { text, offset, width } = entries[index];
+            const x = left + offset;
+            if (x + width <= 0) break;
+            cues.push({ index, text, x, width });
+        }
+        const x = Math.max(0, left);
+        return {
+            cues: cues.reverse(),
+            opacity,
+            background: { x, width: Math.min(viewportWidth, left + right) - x },
+        };
     };
 }

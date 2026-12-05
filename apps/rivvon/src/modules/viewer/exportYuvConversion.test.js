@@ -15,10 +15,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('export-only YUV conversion selection', () => {
-    it('uses GPU conversion without reading RGBA pixels through Canvas2D', () => {
-        const converter = createExportYuvConversion(2, 2, { fullRange: true });
+    it.each([
+        { options: { fullRange: true }, transfer: 'bt709' },
+        { options: { fullRange: true, transfer: 'srgb' }, transfer: 'srgb' },
+    ])('uses GPU conversion with $transfer transfer without reading RGBA pixels through Canvas2D', ({ options, transfer }) => {
+        const converter = createExportYuvConversion(2, 2, options);
         const target = new Uint8Array(6);
-        expect(createGpuYuvConversion).toHaveBeenCalledWith(2, 2, { fullRange: true });
+        expect(createGpuYuvConversion).toHaveBeenCalledWith(2, 2, { fullRange: true, transfer });
         expect(converter.convert(canvas, target)).toBe(target);
         expect([...target]).toEqual([42,42,42,42,42,42]);
         expect(context.getImageData).not.toHaveBeenCalled();

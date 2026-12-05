@@ -23,11 +23,11 @@ const captionTrack = computed(() => {
     const context = document.createElement('canvas').getContext('2d');
     context.font = font;
     return createAudioCaptionTrack(props.captions, width, text => {
-        const textWidth = context.measureText(text.replace(/\s+/g, ' ')).width;
+        const textWidth = Math.max(...text.split('\n').map(line => context.measureText(line.trim().replace(/\s+/g, ' ')).width));
         return Math.ceil(textWidth + em * 1.2 + 1);
-    }, em * 0.35);
+    });
 });
-const visible = computed(() => captionTrack.value?.(time.value) ?? []);
+const phrase = computed(() => captionTrack.value?.(time.value));
 
 useResizeObserver(viewport, ([entry]) => {
     const width = entry.contentRect.width;
@@ -58,38 +58,53 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
 
 <template>
     <div v-if="useTrack" ref="viewport" class="caption-viewport" aria-live="off">
-        <span v-for="cue in visible" :key="cue.index" class="caption-text caption-track-cue"
-            :style="{ width: `${cue.width}px`, transform: `translateX(${cue.x}px)`, opacity: cue.opacity }">{{ cue.text }}</span>
+        <div v-if="phrase" class="caption-phrase" :style="{ opacity: phrase.opacity }">
+            <span class="caption-background" aria-hidden="true"
+                :style="{ width: `${phrase.background.width}px`, transform: `translateX(${phrase.background.x}px)` }"></span>
+            <span v-for="cue in phrase.cues" :key="cue.index" class="caption-track-cue"
+                :style="{ width: `${cue.width}px`, transform: `translateX(${cue.x}px)` }">{{ cue.text }}</span>
+        </div>
     </div>
     <div v-else-if="activeText" class="caption-text" aria-live="off">{{ activeText }}</div>
 </template>
 
 <style scoped>
-.caption-text {
-    width: fit-content;
-    max-width: 100%;
-    margin: .5rem auto;
-    padding: .35rem .6rem;
+.caption-text,
+.caption-background {
     background: #111;
+}
+.caption-text,
+.caption-track-cue {
     color: #fff;
     text-align: center;
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
+.caption-text {
+    width: fit-content;
+    max-width: 100%;
+    margin: .5rem auto;
+    padding: .35rem .6rem;
+}
 .caption-viewport {
-    display: grid;
-    align-items: end;
     width: 100%;
     min-width: 0;
     overflow: hidden;
     font: 500 1rem / 1.35 system-ui, sans-serif;
 }
-.caption-track-cue {
+.caption-phrase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: .5rem 0;
+}
+.caption-track-cue,
+.caption-background {
     grid-area: 1 / 1;
     justify-self: start;
+}
+.caption-track-cue {
     box-sizing: border-box;
-    margin: .5rem 0;
-    padding-inline: .6em;
-    white-space: normal;
+    align-self: end;
+    padding: .35rem .6em;
 }
 </style>
