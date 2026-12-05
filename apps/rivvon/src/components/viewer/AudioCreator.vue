@@ -21,7 +21,7 @@ import {
     trimAudioSource,
 } from '../../modules/viewer/audioProcessing.js';
 import { publishAudioBlob } from '../../services/audioService.js';
-import { getActiveCaption, parseAudioCaptions, trimAudioCaptions } from '../../modules/viewer/audioCaptions.js';
+import { parseAudioCaptions, trimAudioCaptions } from '../../modules/viewer/audioCaptions.js';
 
 const props = defineProps({
     initialMode: {
@@ -52,7 +52,6 @@ const sourceCaptions = computed(() => {
         return [];
     }
 });
-const previewCaption = computed(() => getActiveCaption(sourceCaptions.value, playhead.value));
 const start = ref(0);
 const end = ref(0);
 const playbackRateStopIndex = ref(AUDIO_PLAYBACK_RATE_STOPS.indexOf(1));
@@ -714,7 +713,7 @@ onBeforeUnmount(() => {
                     <div class="audio-preview">
                         <video v-if="sourceIsVideo" ref="mediaElement" :src="objectUrl" controls playsinline preload="metadata" @timeupdate="updateMediaTime"></video>
                         <audio v-else ref="mediaElement" :src="objectUrl" controls preload="metadata" @timeupdate="updateMediaTime"></audio>
-                        <AudioCaptionText :text="previewCaption" />
+                        <AudioCaptionText :captions="sourceCaptions" :media="mediaElement" />
                     </div>
 
                     <div class="rate-controls">

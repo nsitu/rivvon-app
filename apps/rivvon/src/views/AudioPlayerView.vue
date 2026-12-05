@@ -9,7 +9,7 @@ import ChromeButton from '../components/shared/ChromeButton.vue';
 import AudioCaptionField from '../components/viewer/AudioCaptionField.vue';
 import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
 import { fetchAudio, updateAudioPublication } from '../services/audioService.js';
-import { formatAudioCaptions, getActiveCaption, parseAudioCaptions } from '../modules/viewer/audioCaptions.js';
+import { formatAudioCaptions, parseAudioCaptions } from '../modules/viewer/audioCaptions.js';
 import { getAudioPlaybackUrl } from '../modules/viewer/audioPlayback.js';
 import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
 
@@ -22,14 +22,12 @@ const error = ref('');
 const copied = ref(false);
 const audioElement = ref(null);
 const viewerAudio = inject(VIEWER_AUDIO_KEY, null);
-const currentTime = ref(0);
 const captionsEnabled = ref(true);
 const editingCaptions = ref(false);
 const savingCaptions = ref(false);
 const aligningCaptions = ref(false);
 const transcript = ref('');
 const captionError = ref('');
-const activeCaption = computed(() => captionsEnabled.value ? getActiveCaption(audio.value?.captions, currentTime.value) : '');
 const playbackUrl = computed(() => getAudioPlaybackUrl(audio.value?.playback_url));
 
 function formatDuration(seconds) {
@@ -47,7 +45,6 @@ async function loadAudio(id, _previousId, onCleanup) {
     onCleanup(() => { active = false; });
     isLoading.value = true;
     error.value = '';
-    currentTime.value = 0;
     editingCaptions.value = false;
     try {
         const response = await fetchAudio(id);
@@ -126,9 +123,8 @@ onBeforeUnmount(() => audioElement.value?.pause());
                 <div class="audio-player-art"><span class="material-symbols-outlined">equalizer</span></div>
                 <h1>{{ audio.name }}</h1>
                 <p class="audio-player-meta">{{ formatDuration(audio.duration) }} · {{ formatFileSize(audio.file_size) }} · {{ audio.channel_count }} channel{{ audio.channel_count === 1 ? '' : 's' }}</p>
-                <audio ref="audioElement" :src="playbackUrl" crossorigin="anonymous" controls autoplay preload="metadata"
-                    @timeupdate="currentTime = $event.target.currentTime" @seeking="currentTime = $event.target.currentTime"></audio>
-                <AudioCaptionText :text="activeCaption" />
+                <audio ref="audioElement" :src="playbackUrl" crossorigin="anonymous" controls autoplay preload="metadata"></audio>
+                <AudioCaptionText v-if="captionsEnabled" :captions="audio.captions" :media="audioElement" />
             </article>
             </ScrollPanel>
             <PanelActionBar class="audio-player-footer" aria-label="Audio player actions">

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import Button from 'primevue/button';
+import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import { formatAudioCaptions } from '../../modules/viewer/audioCaptions.js';
 import { isTimedTranscript, MAX_ALIGNMENT_DURATION } from '../../modules/viewer/englishCaptionAlignment.js';
@@ -17,6 +18,11 @@ const aligning = defineModel('aligning', { type: Boolean, required: true });
 const id = useId();
 const status = ref('');
 const alignmentError = ref('');
+const timing = ref('phrase');
+const timingOptions = [
+    { label: 'Phrases', value: 'phrase' },
+    { label: 'Words', value: 'word' },
+];
 const canAutoTime = computed(() => Boolean(props.audioSource && !isTimedTranscript(transcript.value)));
 const durationSupported = computed(() => props.duration > 0 && props.duration <= MAX_ALIGNMENT_DURATION);
 let controller;
@@ -39,7 +45,7 @@ async function generateTimestamps() {
     try {
         const { autoTimeCaptions } = await import('../../modules/viewer/autoTimeCaptions.js');
         const { cues, review } = await autoTimeCaptions({
-            source: props.audioSource, duration: props.duration, text: transcript.value, signal: request.signal,
+            source: props.audioSource, duration: props.duration, text: transcript.value, timing: timing.value, signal: request.signal,
             onStatus: message => { if (!request.signal.aborted) status.value = message; },
         });
         if (request.signal.aborted) return;
@@ -71,6 +77,11 @@ onBeforeUnmount(cancelTiming);
         <Textarea :id="id" v-model="transcript" rows="5" :invalid="Boolean(alignmentError || error)" :disabled="disabled || aligning"
             :aria-describedby="alignmentError || error ? `${id}-help ${id}-error` : `${id}-help`"
             placeholder="Paste transcript or timed captions" @update:model-value="alignmentError = ''; status = ''" />
+        <template v-if="canAutoTime">
+            <span :id="`${id}-timing`">Caption timing</span>
+            <SelectButton v-model="timing" :options="timingOptions" option-label="label" option-value="value"
+                :allow-empty="false" :aria-labelledby="`${id}-timing`" :disabled="disabled || aligning || !durationSupported" />
+        </template>
         <div v-if="canAutoTime" class="caption-actions">
             <Button type="button" severity="secondary" variant="outlined" :loading="aligning"
                 :disabled="disabled || !transcript.trim() || !durationSupported" @click="generateTimestamps">Auto-time transcript</Button>

@@ -7,7 +7,6 @@ import ScrollPanel from 'primevue/scrollpanel';
 import PanelActionBar from '../components/shared/PanelActionBar.vue';
 import ChromeButton from '../components/shared/ChromeButton.vue';
 import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
-import { getActiveCaption } from '../modules/viewer/audioCaptions.js';
 import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
 import { getAudioPlaybackUrl } from '../modules/viewer/audioPlayback.js';
 import { useGoogleAuth } from '../composables/shared/useGoogleAuth.js';
@@ -18,8 +17,7 @@ const audios = ref([]);
 const isLoading = ref(false);
 const error = ref('');
 const deletingIds = ref(new Set());
-const audioElements = new Map();
-const previewTimes = reactive(new Map());
+const audioElements = reactive(new Map());
 const router = useRouter();
 const emit = defineEmits(['request-use-audio']);
 const viewerAudio = inject(VIEWER_AUDIO_KEY, null);
@@ -161,10 +159,8 @@ onBeforeUnmount(pausePreviews);
                             <span>{{ audio.name }}</span>
                         </RouterLink>
                         <audio :ref="(element) => setAudioElement(audio.id, element)" :src="getAudioPlaybackUrl(audio.playback_url)"
-                            crossorigin="anonymous" controls preload="metadata" @play="handlePlay"
-                            @timeupdate="previewTimes.set(audio.id, $event.target.currentTime)"
-                            @seeking="previewTimes.set(audio.id, $event.target.currentTime)"></audio>
-                        <AudioCaptionText :text="getActiveCaption(audio.captions, previewTimes.get(audio.id))" />
+                            crossorigin="anonymous" controls preload="metadata" @play="handlePlay"></audio>
+                        <AudioCaptionText :captions="audio.captions" :media="audioElements.get(audio.id)" />
                         <div class="audio-card-meta">
                             <span>{{ formatDuration(audio.duration) }}</span>
                             <span>{{ formatFileSize(audio.file_size) }}</span>

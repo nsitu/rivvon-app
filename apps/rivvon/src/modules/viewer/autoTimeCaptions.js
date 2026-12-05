@@ -3,11 +3,11 @@ import {
     ALIGNMENT_SAMPLE_RATE, CTC_FRAME_SAMPLES, MAX_ALIGNMENT_DURATION, checkAlignmentSize, prepareEnglishTranscript,
 } from './englishCaptionAlignment.js';
 
-export async function autoTimeCaptions({ source, duration, text, signal, onStatus = () => {} }) {
+export async function autoTimeCaptions({ source, duration, text, timing, signal, onStatus = () => {} }) {
     if (!(duration > 0) || duration > MAX_ALIGNMENT_DURATION) {
         throw new Error('Automatic timing supports audio up to five minutes long.');
     }
-    const transcript = prepareEnglishTranscript(text);
+    const transcript = prepareEnglishTranscript(text, timing);
     checkAlignmentSize(transcript.tokens, Math.floor(duration * ALIGNMENT_SAMPLE_RATE / CTC_FRAME_SAMPLES));
     signal.throwIfAborted();
     let file = source;

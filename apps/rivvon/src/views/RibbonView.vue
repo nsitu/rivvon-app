@@ -16,7 +16,6 @@
     import { useThreeSetup } from '../composables/viewer/useThreeSetup';
     import { useViewerAudio } from '../composables/viewer/useViewerAudio.js';
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
-    import { getActiveCaption } from '../modules/viewer/audioCaptions.js';
     import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
     import ViewerOverlayStack from '../components/viewer/ViewerOverlayStack.vue';
@@ -91,10 +90,10 @@
     const router = useRouter();
     const viewerAudio = useViewerAudio();
     const viewerCaptionsEnabled = ref(true);
-    const viewerCaption = computed(() => {
-        const { blocked, microphoneActive, microphonePending, track, currentTime } = viewerAudio.state;
+    const viewerCaptions = computed(() => {
+        const { blocked, microphoneActive, microphonePending, track } = viewerAudio.state;
         return viewerCaptionsEnabled.value && !blocked && !microphoneActive && !microphonePending
-            ? getActiveCaption(track?.captions, currentTime) : '';
+            ? track?.captions : null;
     });
     provide(VIEWER_AUDIO_KEY, viewerAudio);
     const audioReturnLocation = ref('/');
@@ -4688,8 +4687,8 @@
             />
         </ViewerOverlayStack>
 
-        <div v-if="viewerCaption" class="viewer-captions">
-            <AudioCaptionText :text="viewerCaption" />
+        <div v-if="viewerCaptions?.length" class="viewer-captions">
+            <AudioCaptionText :captions="viewerCaptions" :time="viewerAudio.state.currentTime" />
         </div>
 
         <!-- Hidden file input -->

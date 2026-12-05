@@ -1,3 +1,5 @@
+import { MAX_CAPTIONS } from './audioCaptions.js';
+
 export const ALIGNMENT_SAMPLE_RATE = 16000;
 export const MAX_ALIGNMENT_DURATION = 5 * 60;
 export const CTC_FRAME_SAMPLES = 320;
@@ -37,38 +39,65 @@ function readSpokenNumber(text) {
     return fraction ? `${spoken} point ${byDigit(fraction)}` : spoken;
 }
 
-export function prepareEnglishTranscript(text) {
+function normalizeSpokenText(text) {
+    return text.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'")
+        .replace(/\d+(?:,\d{3})*(?:\.\d+)?/g, match => ` ${readSpokenNumber(match)} `).toUpperCase()
+        .match(/[A-Z]+(?:'[A-Z]+)*/g)?.join('|');
+}
+
+export function prepareEnglishTranscript(text, timing = 'phrase') {
     if (isTimedTranscript(text)) throw new Error('Paste an untimed transcript to generate timestamps.');
     const tokens = [];
     const captions = [];
+    const addCaption = (display, spoken) => {
+        if (!spoken) throw new Error('Each transcript line needs spoken English words.');
+        if (tokens.length) tokens.push(SPACE);
+        const start = tokens.length;
+        for (const character of spoken) tokens.push(character === '|' ? SPACE : TOKEN_IDS.get(character));
+        captions.push({ text: display, start, end: tokens.length });
+    };
     for (const line of text.split(/\r\n?|\n/)) {
+        const lineWords = line.match(/\S+/g) ?? [];
+        if (lineWords.some(word => word.length > 500)) throw new Error('Break up unusually long words before generating timestamps.');
+        if (timing === 'word') {
+            let prefix = [];
+            let lastCue;
+            for (const word of lineWords) {
+                const spoken = normalizeSpokenText(word);
+                if (spoken) {
+                    addCaption([...prefix, word].join(' '), spoken);
+                    lastCue = captions.at(-1);
+                    prefix = [];
+                } else if (lastCue) {
+                    lastCue.text += ` ${word}`;
+                } else {
+                    prefix.push(word);
+                }
+            }
+            if (prefix.length) throw new Error('Each transcript line needs spoken English words.');
+            continue;
+        }
         let words = [];
         let length = 0;
-        const addCaption = () => {
+        const addPhrase = () => {
             if (!words.length) return;
             const display = words.join(' ');
-            const spoken = display.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'")
-                .replace(/\d+(?:,\d{3})*(?:\.\d+)?/g, match => ` ${readSpokenNumber(match)} `).toUpperCase()
-                .match(/[A-Z]+(?:'[A-Z]+)*/g)?.join('|');
-            if (!spoken) throw new Error('Each transcript line needs spoken English words.');
-            if (tokens.length) tokens.push(SPACE);
-            const start = tokens.length;
-            for (const character of spoken) tokens.push(character === '|' ? SPACE : TOKEN_IDS.get(character));
-            captions.push({ text: display, start, end: tokens.length });
+            addCaption(display, normalizeSpokenText(display));
             words = [];
             length = 0;
         };
-        for (const word of line.trim().split(/\s+/).filter(Boolean)) {
-            if (word.length > 500) throw new Error('Break up unusually long words before generating timestamps.');
-            if (length && (words.length >= 12 || length + 1 + word.length > 78)) addCaption();
+        for (const word of lineWords) {
+            if (length && (words.length >= 12 || length + 1 + word.length > 78)) addPhrase();
             length += word.length + (words.length ? 1 : 0);
             words.push(word);
-            if (words.length >= 4 && /[.!?]["'”’)]*$/.test(word)) addCaption();
+            if (words.length >= 4 && /[.!?]["'”’)]*$/.test(word)) addPhrase();
         }
-        addCaption();
+        addPhrase();
     }
     if (!tokens.length) throw new Error('Paste an English transcript before generating timestamps.');
-    return { tokens, captions };
+    if (captions.length > MAX_CAPTIONS) throw new Error(`Use at most ${MAX_CAPTIONS} captions.`);
+    if (captions.some(caption => caption.text.length > 500)) throw new Error('Keep each caption within 500 characters.');
+    return { tokens, captions, timing };
 }
 
 export function checkAlignmentSize(tokens, frames) {
@@ -81,7 +110,7 @@ export function checkAlignmentSize(tokens, frames) {
 
 // CTC Viterbi alignment. Keep only two score rows and pack each traceback
 // choice into two bits so memory stays bounded for long clips.
-export function alignEnglishTranscript({ tokens, captions }, emissions, duration) {
+export function alignEnglishTranscript({ tokens, captions, timing }, emissions, duration) {
     const frames = emissions.length / CTC_VOCABULARY_SIZE;
     checkAlignmentSize(tokens, frames);
     const states = tokens.length * 2 + 1;
@@ -150,7 +179,8 @@ export function alignEnglishTranscript({ tokens, captions }, emissions, duration
         const start = starts[caption.start] * FRAME_SECONDS;
         const audioEnd = ends[caption.end - 1] * FRAME_SECONDS + FRAME_END_SECONDS;
         const next = captions[index + 1];
-        const end = Math.min(duration, audioEnd, next ? starts[next.start] * FRAME_SECONDS : Infinity);
+        const nextStart = next && timing !== 'word' ? starts[next.start] * FRAME_SECONDS : Infinity;
+        const end = Math.min(duration, audioEnd, nextStart);
         return { start, end, text: caption.text };
     });
     if (weakTokens > spokenTokens * 0.6) {

@@ -28,6 +28,22 @@ describe('English caption alignment', () => {
         expect(transcript.captions[0].text).toBe('We’re at 12.5!');
     });
 
+    it('uses the spoken token ranges for word timing and preserves display punctuation', () => {
+        const phrase = prepareEnglishTranscript('I — see 12.5!');
+        const transcript = prepareEnglishTranscript('I — see 12.5!', 'word');
+        expect(transcript.tokens).toEqual(phrase.tokens);
+        const frames = transcript.tokens.flatMap(id => [0, id]);
+        const duration = frames.length * 0.02 + 0.01;
+        const { cues, review } = alignEnglishTranscript(transcript, makeEmissions(frames), duration);
+        expect(review).toEqual([]);
+        expect(cues.map(cue => cue.text)).toEqual(['I —', 'see', '12.5!']);
+        expect(cues[0].start).toBeCloseTo(0.02);
+        expect(cues[1].start).toBeCloseTo(0.10);
+        expect(cues[2].start).toBeCloseTo(0.26);
+        expect(cues[2].end).toBeCloseTo(0.925, 3);
+        expect(parseAudioCaptions(formatAudioCaptions(cues), duration)).toHaveLength(3);
+    });
+
     it('identifies weak individual cues and rejects a transcript with no matching speech', () => {
         const transcript = prepareEnglishTranscript('First caption\nX.');
         const frames = transcript.tokens.slice(0, -1).flatMap(id => [0, id]).concat([0, 0, 0]);

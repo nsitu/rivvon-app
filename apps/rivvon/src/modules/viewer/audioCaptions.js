@@ -1,6 +1,6 @@
 const TIMESTAMP = '(?:(\\d{2,}):)?(\\d{1,2}):([0-5]\\d)(?:[.,](\\d{1,3}))?';
 const TIMING_LINE = new RegExp(`^${TIMESTAMP}\\s*-->\\s*${TIMESTAMP}$`);
-const MAX_CAPTIONS = 2000;
+export const MAX_CAPTIONS = 2000;
 const MAX_CAPTION_LENGTH = 500;
 
 function readTime([hours, minutes, seconds, fraction]) {
