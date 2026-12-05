@@ -9,7 +9,7 @@
     import VideoGalleryPoster from '../components/shared/VideoGalleryPoster.vue';
     import VideoPublicationDialog from '../components/shared/VideoPublicationDialog.vue';
     import { useGoogleAuth } from '../composables/shared/useGoogleAuth.js';
-    import { deleteVideoPublication, fetchMyVideos, fetchVideos, publishVideoBlob } from '../services/videoService.js';
+    import { deleteVideoPublication, fetchMyVideos, fetchVideos, publishVideoBlob, updateVideoPublication } from '../services/videoService.js';
     import { useVideoDraftStore } from '../stores/videoDraftStore.js';
 
     const { isAuthenticated, isAdmin, login, user, isSigningIn } = useGoogleAuth();
@@ -42,7 +42,11 @@
     const videos = ref([]);
     const isLoading = ref(false);
     const error = ref('');
-    const deletingIds = ref(new Set());
+    const videoAction = ref(null);
+    const videoActionPending = ref(false);
+    const videoActionError = ref('');
+    const videoToEdit = computed(() => videoAction.value?.type === 'edit' ? videoAction.value.video : null);
+    const videoToDelete = computed(() => videoAction.value?.type === 'delete' ? videoAction.value.video : null);
 
     const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
     const uploadDialogVisible = ref(false);
@@ -371,22 +375,65 @@
         closeUploadDialog();
     }
 
-    async function deleteVideo(video) {
-        if (!window.confirm(`Delete “${video.name}” from Rivvon and R2?`)) return;
-        deletingIds.value = new Set([...deletingIds.value, video.id]);
+    function canManageVideo(video) {
+        return isAuthenticated.value && (isAdmin.value || user.value?.id === video.owner_id);
+    }
+
+    function openVideoAction(type, video) {
+        if (videoActionPending.value || !canManageVideo(video)) return;
+        videoActionError.value = '';
+        videoAction.value = { type, video };
+    }
+
+    function closeVideoAction() {
+        if (!videoActionPending.value) videoAction.value = null;
+    }
+
+    async function saveVideoMetadata({ name, description, isPublic }) {
+        const video = videoToEdit.value;
+        if (!video || videoActionPending.value || !canManageVideo(video)) return;
+
+        videoActionPending.value = true;
+        videoActionError.value = '';
         try {
-            await deleteVideoPublication(video.id);
-            videos.value = videos.value.filter((entry) => entry.id !== video.id);
-        } catch (deleteError) {
-            error.value = deleteError?.message || 'Unable to delete the video.';
+            await updateVideoPublication(video.id, { name, description, isPublic });
+            videoAction.value = null;
+            if (!mounted) return;
+            if (isLoading.value || (!isMyVideos.value && !isPublic)) {
+                await loadVideos();
+            } else {
+                videos.value = videos.value.map(entry => entry.id === video.id
+                    ? { ...entry, name, description: description.trim(), is_public: isPublic }
+                    : entry);
+            }
+        } catch (failure) {
+            videoActionError.value = failure?.message || 'Unable to save the video metadata.';
         } finally {
-            const next = new Set(deletingIds.value);
-            next.delete(video.id);
-            deletingIds.value = next;
+            videoActionPending.value = false;
         }
     }
 
-    watch([activeTab, isAuthenticated], loadVideos, { immediate: true });
+    async function confirmDeleteVideo() {
+        const video = videoToDelete.value;
+        if (!video || videoActionPending.value || !canManageVideo(video)) return;
+
+        videoActionPending.value = true;
+        videoActionError.value = '';
+        try {
+            await deleteVideoPublication(video.id);
+            videoAction.value = null;
+            if (mounted) await loadVideos();
+        } catch (failure) {
+            videoActionError.value = failure?.message || 'Unable to delete the video.';
+        } finally {
+            videoActionPending.value = false;
+        }
+    }
+
+    watch([activeTab, user], () => {
+        closeVideoAction();
+        void loadVideos();
+    }, { immediate: true });
     onBeforeUnmount(() => {
         mounted = false;
         loadRequestId++;
@@ -557,18 +604,18 @@
                             </div>
                             <div class="video-card-footer">
                                 <span>{{ video.owner_name || 'Rivvon artist' }} · {{ formatDate(video.created_at) }}</span>
-                                <Button
-                                    v-if="isMyVideos"
-                                    type="button"
-                                    severity="danger"
-                                    variant="text"
-                                    class="delete-video-button rivvon-icon-action"
-                                    :disabled="deletingIds.has(video.id)"
-                                    :aria-label="`Delete ${video.name}`"
-                                    @click="deleteVideo(video)"
-                                >
-                                    <span class="material-symbols-outlined">delete</span>
-                                </Button>
+                                <div v-if="canManageVideo(video)" class="video-card-actions">
+                                    <Button type="button" variant="text" size="small" class="rivvon-icon-action"
+                                        title="Edit metadata" :aria-label="`Edit metadata for ${video.name}`"
+                                        :disabled="videoActionPending" @click="openVideoAction('edit', video)">
+                                        <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                                    </Button>
+                                    <Button type="button" variant="text" size="small" class="rivvon-icon-action"
+                                        title="Delete video" :aria-label="`Delete ${video.name}`"
+                                        :disabled="videoActionPending" @click="openVideoAction('delete', video)">
+                                        <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                                    </Button>
+                                </div>
                             </div>
                         </div>
                     </article>
@@ -598,6 +645,30 @@
             <template #footer>
                 <Button type="button" severity="secondary" variant="outlined" @click="discardDialogVisible = false">Cancel</Button>
                 <Button type="button" severity="danger" :loading="discardDraft?.storage.isDeleting" :disabled="discardDraft?.publication.isPublishing || discardDraft?.storage.isDeleting" @click="confirmDiscardDraft">Discard draft</Button>
+            </template>
+        </Dialog>
+
+        <VideoPublicationDialog
+            :visible="Boolean(videoToEdit)"
+            :video-to-edit="videoToEdit"
+            :is-saving="videoActionPending && Boolean(videoToEdit)"
+            :error="videoToEdit ? videoActionError : ''"
+            @update:visible="closeVideoAction"
+            @cancel="closeVideoAction"
+            @submit="saveVideoMetadata"
+        />
+
+        <Dialog :visible="Boolean(videoToDelete)" modal header="Delete video?"
+            :closable="!videoActionPending" :close-on-escape="!videoActionPending"
+            :style="{ width: 'min(30rem, calc(100vw - 2rem))' }"
+            @update:visible="closeVideoAction">
+            <p>Delete “{{ videoToDelete?.name }}” and its thumbnails from the video gallery? This is permanent.</p>
+            <p v-if="videoActionError" role="alert">{{ videoActionError }}</p>
+            <template #footer>
+                <Button type="button" severity="secondary" variant="outlined" autofocus
+                    :disabled="videoActionPending" @click="closeVideoAction">Cancel</Button>
+                <Button type="button" severity="danger" :loading="videoActionPending"
+                    :disabled="videoActionPending" @click="confirmDeleteVideo">Delete video</Button>
             </template>
         </Dialog>
 
@@ -654,10 +725,14 @@
     .private-badge { height: fit-content; padding: .2rem .45rem; border: 1px solid #5b4c2d; border-radius: .2rem; color: #e0b96b; background: #342b1b; font-size: .7rem; }
     .video-card-meta, .video-card-footer { display: flex; align-items: center; gap: .7rem; color: #929292; font-size: .72rem; }
     .video-card-meta span + span::before { content: '·'; margin-right: .7rem; }
-    .video-card-footer { justify-content: space-between; padding-top: .7rem; border-top: 1px solid #3a3a3a; }
-    .delete-video-button { color: #fca5a5; background: transparent; }
-    .delete-video-button:hover { background: rgba(239,68,68,.12); }
-    .delete-video-button .material-symbols-outlined { font-size: 1.1rem; }
+    .video-card-footer { justify-content: space-between; flex-wrap: wrap; padding-top: .7rem; border-top: 1px solid #3a3a3a; }
+    .video-card-actions { display: flex; gap: 6px; margin-inline-start: auto; }
+    .video-card-actions .rivvon-icon-action { border: 1px solid transparent; }
+    @media (hover: hover) and (min-width: 769px) {
+        .video-card-actions { opacity: 0; pointer-events: none; }
+        .video-card:hover .video-card-actions,
+        .video-card:focus-within .video-card-actions { opacity: 1; pointer-events: auto; }
+    }
     .gallery-empty { display: flex; min-height: 45vh; max-width: 42rem; margin: auto; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
     .gallery-empty > .material-symbols-outlined { font-size: 3rem; color: #60a5fa; }
     .gallery-empty h2 { margin: 1rem 0 .35rem; }

@@ -137,7 +137,9 @@ The CDN currently provides:
 
 Published files may be as large as 2 GiB. Stream through the media player or use a bounded media cache; do not load an entire video into application memory.
 
-The current API accepts MP4 and WebM containers but does not expose codec, profile, level, bitrate, audio-track, HDR, or rotation metadata. MP4 should be the most broadly compatible path, but the client must handle an unsupported file gracefully and advance to another item rather than becoming stuck.
+The API accepts MP4 and WebM containers. Rivvon records the audio tracks from the finished video under `export_settings.audioTracks`. Each entry can include `codec` (such as `aac` or `opus`), `sampleRate` in hertz, and `channelCount`. An empty array means the video has no audio track. An omitted field means audio was not verified, as with older publications. The `audioTrackId` export setting identifies the selected soundtrack and is independent of this track list. The animated gallery thumbnail is silent and has its own separate URL.
+
+The API also exposes the requested video codec when it is present in `export_settings.videoCodec`. MP4 is generally the more broadly compatible container. Clients still need to handle unsupported files gracefully.
 
 ## Recommended Android implementation
 

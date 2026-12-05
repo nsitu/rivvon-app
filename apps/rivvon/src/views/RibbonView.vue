@@ -3867,12 +3867,16 @@
                 return;
             }
 
+            const { readVideoAudioTracks } = await import('../modules/viewer/videoAudioMetadata.js');
+            const audioTracks = await readVideoAudioTracks(blob);
+            const draftSettings = audioTracks === undefined ? settings : { ...settings, audioTracks };
+
             // Retain completed bytes before thumbnail work or any workflow reset.
             if (renderSnapshot?.export) renderSnapshot.export.colourReport = colourReport;
             const draft = videoDrafts.addDraft({
                 blob, filename, format: settings.format,
                 mimeType: blob.type || getVideoMimeType(settings.format),
-                settings, sourceDrawingPayload, renderSnapshot, colourReport,
+                settings: draftSettings, sourceDrawingPayload, renderSnapshot, colourReport,
                 thumbnailBlob: null,
             });
             encodedVideoExport.value = draft;

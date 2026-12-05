@@ -1,22 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSSRApp, ref } from 'vue';
+import { computed, createRenderer, createSSRApp, nextTick, ref, ssrContextKey } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createPinia, disposePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import PrimeVue from 'primevue/config';
 import VideoGalleryView from './VideoGalleryView.vue';
 import { useVideoDraftStore } from '../stores/videoDraftStore.js';
-import { fetchMyVideos, fetchVideos } from '../services/videoService.js';
+import { deleteVideoPublication, fetchMyVideos, fetchVideos, updateVideoPublication } from '../services/videoService.js';
 import { IDBFactory } from 'fake-indexeddb';
 import { closeVideoDraftDatabase } from '../services/videoDraftStorage.js';
 
 vi.mock('../composables/shared/useGoogleAuth.js', () => ({
-    useGoogleAuth: () => ({ isAuthenticated: ref(false), isAdmin: ref(false), user: ref(null), login: vi.fn() }),
+    useGoogleAuth: () => ({ isAuthenticated: computed(() => !!user.value), isAdmin, user, login: vi.fn() }),
 }));
 vi.mock('../services/videoService.js', () => ({
     fetchVideos: vi.fn(), fetchMyVideos: vi.fn(), deleteVideoPublication: vi.fn(), publishVideoBlob: vi.fn(),
+    updateVideoPublication: vi.fn(),
 }));
+const user = ref(null);
+const isAdmin = ref(false);
+const renderer = createRenderer({
+    createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null,
+});
 let pinia;
+let mountedGallery;
 beforeEach(async () => {
     await closeVideoDraftDatabase();
     vi.stubGlobal('indexedDB', new IDBFactory());
@@ -25,8 +32,14 @@ beforeEach(async () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     fetchVideos.mockReset().mockResolvedValue({ videos: [] });
     fetchMyVideos.mockReset().mockResolvedValue({ videos: [] });
+    updateVideoPublication.mockReset();
+    deleteVideoPublication.mockReset();
+    user.value = null;
+    isAdmin.value = false;
 });
 afterEach(async () => {
+    mountedGallery?.unmount();
+    mountedGallery = null;
     await useVideoDraftStore(pinia).flushPendingSaves().catch(() => {});
     disposePinia(pinia);
     await closeVideoDraftDatabase();
@@ -34,11 +47,7 @@ afterEach(async () => {
     vi.unstubAllGlobals();
 });
 
-async function renderGallery(location, { restore = true } = {}) {
-    if (restore) {
-        await useVideoDraftStore(pinia).flushPendingSaves();
-        await useVideoDraftStore(pinia).hydrate();
-    }
+async function galleryRouter(location) {
     const router = createRouter({ history: createMemoryHistory(), routes: [
         { path: '/', component: { render: () => null } },
         { path: '/videos', name: 'video-gallery', component: VideoGalleryView },
@@ -46,10 +55,84 @@ async function renderGallery(location, { restore = true } = {}) {
     ] });
     await router.push(location);
     await router.isReady();
+    return router;
+}
+
+async function renderGallery(location, { restore = true } = {}) {
+    if (restore) {
+        await useVideoDraftStore(pinia).flushPendingSaves();
+        await useVideoDraftStore(pinia).hydrate();
+    }
+    const router = await galleryRouter(location);
     const app = createSSRApp(VideoGalleryView);
     app.use(pinia).use(router).use(PrimeVue);
     return renderToString(app);
 }
+
+async function mountGallery(location) {
+    let state;
+    const router = await galleryRouter(location);
+    mountedGallery = renderer.createApp({
+        ...VideoGalleryView,
+        render() { state = this.$.setupState; return null; },
+    });
+    mountedGallery.use(pinia).use(router);
+    mountedGallery.provide(ssrContextKey, {});
+    mountedGallery.mount({});
+    await nextTick();
+    return state;
+}
+
+describe('published video management', () => {
+    const video = { id: 'loop', owner_id: 'owner', name: 'Loop', is_public: true };
+
+    it('allows owners and admins to manage a public video', async () => {
+        const gallery = await mountGallery('/videos');
+        expect(gallery.canManageVideo(video)).toBe(false);
+        user.value = { id: 'owner' };
+        expect(gallery.canManageVideo(video)).toBe(true);
+        user.value = { id: 'other' };
+        expect(gallery.canManageVideo(video)).toBe(false);
+        isAdmin.value = true;
+        expect(gallery.canManageVideo(video)).toBe(true);
+    });
+
+    it('removes a video from the public gallery when its owner makes it private', async () => {
+        user.value = { id: 'owner' };
+        fetchVideos.mockResolvedValueOnce({ videos: [video] });
+        updateVideoPublication.mockResolvedValueOnce({ videoId: video.id });
+        const gallery = await mountGallery('/videos');
+        gallery.openVideoAction('edit', video);
+        expect(gallery.videoToEdit).toEqual(video);
+        const updates = { name: 'New title', description: '', isPublic: false };
+        await gallery.saveVideoMetadata(updates);
+        expect(updateVideoPublication).toHaveBeenCalledExactlyOnceWith(video.id, updates);
+        expect(gallery.videoToEdit).toBeNull();
+        expect(gallery.videos).toEqual([]);
+    });
+
+    it('keeps a failed deletion in the confirmation dialog and supports retry', async () => {
+        user.value = { id: 'owner' };
+        fetchMyVideos.mockResolvedValueOnce({ videos: [video] });
+        deleteVideoPublication.mockRejectedValueOnce(new Error('Try again')).mockResolvedValueOnce({});
+        const gallery = await mountGallery('/videos?tab=mine');
+        gallery.openVideoAction('delete', video);
+        expect(deleteVideoPublication).not.toHaveBeenCalled();
+        gallery.closeVideoAction();
+        await gallery.confirmDeleteVideo();
+        expect(deleteVideoPublication).not.toHaveBeenCalled();
+
+        gallery.openVideoAction('delete', video);
+        await gallery.confirmDeleteVideo();
+        expect(gallery.videoActionError).toBe('Try again');
+        expect(gallery.videoToDelete).toEqual(video);
+        expect(gallery.videos).toEqual([video]);
+        await gallery.confirmDeleteVideo();
+        expect(deleteVideoPublication.mock.calls).toEqual([[video.id], [video.id]]);
+        expect(gallery.videoToDelete).toBeNull();
+        expect(gallery.videos).toEqual([]);
+    });
+});
 
 describe('video gallery draft collection', () => {
     it('opens empty drafts without signing in or contacting the gallery API', async () => {

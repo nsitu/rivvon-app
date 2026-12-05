@@ -25,11 +25,11 @@ const videoProps = () => ({
     metadata: { width: 1920, height: 1080, duration: 12 }, initialName: 'loop',
 });
 
-async function mountForm() {
+async function mountForm(overrides = {}) {
     let form;
     const submit = vi.fn();
     const close = vi.fn();
-    const props = reactive(videoProps());
+    const props = reactive({ ...videoProps(), ...overrides });
     const component = { ...VideoPublicationDialog, render() { form = this.$.setupState; return null; } };
     app = renderer.createApp({ setup: () => () => h(component, { ...props, onSubmit: submit, 'onUpdate:visible': close }) });
     app.provide(ssrContextKey, {});
@@ -107,5 +107,33 @@ describe('shared video publication dialog', () => {
         await nextTick();
         form.submit();
         expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('prefills private video metadata and saves without an upload', async () => {
+        const videoToEdit = { name: 'Published loop', description: null, is_public: false };
+        const instance = createSSRApp(VideoPublicationDialog, { visible: true, videoToEdit });
+        instance.use(PrimeVue);
+        const html = await renderToString(instance);
+        expect(html).toContain('Edit video metadata');
+        expect(html).toContain('Save changes');
+        expect(html).not.toContain('type="file"');
+
+        const { form, props, submit, close } = await mountForm({ videoToEdit, file: null, metadata: null });
+        expect(form.name).toBe('Published loop');
+        expect(form.description).toBe('');
+        expect(form.isPublic).toBe(false);
+        form.description = 'Updated description';
+        props.isSaving = true;
+        await nextTick();
+        form.submit();
+        form.close();
+        expect(submit).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+        props.isSaving = false;
+        await nextTick();
+        form.submit();
+        expect(submit).toHaveBeenCalledExactlyOnceWith({
+            name: 'Published loop', description: 'Updated description', isPublic: false,
+        });
     });
 });

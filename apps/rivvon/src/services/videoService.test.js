@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVideoPreviewThumbnail } from '../modules/viewer/videoPreviewThumbnail.js';
+import { readVideoAudioTracks } from '../modules/viewer/videoAudioMetadata.js';
 import { publishVideoBlob } from './videoService.js';
 
 vi.mock('../modules/viewer/videoPreviewThumbnail.js', () => ({ createVideoPreviewThumbnail: vi.fn() }));
+vi.mock('../modules/viewer/videoAudioMetadata.js', () => ({ readVideoAudioTracks: vi.fn() }));
 const calls = [];
 beforeEach(() => {
     calls.length = 0;
     createVideoPreviewThumbnail.mockReset().mockResolvedValue(new Blob(['preview'], { type: 'video/mp4' }));
+    readVideoAudioTracks.mockReset().mockResolvedValue(undefined);
     vi.stubGlobal('fetch', vi.fn(async (url, options) => {
         calls.push([url, options]);
         return new Response(JSON.stringify(url.endsWith('/video') ? { videoId: 'published', uploadUrl: 'https://upload.example', uploadHeaders: {} } : {}));
@@ -34,6 +37,30 @@ describe('gallery publication thumbnails', () => {
         createVideoPreviewThumbnail.mockRejectedValue(new Error('Unsupported codec'));
         await expect(publishVideoBlob({ blob: new Blob(['video']) })).rejects.toThrow('Unsupported codec');
         expect(fetch).not.toHaveBeenCalled();
+    });
+    it('publishes tracks from the original upload while preserving export settings', async () => {
+        const original = new Blob(['video'], { type: 'video/mp4' });
+        const audioTracks = [{ codec: 'aac', sampleRate: 48_000, channelCount: 2 }];
+        readVideoAudioTracks.mockResolvedValue(audioTracks);
+
+        await publishVideoBlob({ blob: original, metadata: { exportSettings: { videoRange: 'limited' } } });
+
+        expect(readVideoAudioTracks).toHaveBeenCalledWith(original);
+        expect(JSON.parse(calls[0][1].body).exportSettings).toEqual({ videoRange: 'limited', audioTracks });
+    });
+    it('preserves an inspected draft with no audio without inspecting it again', async () => {
+        await publishVideoBlob({
+            blob: new Blob(['video']),
+            metadata: { exportSettings: { audioTracks: [] } },
+        });
+
+        expect(readVideoAudioTracks).not.toHaveBeenCalled();
+        expect(JSON.parse(calls[0][1].body).exportSettings.audioTracks).toEqual([]);
+    });
+    it('leaves audio unreported when the file could not be inspected', async () => {
+        await publishVideoBlob({ blob: new Blob(['video']), metadata: { exportSettings: { audioTrackId: 'soundtrack' } } });
+
+        expect(JSON.parse(calls[0][1].body).exportSettings).toEqual({ audioTrackId: 'soundtrack' });
     });
     it('removes partial publication when preview upload fails', async () => {
         fetch.mockImplementation(async (url, options) => {

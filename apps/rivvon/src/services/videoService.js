@@ -141,8 +141,17 @@ export async function publishVideoBlob({
     });
     signal?.throwIfAborted();
 
+    let exportSettings = metadata.exportSettings;
+    if (!Array.isArray(exportSettings?.audioTracks)) {
+        const { readVideoAudioTracks } = await import('../modules/viewer/videoAudioMetadata.js');
+        const audioTracks = await readVideoAudioTracks(blob);
+        signal?.throwIfAborted();
+        if (audioTracks !== undefined) exportSettings = { ...exportSettings, audioTracks };
+    }
+
     const publication = await createVideoPublication({
         ...metadata,
+        exportSettings,
         mimeType: metadata.mimeType || blob.type,
         fileSize: blob.size,
     });

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
@@ -14,7 +14,9 @@ const props = defineProps({
     filename: { type: String, default: '' },
     metadata: { type: Object, default: null },
     initialName: { type: String, default: '' },
+    videoToEdit: { type: Object, default: null },
     isUploading: { type: Boolean, default: false },
+    isSaving: { type: Boolean, default: false },
     progress: { type: Number, default: 0 },
     status: { type: String, default: '' },
     error: { type: String, default: '' },
@@ -24,21 +26,23 @@ const formId = useId();
 const name = ref('');
 const description = ref('');
 const isPublic = ref(true);
+const canSubmit = computed(() => !props.isUploading && !props.isSaving && !!name.value.trim()
+    && Boolean(props.videoToEdit || (props.file && props.metadata)));
 
 watch(() => props.visible, visible => {
     if (!visible) return;
-    name.value = props.initialName.slice(0, 120);
-    description.value = '';
-    isPublic.value = true;
+    name.value = (props.videoToEdit?.name ?? props.initialName).slice(0, 120);
+    description.value = props.videoToEdit?.description ?? '';
+    isPublic.value = props.videoToEdit ? Boolean(props.videoToEdit.is_public) : true;
 }, { immediate: true });
 watch(() => props.initialName, value => { name.value = value.slice(0, 120); });
 
 function close() {
-    if (!props.isUploading) emit('update:visible', false);
+    if (!props.isUploading && !props.isSaving) emit('update:visible', false);
 }
 
 function submit() {
-    if (props.isUploading || !props.file || !props.metadata || !name.value.trim()) return;
+    if (!canSubmit.value) return;
     emit('submit', { name: name.value.trim(), description: description.value, isPublic: isPublic.value });
 }
 
@@ -49,18 +53,19 @@ function formatDuration(seconds) {
 </script>
 
 <template>
-    <Dialog :visible="visible" modal :header="draft ? 'Publish draft' : 'Upload video'"
-        :closable="!isUploading" :close-on-escape="!isUploading" :dismissable-mask="!isUploading"
-        :style="{ width: 'min(34rem, calc(100vw - 2rem))', height: 'min(40rem, calc(100dvh - 2rem))' }"
+    <Dialog :visible="visible" modal :header="videoToEdit ? 'Edit video metadata' : draft ? 'Publish draft' : 'Upload video'"
+        :closable="!isUploading && !isSaving" :close-on-escape="!isUploading && !isSaving"
+        :dismissable-mask="!isUploading && !isSaving"
+        :style="{ width: 'min(34rem, calc(100vw - 2rem))', height: videoToEdit ? 'min(31rem, calc(100dvh - 2rem))' : 'min(40rem, calc(100dvh - 2rem))' }"
         :content-style="{ display: 'flex', flex: '1', minHeight: '0', overflow: 'hidden' }"
         @update:visible="close">
         <ScrollPanel class="rivvon-scroll-panel publication-scroll">
             <form :id="formId" class="publication-form" @submit.prevent="submit">
-                <p class="publication-description">{{ draft
+                <p v-if="!videoToEdit" class="publication-description">{{ draft
                     ? 'Upload this completed encoding and its thumbnail to the video gallery.'
                     : 'Add a rendered loop directly to the video gallery.' }}</p>
                 <!-- File selection requires the native browser file picker. -->
-                <label v-if="!draft" class="publication-field">
+                <label v-if="!draft && !videoToEdit" class="publication-field">
                     <span>Video file</span>
                     <input type="file" accept="video/mp4,video/webm" :disabled="isUploading"
                         @change="emit('select-file', $event)">
@@ -75,19 +80,19 @@ function formatDuration(seconds) {
                 </div>
                 <div class="publication-field">
                     <label :for="`${formId}-name`">Title</label>
-                    <InputText :id="`${formId}-name`" v-model="name" maxlength="120" :disabled="isUploading" required />
+                    <InputText :id="`${formId}-name`" v-model="name" maxlength="120" :disabled="isUploading || isSaving" required />
                 </div>
                 <div class="publication-field">
                     <label :for="`${formId}-description`">Description</label>
                     <Textarea :id="`${formId}-description`" v-model="description" rows="3" maxlength="2000"
-                        auto-resize :disabled="isUploading" />
+                        auto-resize :disabled="isUploading || isSaving" />
                 </div>
                 <div class="publication-visibility">
                     <div class="publication-field">
                         <label :for="`${formId}-public`">Public Gallery</label>
-                        <small>{{ isPublic ? 'Anyone can view this video.' : 'Only you can view this video in My Videos.' }}</small>
+                        <small>{{ isPublic ? 'Anyone can view this video in the gallery.' : 'Hidden from the Public Gallery.' }}</small>
                     </div>
-                    <ToggleSwitch :input-id="`${formId}-public`" v-model="isPublic" :disabled="isUploading" />
+                    <ToggleSwitch :input-id="`${formId}-public`" v-model="isPublic" :disabled="isUploading || isSaving" />
                 </div>
                 <div v-if="error || status" class="publication-status" :class="{ error }" :role="error ? 'alert' : 'status'">
                     <span class="material-symbols-outlined" aria-hidden="true">{{ error ? 'warning' : 'cloud_upload' }}</span>
@@ -97,10 +102,13 @@ function formatDuration(seconds) {
             </form>
         </ScrollPanel>
         <template #footer>
-            <Button type="button" severity="secondary" variant="outlined" @click="emit('cancel')">
+            <Button type="button" severity="secondary" variant="outlined" :disabled="isSaving" @click="emit('cancel')">
                 {{ isUploading ? 'Cancel upload' : 'Cancel' }}
             </Button>
-            <Button type="submit" :form="formId" :disabled="isUploading || !file || !metadata || !name.trim()">
+            <Button v-if="videoToEdit" type="submit" :form="formId" :disabled="!canSubmit" :loading="isSaving">
+                Save changes
+            </Button>
+            <Button v-else type="submit" :form="formId" :disabled="!canSubmit">
                 <span class="material-symbols-outlined" aria-hidden="true">cloud_upload</span>
                 {{ isUploading ? 'Uploading…' : 'Upload to Gallery' }}
             </Button>
