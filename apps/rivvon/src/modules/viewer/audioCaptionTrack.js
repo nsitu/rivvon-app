@@ -1,23 +1,33 @@
 const TRAIL_SECONDS = 1.5;
 
+function hasVisibleCue(entries, leftEdge, time) {
+    for (let index = entries.length - 1; index >= 0; index--) {
+        const { cue, right } = entries[index];
+        if (right <= leftEdge) break;
+        if (time - cue.end < TRAIL_SECONDS) return true;
+    }
+    return false;
+}
+
 export function createAudioCaptionTrack(captions, viewportWidth, measure, gap) {
     const speed = viewportWidth / 3;
     const entries = [];
     const groups = [];
     for (const cue of captions) {
         const width = Math.min(viewportWidth, measure(cue.text));
-        const previous = groups.at(-1);
-        if (previous?.start === cue.start) {
-            previous.distance += width + gap;
-            previous.last = entries.length;
-        } else {
-            // Leave room to append the next cue at its start, even during fast speech.
-            const distance = previous
-                ? previous.distance + Math.max(speed * (cue.start - previous.start), width + gap)
-                : 0;
-            groups.push({ start: cue.start, distance, last: entries.length });
+        let group = groups.at(-1);
+        const sameStart = group?.start === cue.start;
+        if (!sameStart) {
+            const distance = group ? group.distance + speed * (cue.start - group.start) : 0;
+            group = { start: cue.start, distance };
+            groups.push(group);
         }
-        entries.push({ cue, width, right: groups.at(-1).distance });
+        const append = sameStart || hasVisibleCue(entries, group.distance - viewportWidth, cue.start);
+        const right = append ? entries.at(-1).right + gap + width : group.distance;
+        // Speed up only when the newcomer would otherwise extend past the viewport.
+        group.distance = Math.max(group.distance, right);
+        group.last = entries.length;
+        entries.push({ cue, width, right });
     }
 
     return (time) => {

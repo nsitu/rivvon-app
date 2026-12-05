@@ -31,4 +31,22 @@ describe('moving audio captions', () => {
         expect(track(2.25)[0].opacity).toBeLessThan(1);
         expect(track(2.25)[1].opacity).toBe(1);
     });
+
+    it('keeps a fixed gap across uneven arrivals and starts at the right after a pause', () => {
+        const captions = [
+            { start: 1, end: 1.25, text: 'One' },
+            { start: 1.9, end: 2, text: 'Two' },
+            { start: 2.15, end: 2.4, text: 'Three' },
+            { start: 4.5, end: 5, text: 'Restart' },
+        ];
+        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
+        const [one, two] = track(1.9);
+        expect(two.x - (one.x + one.width)).toBeCloseTo(10);
+        expect(two.x + two.width).toBeCloseTo(260);
+        const [, previous, three] = track(2.15);
+        expect(three.x - (previous.x + previous.width)).toBeCloseTo(10);
+        expect(three.x + three.width).toBeCloseTo(285);
+        expect(track(4.4)).toEqual([]);
+        expect(track(4.5)).toMatchObject([{ text: 'Restart', x: 260 }]);
+    });
 });
