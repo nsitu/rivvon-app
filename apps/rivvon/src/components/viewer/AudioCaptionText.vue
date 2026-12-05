@@ -4,6 +4,9 @@ import { usePreferredReducedMotion, useResizeObserver } from '@vueuse/core';
 import { getActiveCaption } from '../../modules/viewer/audioCaptions.js';
 import { createAudioCaptionTrack } from '../../modules/viewer/audioCaptionTrack.js';
 
+const WORD_PADDING_EM = 0.3;
+const wordPadding = `${WORD_PADDING_EM}em`;
+
 const props = defineProps({
     captions: { type: Array, default: null },
     time: { type: Number, default: 0 },
@@ -22,10 +25,11 @@ const captionTrack = computed(() => {
     const { width, font, em } = metrics.value;
     const context = document.createElement('canvas').getContext('2d');
     context.font = font;
+    const padding = em * WORD_PADDING_EM;
     return createAudioCaptionTrack(props.captions, width, text => {
         const textWidth = Math.max(...text.split('\n').map(line => context.measureText(line.trim().replace(/\s+/g, ' ')).width));
-        return Math.ceil(textWidth + em * 1.2 + 1);
-    });
+        return Math.ceil(textWidth + 2 * padding);
+    }, padding);
 });
 const phrase = computed(() => captionTrack.value?.(time.value));
 
@@ -105,6 +109,6 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
 .caption-track-cue {
     box-sizing: border-box;
     align-self: end;
-    padding: .35rem .6em;
+    padding: .35rem v-bind(wordPadding);
 }
 </style>

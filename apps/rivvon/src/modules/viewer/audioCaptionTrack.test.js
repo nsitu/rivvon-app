@@ -6,23 +6,25 @@ describe('anchored audio captions', () => {
         const track = createAudioCaptionTrack([
             { start: 1, end: 1.5, text: 'First' },
             { start: 1.5, end: 2, text: 'Next' },
-        ], 300, text => text.length * 10);
+        ], 300, text => text.length * 10, 5);
 
         expect(track(0.99)).toBeNull();
         const first = track(1);
         expect(first.cues[0].x).toBeCloseTo(168);
+        expect(first.background.x).toBeCloseTo(163);
+        expect(first.background.width).toBeCloseTo(60);
         expect(track(1.3)).toEqual(first);
 
         const nudging = track(1.425);
         expect(nudging.cues).toHaveLength(1);
         expect(nudging.cues[0].x).toBeCloseTo(143);
-        expect(nudging.background.width).toBeCloseTo(70);
+        expect(nudging.background.width).toBeCloseTo(80);
 
         const { cues: [earlier, newest], background } = track(1.5);
         expect(earlier.x + earlier.width).toBeCloseTo(newest.x);
         expect(newest.x).toBeCloseTo(168);
-        expect(background.x).toBeCloseTo(earlier.x);
-        expect(background.width).toBeCloseTo(earlier.width + newest.width);
+        expect(background.x).toBeCloseTo(earlier.x - 5);
+        expect(background.x + background.width).toBeCloseTo(newest.x + newest.width + 5);
         expect(track(1.425)).toEqual(nudging);
     });
 
@@ -80,15 +82,14 @@ describe('anchored audio captions', () => {
             { start: 1, end: 1.2, text: 'One' },
             { start: 1.2, end: 2, text: 'Two' },
             { start: 2, end: 3, text: 'A long caption' },
-        ], 80, text => text.length * 10);
+        ], 80, text => text.length * 10, 4);
 
         const { cues: [first, second], background } = track(1.2);
         expect(first.x).toBeCloseTo(14.8);
         expect(second.x + second.width).toBeCloseTo(74.8);
-        expect(background.width).toBeCloseTo(60);
-        expect(track(2)).toMatchObject({
-            cues: [{ x: 0, width: 80, text: 'A long caption' }],
-            background: { x: 0, width: 80 },
-        });
+        expect(background.width).toBeCloseTo(68);
+        const wide = track(2);
+        expect(wide.cues.at(-1)).toMatchObject({ x: 4, width: 72, text: 'A long caption' });
+        expect(wide.background).toEqual({ x: 0, width: 80 });
     });
 });

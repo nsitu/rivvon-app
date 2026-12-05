@@ -3,12 +3,14 @@ const MAX_NUDGE_SECONDS = 0.15;
 const HOLD_SECONDS = 0.45;
 const FADE_SECONDS = 0.45;
 
-export function createAudioCaptionTrack(captions, viewportWidth, measure) {
+export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0) {
+    const inset = Math.min(edgePadding, viewportWidth / 4);
+    const maxCueWidth = viewportWidth - 2 * inset;
     const entries = [];
     const arrivals = [];
     let phrase;
     for (const [index, cue] of captions.entries()) {
-        const width = Math.min(viewportWidth, measure(cue.text));
+        const width = Math.min(maxCueWidth, measure(cue.text));
         const previous = arrivals.at(-1);
         const sameStart = previous?.start === cue.start;
         if (!phrase || (!sameStart && (cue.phraseStart || cue.start >= phrase.end + HOLD_SECONDS + FADE_SECONDS))) {
@@ -16,7 +18,7 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure) {
         }
         phrase.end = Math.max(phrase.end, cue.end);
         // Shift a wide cue's landing left so its full width remains readable.
-        const left = Math.min(viewportWidth * ARRIVAL_FRACTION, viewportWidth - width) - phrase.width;
+        const left = Math.min(viewportWidth * ARRIVAL_FRACTION, viewportWidth - inset - width) - phrase.width;
         entries.push({ index, text: cue.text, offset: phrase.width, width });
         phrase.width += width;
         const arrival = { start: cue.start, last: index, phrase, left, right: phrase.width };
@@ -56,11 +58,11 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure) {
             if (x + width <= 0) break;
             cues.push({ index, text, x, width });
         }
-        const x = Math.max(0, left);
+        const x = Math.max(0, left - inset);
         return {
             cues: cues.reverse(),
             opacity,
-            background: { x, width: Math.min(viewportWidth, left + right) - x },
+            background: { x, width: Math.min(viewportWidth, left + right + inset) - x },
         };
     };
 }
