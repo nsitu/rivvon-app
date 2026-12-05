@@ -64,6 +64,7 @@ import {
   normalizeSphericalProjectionWrapDegrees,
 } from "../modules/viewer/sphericalProjection.js";
 import { normalizeArtworkMotionMode } from "../modules/viewer/viewerMotion.js";
+import { DEFAULT_CAPTION_APPEARANCE, normalizeCaptionAppearance } from "../modules/viewer/captionAppearance.js";
 import {
   DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES,
   DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES,
@@ -944,6 +945,11 @@ function getToolbarSettingsDefaults() {
         sceneShadowOpacity: DEFAULT_SCENE_SHADOW_OPACITY,
       },
     },
+    Audio: {
+      preferences: {
+        captionAppearance: { ...DEFAULT_CAPTION_APPEARANCE },
+      },
+    },
     Export: {
       preferences: {
         exportAspectRatioPreset: defaultExportDimensions.aspectRatioPreset,
@@ -962,20 +968,20 @@ export const useViewerStore = defineStore("viewer", {
     const exportDimensionSettings = getStoredExportDimensionSettings();
     const storedExportLogoSettings = getStoredExportLogoSettings();
     const storedFilterSettings = getStoredFilterSettings();
-    const storedPeakTroughPreferences = readViewerPreferences();
+    const storedPreferences = readViewerPreferences();
     const storedPeakTroughGradient = normalizePeakTroughGradientRange(
-      storedPeakTroughPreferences.peakTroughGradientStart,
-      storedPeakTroughPreferences.peakTroughGradientEnd,
+      storedPreferences.peakTroughGradientStart,
+      storedPreferences.peakTroughGradientEnd,
     );
     const storedPeakTroughTransparencyEnabled =
       normalizeViewerBooleanPreference(
-        storedPeakTroughPreferences.peakTroughTransparencyEnabled,
+        storedPreferences.peakTroughTransparencyEnabled,
         false,
       );
     const storedPeakTroughBlurEnabled =
       !storedPeakTroughTransparencyEnabled &&
       normalizeViewerBooleanPreference(
-        storedPeakTroughPreferences.peakTroughBlurEnabled,
+        storedPreferences.peakTroughBlurEnabled,
         false,
       );
     const storedPeakTroughEffectType = normalizePeakTroughEffectType(
@@ -983,11 +989,12 @@ export const useViewerStore = defineStore("viewer", {
         ? "blur"
         : storedPeakTroughTransparencyEnabled
           ? "transparency"
-          : storedPeakTroughPreferences.peakTroughEffectType,
+          : storedPreferences.peakTroughEffectType,
     );
     const panelVisibilityState = createViewerPanelVisibilityState();
 
     return {
+      captionAppearance: normalizeCaptionAppearance(storedPreferences.captionAppearance),
       // Renderer state
       isRestoringPreset: false,
       rendererType:
@@ -1230,7 +1237,7 @@ export const useViewerStore = defineStore("viewer", {
       peakTroughBlurEnabled: storedPeakTroughBlurEnabled,
       peakTroughEffectType: storedPeakTroughEffectType,
       peakTroughBlurAmount: normalizePeakTroughBlurAmount(
-        storedPeakTroughPreferences.peakTroughBlurAmount,
+        storedPreferences.peakTroughBlurAmount,
       ),
       peakTroughGradientStart: storedPeakTroughGradient.start,
       peakTroughGradientEnd: storedPeakTroughGradient.end,
@@ -1557,6 +1564,11 @@ export const useViewerStore = defineStore("viewer", {
         preferences.filmstripHoleSize = preferences.filmstripAperture;
       }
       writeViewerPreferences(preferences);
+    },
+
+    setCaptionAppearance(patch) {
+      this.captionAppearance = normalizeCaptionAppearance(patch, this.captionAppearance);
+      writeViewerPreferences({ captionAppearance: this.captionAppearance });
     },
 
     setScrollDrivenTiltEnabled(enabled) {

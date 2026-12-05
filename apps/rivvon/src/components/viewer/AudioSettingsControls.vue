@@ -1,9 +1,16 @@
 <script setup>
-import { computed, inject } from 'vue';
+import { computed, inject, useId } from 'vue';
 import Button from 'primevue/button';
+import Select from 'primevue/select';
+import ToggleSwitch from 'primevue/toggleswitch';
 import AudioReactiveSettings from './AudioReactiveSettings.vue';
+import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
+import { CAPTION_FONTS } from '../../modules/viewer/captionAppearance.js';
+import { useViewerStore } from '../../stores/viewerStore.js';
 
+const viewer = useViewerStore();
+const prefix = useId();
 const audio = inject(VIEWER_AUDIO_KEY, null);
 const state = computed(() => audio?.state);
 const microphoneSelected = computed(() => state.value?.microphoneActive || state.value?.microphonePending);
@@ -33,6 +40,31 @@ const microphoneSelected = computed(() => state.value?.microphoneActive || state
             </div>
             <p v-if="microphoneSelected && state.track" class="audio-description">Library playback is paused while the microphone is active.</p>
             <AudioReactiveSettings :audio="audio" />
+            <fieldset class="caption-appearance">
+                <legend>Caption appearance</legend>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-font`">Font</label>
+                    <Select :input-id="`${prefix}-font`" :model-value="viewer.captionAppearance.font"
+                        :options="CAPTION_FONTS" size="small" @update:model-value="font => viewer.setCaptionAppearance({ font })" />
+                </div>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-text-color`">Text colour</label>
+                    <ColorPickerPopover :input-id="`${prefix}-text-color`" aria-label="Choose caption text colour"
+                        :model-value="viewer.captionAppearance.textColor" format="hexa"
+                        @update:model-value="textColor => viewer.setCaptionAppearance({ textColor })" />
+                </div>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-background`">Show background</label>
+                    <ToggleSwitch :input-id="`${prefix}-background`" :model-value="viewer.captionAppearance.backgroundEnabled"
+                        @update:model-value="backgroundEnabled => viewer.setCaptionAppearance({ backgroundEnabled })" />
+                </div>
+                <div v-if="viewer.captionAppearance.backgroundEnabled" class="caption-setting">
+                    <label :for="`${prefix}-background-color`">Background colour</label>
+                    <ColorPickerPopover :input-id="`${prefix}-background-color`" aria-label="Choose caption background colour"
+                        :model-value="viewer.captionAppearance.backgroundColor" format="hexa"
+                        @update:model-value="backgroundColor => viewer.setCaptionAppearance({ backgroundColor })" />
+                </div>
+            </fieldset>
         </div>
     </section>
 </template>
@@ -43,4 +75,7 @@ const microphoneSelected = computed(() => state.value?.microphoneActive || state
 .audio-description { margin: 0; color: var(--p-text-muted-color); font-size: 0.8rem; line-height: 1.4; overflow-wrap: anywhere; }
 .audio-error { color: var(--p-red-400); }
 .audio-library-source { display: flex; flex-direction: column; gap: 0.5rem; }
+.caption-appearance { display: grid; gap: .65rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.caption-appearance legend { margin-block-end: .65rem; padding: 0; font-weight: 600; }
+.caption-setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8rem; }
 </style>

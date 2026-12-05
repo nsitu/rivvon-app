@@ -2,6 +2,7 @@ import { BLEND_MODES } from '../../../../packages/shared-types/src/blendModes.js
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useViewerStore } from './viewerStore.js';
+import { DEFAULT_CAPTION_APPEARANCE } from '../modules/viewer/captionAppearance.js';
 
 describe('viewer preferences', () => {
     let preferences;
@@ -18,6 +19,22 @@ describe('viewer preferences', () => {
     });
 
     afterEach(() => vi.unstubAllGlobals());
+
+    it('restores caption choices and resets them with the Audio settings', () => {
+        const store = useViewerStore();
+        expect(store.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
+        store.setCaptionAppearance({ font: 'Poppins', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
+        store.setCaptionAppearance({ backgroundEnabled: false });
+        store.setCaptionAppearance({ textColor: 'invalid' });
+
+        const restored = useViewerStore(createPinia());
+        expect(restored.captionAppearance).toEqual({
+            font: 'Poppins', backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
+        });
+        restored.resetToolbarSettingsToDefaults('Audio');
+        expect(restored.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
+        expect(useViewerStore(createPinia()).captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
+    });
 
     it('resets Animation without changing other sections in memory or storage', () => {
         const store = useViewerStore();

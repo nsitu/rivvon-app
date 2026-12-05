@@ -3,6 +3,23 @@ const MAX_NUDGE_SECONDS = 0.15;
 const HOLD_SECONDS = 0.45;
 const FADE_SECONDS = 0.45;
 
+export const CAPTION_FONT_WEIGHT = 500;
+export const CAPTION_LINE_HEIGHT = 1.35;
+export const CAPTION_WORD_PADDING_EM = 0.3;
+export const CAPTION_VERTICAL_PADDING_EM = 0.35;
+
+export function captionLines(text) {
+    return text.split('\n').map(line => line.trim().replace(/\s+/g, ' '));
+}
+
+export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context) {
+    const padding = fontSize * CAPTION_WORD_PADDING_EM;
+    return createAudioCaptionTrack(captions, viewportWidth, text => {
+        const textWidth = Math.max(...captionLines(text).map(line => context.measureText(line).width));
+        return Math.ceil(textWidth + 2 * padding);
+    }, padding);
+}
+
 export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0) {
     const inset = Math.min(edgePadding, viewportWidth / 4);
     const maxCueWidth = viewportWidth - 2 * inset;

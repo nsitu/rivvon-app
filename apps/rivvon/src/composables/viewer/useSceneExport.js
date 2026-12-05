@@ -6,7 +6,6 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
 import { getVideoRenderFrameCount } from '../../modules/viewer/videoBitrateEstimate.js';
 import { createCanvasVideoExport } from '../../modules/viewer/canvasVideoExport.js';
 import { createExportAudioEnvelope, prepareVideoExportAudio } from '../../modules/viewer/videoExportAudio.js';
-import { createExportCaptionLookup } from '../../modules/viewer/exportAudioCaptions.js';
 import { createVideoExportProgress } from '../../modules/viewer/videoExportProgress.js';
 import { EXPORT_LOGO_DEFAULT_CORNER, drawExportLogoOverlay, loadExportLogoAsset } from '../../modules/viewer/exportLogoOverlay';
 import { createExportLogoPass } from '../../modules/viewer/exportLogoPass.js';
@@ -826,7 +825,7 @@ export function useSceneExport(ctx, deps = {}) {
         try {
             let soundtrack = null;
             let audioEnvelope = null;
-            let captionAt = null;
+            let captionTrack = null;
             if (options.audioTrackId != null) {
                 const track = ctx.audio?.state?.track;
                 if (track?.id !== options.audioTrackId || !track.playback_url) {
@@ -841,7 +840,7 @@ export function useSceneExport(ctx, deps = {}) {
                         ...(captions?.length ? { onSourceDuration: (duration) => { sourceDuration = duration; } } : {}),
                     });
                 }
-                if (captions?.length) captionAt = createExportCaptionLookup(captions, sourceDuration, options.audioLoop);
+                if (captions?.length) captionTrack = { cues: captions, duration: sourceDuration, loop: options.audioLoop };
                 if (options.audioZoomAmount > 0) {
                     audioEnvelope = createExportAudioEnvelope(soundtrack, options.audioSensitivity, (totalFrames - 1) * deltaSec);
                 }
@@ -922,7 +921,7 @@ export function useSceneExport(ctx, deps = {}) {
                 quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, logoOverlayEnabled, logoOverlayCorner,
                 logoOverlayRendered: Boolean(logoPass),
                 ...(soundtrack && !options.measurementOnly ? { soundtrack } : {}),
-                ...(captionAt ? { captionAt } : {}),
+                ...(captionTrack ? { captionTrack, captionAppearance: ctx.app.captionAppearance } : {}),
                 renderContext: ctx.renderer.value.getContext?.(),
                 signal, onStatus: progress.status, onColourMetadata, onEncodingReady: options.onEncodingReady,
             });

@@ -61,6 +61,7 @@ describe('scene video export timing and restoration', () => {
 
     it.each([true, false])('passes captions to the encoder only when enabled (%s)', async audioCaptions => {
         const { ctx, exporter } = fixture();
+        ctx.app.captionAppearance = { font: 'Poppins', backgroundEnabled: false, textColor: '#ffeecc' };
         ctx.audio.state = { track: { id: 'track', playback_url: '/track.m4a', duration: 2,
             captions: [{ start: 0, end: 0.5, text: 'Hello' }] } };
         prepareVideoExportAudio.mockImplementationOnce(async (_track, options) => {
@@ -69,12 +70,13 @@ describe('scene video export timing and restoration', () => {
         });
 
         await exporter.exportVideo({ duration: 4, fps: 10, audioTrackId: 'track', audioLoop: true, audioCaptions });
-        const { captionAt } = createCanvasVideoExport.mock.calls[0][1];
+        const { captionTrack, captionAppearance } = createCanvasVideoExport.mock.calls[0][1];
         if (audioCaptions) {
-            expect(captionAt(2)).toBe('');
-            expect(captionAt(2.1)).toBe('Hello');
+            expect(captionTrack).toEqual({ cues: ctx.audio.state.track.captions, duration: 2.1, loop: true });
+            expect(captionAppearance).toEqual(ctx.app.captionAppearance);
         } else {
-            expect(captionAt).toBeUndefined();
+            expect(captionTrack).toBeUndefined();
+            expect(captionAppearance).toBeUndefined();
         }
     });
 

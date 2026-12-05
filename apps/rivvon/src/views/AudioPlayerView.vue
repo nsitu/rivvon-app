@@ -158,12 +158,16 @@ onBeforeUnmount(() => audioElement.value?.pause());
                 <Button type="button" severity="secondary" @click="router.push({ name: 'audio-library' })">Done</Button>
             </PanelActionBar>
         </div>
-        <Dialog v-model:visible="editingCaptions" modal header="Edit audio captions" :style="{ width: 'min(36rem, 92vw)' }"
+        <Dialog v-model:visible="editingCaptions" modal header="Edit audio captions"
+            :style="{ width: 'min(36rem, 92vw)', height: '80vh', maxHeight: '80dvh' }"
+            :content-style="{ display: 'flex', flex: '1', minHeight: '0', overflow: 'hidden' }"
             :closable="!savingCaptions" :close-on-escape="!savingCaptions">
-            <form v-if="editingCaptions" id="audio-captions-form" @submit.prevent="saveCaptions">
-                <AudioCaptionField v-model="transcript" v-model:aligning="aligningCaptions" timeline="the saved track"
-                    :audio-source="playbackUrl" :duration="audio?.duration" :disabled="savingCaptions" :error="captionError" />
-            </form>
+            <ScrollPanel class="rivvon-scroll-panel audio-captions-scroll">
+                <form v-if="editingCaptions" id="audio-captions-form" class="audio-captions-form" @submit.prevent="saveCaptions">
+                    <AudioCaptionField v-model="transcript" v-model:aligning="aligningCaptions" timeline="the saved track"
+                        fill-height :audio-source="playbackUrl" :duration="audio?.duration" :disabled="savingCaptions" :error="captionError" />
+                </form>
+            </ScrollPanel>
             <template #footer>
                 <Button type="button" severity="secondary" variant="text" :disabled="savingCaptions" @click="editingCaptions = false">Cancel</Button>
                 <Button type="submit" form="audio-captions-form" :loading="savingCaptions" :disabled="aligningCaptions">Save captions</Button>
@@ -177,6 +181,8 @@ onBeforeUnmount(() => audioElement.value?.pause());
 .audio-player-container { display: flex; width: 100%; height: 100%; min-height: 0; flex-direction: column; box-sizing: border-box; }
 .audio-player-header-actions { padding-inline: 1rem; }
 .audio-player-scroll { flex: 1; min-height: 0; }
+.audio-captions-scroll { flex: 1; min-height: 0; }
+.audio-captions-form { display: flex; flex-direction: column; min-height: 100%; }
 .audio-player-content { width: min(100%, 54rem); margin: 4rem auto; padding: 1.25rem; text-align: center; }
 .audio-player-art { display: grid; width: min(24rem, 80vw); aspect-ratio: 1; margin: 0 auto 2rem; border: 1px solid #3b82f6; color: #60a5fa; background: radial-gradient(circle, #172554, #0f172a 70%); place-items: center; }
 .audio-player-art .material-symbols-outlined { font-size: 8rem; }

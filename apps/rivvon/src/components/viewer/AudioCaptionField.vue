@@ -10,6 +10,7 @@ const props = defineProps({
     timeline: { type: String, required: true },
     audioSource: { type: [Blob, String], default: null },
     duration: { type: Number, default: 0 },
+    fillHeight: Boolean,
     disabled: Boolean,
     error: { type: String, default: '' },
 });
@@ -72,7 +73,7 @@ onBeforeUnmount(cancelTiming);
 </script>
 
 <template>
-    <div class="caption-field">
+    <div class="caption-field" :class="{ 'caption-field--fill-height': fillHeight }">
         <label :for="id">Caption transcript</label>
         <small :id="`${id}-help`">
             <template v-if="isTimed">Leave a blank line between caption blocks. To start a phrase, put {{ PHRASE_MARKER }} on its own line at the top of that caption block.</template>
@@ -102,6 +103,8 @@ onBeforeUnmount(cancelTiming);
 <style scoped>
 .caption-field { display: grid; gap: .4rem; text-align: start; }
 .caption-field textarea { width: 100%; resize: vertical; }
+.caption-field--fill-height { display: flex; flex: 1; flex-direction: column; }
+.caption-field--fill-height textarea { flex: 1; min-height: 7rem; resize: none; }
 .caption-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .caption-field small { color: var(--p-text-muted-color); }
 .caption-field .caption-error { color: var(--p-red-400); }

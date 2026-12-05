@@ -92,34 +92,51 @@ describe('encoder selection and final reports', () => {
         await writer.dispose();
     });
 
-    it('paints active captions into the same canvas the encoder reads', async () => {
-        const context = {
-            clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
-            translate: vi.fn(), scale: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
+    it('composites anchored captions before encoding and restarts them with the soundtrack', async () => {
+        const context = { clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn() };
+        const stripContext = {
+            clearRect: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
             measureText: (text) => ({ width: text.length * 8 }),
         };
+        const strip = { getContext: () => stripContext };
         const compositor = { getContext: () => context };
         const loadFont = vi.fn().mockResolvedValue([]);
-        vi.stubGlobal('document', { createElement: () => compositor, fonts: { load: loadFont } });
+        vi.stubGlobal('document', {
+            createElement: vi.fn().mockReturnValueOnce(strip).mockReturnValue(compositor), fonts: { load: loadFont },
+        });
         const writer = await createCanvasVideoExport({}, {
-            ...options, captionAt: (time) => time < 0.5 ? 'Hello' : '',
+            ...options,
+            captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello' }, { start: 0.5, end: 1, text: 'world' }],
+                duration: 2, loop: true },
+            captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundColor: '#112233' },
         });
         const source = mocks.sources[0];
         expect(source.canvas).toBe(compositor);
-        expect(loadFont).toHaveBeenCalledWith('300 7.68px "Roboto", sans-serif');
-        context.fillRect.mockImplementation(() => expect(context.fillStyle).toBe('rgba(0, 0, 0, 0.55)'));
-        source.add.mockImplementationOnce(() => expect(context.fillText).toHaveBeenCalledWith('Hello', 0, expect.any(Number)));
+        expect(loadFont).toHaveBeenCalledWith('500 7.68px "Poppins", sans-serif');
+        stripContext.fillRect.mockImplementation(() => expect(stripContext.fillStyle).toBe('#112233'));
+        source.add.mockImplementationOnce(() => expect(context.drawImage).toHaveBeenLastCalledWith(
+            strip, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)));
         await writer.add(0, 1 / 30);
-        expect(context.font).toBe('300 7.68px "Roboto", sans-serif');
-        const [left, top, width, height] = context.fillRect.mock.calls[0];
-        const [, , baseline] = context.fillText.mock.calls[0];
-        expect(width).toBeCloseTo(47.68);
-        expect(left).toBeCloseTo(-width / 2);
-        expect(baseline - top).toBeCloseTo(6.72);
-        expect(top + height - baseline).toBeCloseTo(5.72);
+        const [, landing] = stripContext.fillText.mock.calls.at(-1);
+        expect(stripContext.fillStyle).toBe('#ffeeaa');
+        await writer.add(0.45, 1 / 30);
+        expect(stripContext.fillText.mock.calls.at(-1)[1]).toBeLessThan(landing);
+
         await writer.add(0.5, 1 / 30);
-        expect(context.clearRect).toHaveBeenCalledTimes(2);
-        expect(context.fillText).toHaveBeenCalledOnce();
+        const [first, second] = stripContext.fillText.mock.calls.slice(-2);
+        expect(first[0]).toBe('Hello');
+        expect(second[0]).toBe('world');
+        expect(second[1]).toBeCloseTo(landing);
+        expect(stripContext.fillRect.mock.calls.at(-1)[2]).toBeGreaterThan(stripContext.fillRect.mock.calls[0][2]);
+
+        await writer.add(1.7, 1 / 30);
+        expect(context.globalAlpha).toBeGreaterThan(0);
+        expect(context.globalAlpha).toBeLessThan(1);
+        stripContext.fillText.mockClear();
+        await writer.add(1.96, 1 / 30);
+        expect(stripContext.fillText).not.toHaveBeenCalled();
+        await writer.add(2, 1 / 30);
+        expect(stripContext.fillText).toHaveBeenCalledExactlyOnceWith('Hello', landing, expect.any(Number));
         await writer.dispose();
     });
 

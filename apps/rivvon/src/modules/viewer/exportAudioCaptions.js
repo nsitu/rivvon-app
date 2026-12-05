@@ -1,20 +1,14 @@
-import { getActiveCaption } from './audioCaptions.js';
-
-export function createExportCaptionLookup(captions, duration, loop) {
-    return (time) => {
-        if (duration > 0 && time >= duration) {
-            if (!loop) return '';
-            time %= duration;
-        }
-        return getActiveCaption(captions, time);
-    };
-}
+import { getCaptionFontFamily, normalizeCaptionAppearance } from './captionAppearance.js';
+import {
+    CAPTION_FONT_WEIGHT, CAPTION_LINE_HEIGHT, CAPTION_VERTICAL_PADDING_EM, CAPTION_WORD_PADDING_EM,
+    captionLines, createMeasuredAudioCaptionTrack,
+} from './audioCaptionTrack.js';
 
 function wrapCaption(context, text, maxWidth) {
     const lines = [];
-    for (const paragraph of text.split('\n')) {
+    for (const paragraph of captionLines(text)) {
         let line = '';
-        for (const word of paragraph.trim().split(/\s+/)) {
+        for (const word of paragraph.split(' ')) {
             const candidate = line ? `${line} ${word}` : word;
             if (context.measureText(candidate).width <= maxWidth) {
                 line = candidate;
@@ -35,46 +29,70 @@ function wrapCaption(context, text, maxWidth) {
     return lines;
 }
 
-export async function createExportCaptionPainter(captionAt, width, height) {
-    const maxWidth = width * 0.84;
+export async function createExportCaptionPainter({ cues, duration, loop }, width, height, captionAppearance) {
+    const appearance = normalizeCaptionAppearance(captionAppearance);
     const fontSize = Math.max(1, Math.min(width, height) * 0.032);
-    const font = `300 ${fontSize}px "Roboto", sans-serif`;
-    // Canvas needs the web font before measuring the first cue.
+    const viewportWidth = Math.max(1, Math.floor(Math.min(width - 2 * fontSize, 52 * fontSize)));
+    const font = `${CAPTION_FONT_WEIGHT} ${fontSize}px ${getCaptionFontFamily(appearance.font)}`;
+    const lineHeight = fontSize * CAPTION_LINE_HEIGHT;
+    const horizontalPadding = fontSize * CAPTION_WORD_PADDING_EM;
+    const verticalPadding = fontSize * CAPTION_VERTICAL_PADDING_EM;
     await document.fonts?.load(font).catch(() => {});
-    const horizontalPadding = fontSize * 0.5;
-    const topPadding = fontSize * 0.25;
-    const bottomPadding = fontSize * 0.12;
-    const lineHeight = fontSize * 1.25;
-    let previous = '';
-    let lines = [];
-    let lineWidths = [];
+
+    // Composite the whole phrase once so its text and background fade together.
+    const strip = document.createElement('canvas');
+    strip.width = viewportWidth;
+    const stripContext = strip.getContext('2d', { colorSpace: 'srgb' });
+    if (!stripContext) throw new Error('Could not create the caption canvas.');
+    stripContext.font = font;
+    const metrics = stripContext.measureText('Mg');
+    const baseline = (metrics.fontBoundingBoxAscent ?? fontSize * 0.8)
+        - (metrics.fontBoundingBoxDescent ?? fontSize * 0.2);
+    const sample = createMeasuredAudioCaptionTrack(cues, viewportWidth, fontSize, stripContext);
+    const wrapped = new Map();
 
     return (context, time) => {
-        const text = captionAt(time);
-        if (!text) return;
-        context.save();
-        context.font = font;
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        if (text !== previous) {
-            previous = text;
-            lines = wrapCaption(context, text, maxWidth);
-            lineWidths = lines.map(line => context.measureText(line).width + horizontalPadding * 2);
+        if (duration > 0 && time >= duration) {
+            if (!loop) return;
+            time %= duration;
         }
-        const blockHeight = topPadding + lines.length * lineHeight + bottomPadding;
-        const scale = Math.min(1, height * 0.65 / blockHeight);
-        context.translate(width / 2, height * 0.92 - blockHeight * scale);
-        context.scale(scale, scale);
-        lines.forEach((line, index) => {
-            const y = topPadding + index * lineHeight;
-            const boxWidth = lineWidths[index];
-            const boxTop = index === 0 ? 0 : y;
-            const boxBottom = index === lines.length - 1 ? blockHeight : y + lineHeight;
-            context.fillStyle = 'rgba(0, 0, 0, 0.55)';
-            context.fillRect(-boxWidth / 2, boxTop, boxWidth, boxBottom - boxTop);
-            context.fillStyle = '#fff';
-            context.fillText(line, 0, y + lineHeight / 2);
-        });
+        const phrase = sample(time);
+        if (!phrase) return;
+        stripContext.font = font;
+        let maxLines = 1;
+        for (const cue of phrase.cues) {
+            if (!wrapped.has(cue.index)) {
+                wrapped.set(cue.index, wrapCaption(stripContext, cue.text, cue.width - horizontalPadding * 2));
+            }
+            maxLines = Math.max(maxLines, wrapped.get(cue.index).length);
+        }
+        const stripHeight = Math.ceil(maxLines * lineHeight + verticalPadding * 2);
+        if (strip.height !== stripHeight) strip.height = stripHeight;
+        else stripContext.clearRect(0, 0, viewportWidth, stripHeight);
+
+        if (appearance.backgroundEnabled) {
+            stripContext.fillStyle = appearance.backgroundColor;
+            stripContext.fillRect(phrase.background.x, 0, phrase.background.width, stripHeight);
+        }
+        stripContext.font = font;
+        stripContext.textAlign = 'center';
+        stripContext.textBaseline = 'alphabetic';
+        stripContext.fillStyle = appearance.textColor;
+        for (const cue of phrase.cues) {
+            const lines = wrapped.get(cue.index);
+            const center = cue.x + cue.width / 2;
+            const top = stripHeight - verticalPadding - lines.length * lineHeight;
+            lines.forEach((line, index) => {
+                stripContext.fillText(line, center, top + (index + 0.5) * lineHeight + baseline / 2);
+            });
+        }
+
+        const scale = Math.min(1, height * 0.65 / stripHeight);
+        const drawWidth = viewportWidth * scale;
+        const drawHeight = stripHeight * scale;
+        context.save();
+        context.globalAlpha = phrase.opacity;
+        context.drawImage(strip, (width - drawWidth) / 2, height * 0.92 - drawHeight, drawWidth, drawHeight);
         context.restore();
     };
 }

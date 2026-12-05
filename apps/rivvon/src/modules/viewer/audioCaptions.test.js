@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { formatAudioCaptions, getActiveCaption, parseAudioCaptions, trimAudioCaptions } from './audioCaptions.js';
-import { createExportCaptionLookup } from './exportAudioCaptions.js';
 
 describe('audio caption timing', () => {
     it('round-trips editable phrase markers and exports standard numbered SRT', () => {
@@ -45,16 +44,13 @@ describe('audio caption timing', () => {
         expect(() => parseAudioCaptions('00:03 --> 00:05\nPast the end', 4)).toThrow('Caption 1');
     });
 
-    it('shows simultaneous cues and repeats them only when the export soundtrack loops', () => {
+    it('shows simultaneous cues until each cue ends', () => {
         const cues = [
             { start: 0, end: 1, text: 'First' },
             { start: 0.5, end: 1.5, text: 'Second' },
         ];
-        const looping = createExportCaptionLookup(cues, 2, true);
-        expect(looping(0.5)).toBe('First\nSecond');
-        expect(looping(1)).toBe('Second');
-        expect(looping(1.5)).toBe('');
-        expect(looping(2)).toBe('First');
-        expect(createExportCaptionLookup(cues, 2, false)(2.5)).toBe('');
+        expect(getActiveCaption(cues, 0.5)).toBe('First\nSecond');
+        expect(getActiveCaption(cues, 1)).toBe('Second');
+        expect(getActiveCaption(cues, 1.5)).toBe('');
     });
 });

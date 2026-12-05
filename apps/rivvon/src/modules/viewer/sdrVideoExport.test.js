@@ -31,21 +31,33 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('pooled SDR canvas export', () => {
     it('paints captions before reading pixels for the software encoder', async () => {
-        Object.assign(context, {
-            save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(), fillText: vi.fn(),
+        Object.assign(context, { save: vi.fn(), restore: vi.fn() });
+        const stripContext = {
+            clearRect: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
             measureText: (text) => ({ width: text.length * 8 }),
-        });
+        };
+        const strip = { getContext: () => stripContext };
+        document.createElement = vi.fn().mockReturnValueOnce(strip).mockReturnValue({ getContext: () => context });
         const read = context.getImageData;
         context.getImageData = vi.fn(() => {
-            expect(context.fillText).toHaveBeenCalledWith('Hello', 0, expect.any(Number));
+            expect(context.drawImage).toHaveBeenLastCalledWith(strip, expect.any(Number),
+                expect.any(Number), expect.any(Number), expect.any(Number));
             return read();
         });
         const writer = await createSdrVideoExport({}, {
             width: 320, height: 240, logoOverlayEnabled: false,
-            yuvConversion: 'cpu', captionAt: () => 'Hello',
+            yuvConversion: 'cpu',
+            captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello' }], duration: 1, loop: false },
+            captionAppearance: { backgroundEnabled: false },
         });
         await writer.add(0);
+        expect(stripContext.fillText).toHaveBeenCalledWith('Hello', expect.any(Number), expect.any(Number));
+        expect(stripContext.fillRect).not.toHaveBeenCalled();
         expect(context.getImageData).toHaveBeenCalledOnce();
+        context.getImageData.mockImplementation(read);
+        stripContext.fillText.mockClear();
+        await writer.add(1);
+        expect(stripContext.fillText).not.toHaveBeenCalled();
         writer.dispose();
     });
 
