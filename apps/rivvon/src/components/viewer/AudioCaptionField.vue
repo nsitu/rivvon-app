@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import Button from 'primevue/button';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
-import { formatAudioCaptions } from '../../modules/viewer/audioCaptions.js';
+import { formatAudioCaptions, PHRASE_MARKER } from '../../modules/viewer/audioCaptions.js';
 import { isTimedTranscript, MAX_ALIGNMENT_DURATION } from '../../modules/viewer/englishCaptionAlignment.js';
 
 const props = defineProps({
@@ -23,7 +23,8 @@ const timingOptions = [
     { label: 'Phrases', value: 'phrase' },
     { label: 'Words', value: 'word' },
 ];
-const canAutoTime = computed(() => Boolean(props.audioSource && !isTimedTranscript(transcript.value)));
+const isTimed = computed(() => isTimedTranscript(transcript.value));
+const canAutoTime = computed(() => Boolean(props.audioSource && !isTimed.value));
 const durationSupported = computed(() => props.duration > 0 && props.duration <= MAX_ALIGNMENT_DURATION);
 let controller;
 
@@ -49,7 +50,7 @@ async function generateTimestamps() {
             onStatus: message => { if (!request.signal.aborted) status.value = message; },
         });
         if (request.signal.aborted) return;
-        transcript.value = formatAudioCaptions(cues, { numbered: true });
+        transcript.value = formatAudioCaptions(cues, { numbered: true, includePhraseMarkers: true });
         const reviewList = review.slice(0, 8).join(', ');
         status.value = review.length
             ? `Timestamps added. Check captions ${reviewList}${review.length > 8 ? ', and later captions' : ''} against the audio.`
@@ -73,7 +74,10 @@ onBeforeUnmount(cancelTiming);
 <template>
     <div class="caption-field">
         <label :for="id">Caption transcript</label>
-        <small :id="`${id}-help`">Paste an English transcript to generate timestamps, or enter timed captions using {{ timeline }}. Timed text can use SRT or a start and end time followed by the caption, with a blank line between captions.</small>
+        <small :id="`${id}-help`">
+            <template v-if="isTimed">Leave a blank line between caption blocks. To start a phrase, put {{ PHRASE_MARKER }} on its own line at the top of that caption block.</template>
+            <template v-else>Paste an English transcript with one phrase per line, or enter captions timed to {{ timeline }}. You can paste SRT directly.</template>
+        </small>
         <Textarea :id="id" v-model="transcript" rows="5" :invalid="Boolean(alignmentError || error)" :disabled="disabled || aligning"
             :aria-describedby="alignmentError || error ? `${id}-help ${id}-error` : `${id}-help`"
             placeholder="Paste transcript or timed captions" @update:model-value="alignmentError = ''; status = ''" />

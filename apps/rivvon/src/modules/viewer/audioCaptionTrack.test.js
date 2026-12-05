@@ -49,4 +49,31 @@ describe('moving audio captions', () => {
         expect(track(4.4)).toEqual([]);
         expect(track(4.5)).toMatchObject([{ text: 'Restart', x: 260 }]);
     });
+
+    it('starts a marked phrase at the right even when the earlier cue has no punctuation', () => {
+        const captions = [
+            { start: 1, end: 2.2, text: 'earlier' },
+            { start: 2, end: 2.4, text: 'Next', phraseStart: true },
+            { start: 2.7, end: 3, text: 'phrase' },
+        ];
+        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
+        expect(track(1.99)).toHaveLength(1);
+        const [previous, next] = track(2);
+        expect(next.x + next.width).toBe(300);
+        expect(next.x - (previous.x + previous.width)).toBeGreaterThan(10);
+        expect(previous.x).toBeCloseTo(track(1.999)[0].x, 0);
+        const [, middle, last] = track(2.7);
+        expect(last.x - (middle.x + middle.width)).toBeCloseTo(10);
+    });
+
+    it('keeps the usual gap across punctuation inside a phrase', () => {
+        const captions = [
+            { start: 1, end: 2.2, text: 'Done.' },
+            { start: 2, end: 2.4, text: 'next' },
+        ];
+        const track = createAudioCaptionTrack(captions, 300, () => 40, 10);
+        const [first, second] = track(2);
+        expect(second.x - (first.x + first.width)).toBe(10);
+        expect(second.x + second.width).toBeLessThan(300);
+    });
 });

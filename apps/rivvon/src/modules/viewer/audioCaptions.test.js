@@ -3,6 +3,30 @@ import { formatAudioCaptions, getActiveCaption, parseAudioCaptions, trimAudioCap
 import { createExportCaptionLookup } from './exportAudioCaptions.js';
 
 describe('audio caption timing', () => {
+    it('round-trips editable phrase markers and exports standard numbered SRT', () => {
+        const captions = [{ start: 1.001, end: 1.125, text: 'Start', phraseStart: true },
+            { start: 1.125, end: 2.001, text: '[New phrase]' }];
+        const editorText = formatAudioCaptions(captions, { includePhraseMarkers: true });
+        expect(parseAudioCaptions(editorText, 3)).toEqual(captions);
+        expect(parseAudioCaptions(editorText.replace('[New phrase]\n', ''), 3)[0].phraseStart).toBeUndefined();
+        expect(formatAudioCaptions(captions, { numbered: true })).toBe(
+            '1\n00:00:01,001 --> 00:00:01,125\nStart\n\n2\n00:00:01,125 --> 00:00:02,001\n[New phrase]');
+    });
+
+    it('retains a phrase boundary when its first word falls outside the trim', () => {
+        const captions = [
+            { start: 0, end: 0.5, text: 'One', phraseStart: true },
+            { start: 0.5, end: 1, text: 'phrase' },
+            { start: 1, end: 1.5, text: 'Another', phraseStart: true },
+            { start: 1.5, end: 2, text: 'phrase' },
+        ];
+        expect(trimAudioCaptions(captions, 0.5, 2, 2)).toEqual([
+            { start: 0, end: 0.25, text: 'phrase', phraseStart: true },
+            { start: 0.25, end: 0.5, text: 'Another', phraseStart: true },
+            { start: 0.5, end: 0.75, text: 'phrase' },
+        ]);
+    });
+
     it('parses pasted SRT and clips, shifts, and scales captions to match the saved trim', () => {
         const captions = parseAudioCaptions(
             '1\r\n00:00:01,000 --> 00:00:03,500\r\nFirst line\r\nSecond line\r\n\r\n2\r\n00:04.000 --> 00:08.000\r\nLast line', 8);

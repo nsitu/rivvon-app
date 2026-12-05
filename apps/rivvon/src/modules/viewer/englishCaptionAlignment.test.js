@@ -16,8 +16,8 @@ describe('English caption alignment', () => {
         const { cues, review } = alignEnglishTranscript(transcript, makeEmissions(frames), 0.4);
         expect(review).toEqual([]);
         expect(cues).toEqual([
-            { start: 0.02, end: 0.10500000000000001, text: 'See!' },
-            { start: 0.32, end: 0.36500000000000005, text: 'Me?' },
+            { start: 0.02, end: 0.10500000000000001, text: 'See!', phraseStart: true },
+            { start: 0.32, end: 0.36500000000000005, text: 'Me?', phraseStart: true },
         ]);
         expect(parseAudioCaptions(formatAudioCaptions(cues, { numbered: true }), 0.4).map(cue => cue.text)).toEqual(['See!', 'Me?']);
     });
@@ -30,18 +30,20 @@ describe('English caption alignment', () => {
 
     it('uses the spoken token ranges for word timing and preserves display punctuation', () => {
         const phrase = prepareEnglishTranscript('I — see 12.5!');
-        const transcript = prepareEnglishTranscript('I — see 12.5!', 'word');
+        const transcript = prepareEnglishTranscript('I — see\r\n\r\n12.5!', 'word');
         expect(transcript.tokens).toEqual(phrase.tokens);
         const frames = transcript.tokens.flatMap(id => [0, id]);
         const duration = frames.length * 0.02 + 0.01;
         const { cues, review } = alignEnglishTranscript(transcript, makeEmissions(frames), duration);
         expect(review).toEqual([]);
         expect(cues.map(cue => cue.text)).toEqual(['I —', 'see', '12.5!']);
+        expect(cues.map(cue => cue.phraseStart)).toEqual([true, undefined, true]);
         expect(cues[0].start).toBeCloseTo(0.02);
         expect(cues[1].start).toBeCloseTo(0.10);
         expect(cues[2].start).toBeCloseTo(0.26);
         expect(cues[2].end).toBeCloseTo(0.925, 3);
-        expect(parseAudioCaptions(formatAudioCaptions(cues), duration)).toHaveLength(3);
+        const editorText = formatAudioCaptions(cues, { numbered: true, includePhraseMarkers: true });
+        expect(parseAudioCaptions(editorText, duration).map(cue => cue.phraseStart)).toEqual([true, undefined, true]);
     });
 
     it('identifies weak individual cues and rejects a transcript with no matching speech', () => {

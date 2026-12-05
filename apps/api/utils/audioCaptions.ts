@@ -1,4 +1,4 @@
-type Caption = { start: number; end: number; text: string };
+type Caption = { start: number; end: number; text: string; phraseStart?: boolean };
 
 export function normalizeAudioCaptions(input: unknown, duration: number): string | null {
     if (!Array.isArray(input) || input.length > 2000) return null;
@@ -7,8 +7,9 @@ export function normalizeAudioCaptions(input: unknown, duration: number): string
         if (typeof cue?.start !== 'number' || typeof cue?.end !== 'number'
             || !Number.isFinite(cue.start) || !Number.isFinite(cue.end)
             || cue.start < 0 || cue.start >= cue.end || cue.end > duration
-            || typeof cue.text !== 'string' || !cue.text.trim() || cue.text.length > 500) return null;
-        captions.push({ start: cue.start, end: cue.end, text: cue.text.trim() });
+            || typeof cue.text !== 'string' || !cue.text.trim() || cue.text.length > 500
+            || (cue.phraseStart !== undefined && typeof cue.phraseStart !== 'boolean')) return null;
+        captions.push({ start: cue.start, end: cue.end, text: cue.text.trim(), ...(cue.phraseStart && { phraseStart: true }) });
     }
     const json = JSON.stringify(captions.sort((a, b) => a.start - b.start));
     return new TextEncoder().encode(json).length <= 262144 ? json : null;

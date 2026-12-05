@@ -49,15 +49,16 @@ export function prepareEnglishTranscript(text, timing = 'phrase') {
     if (isTimedTranscript(text)) throw new Error('Paste an untimed transcript to generate timestamps.');
     const tokens = [];
     const captions = [];
-    const addCaption = (display, spoken) => {
+    const addCaption = (display, spoken, phraseStart) => {
         if (!spoken) throw new Error('Each transcript line needs spoken English words.');
         if (tokens.length) tokens.push(SPACE);
         const start = tokens.length;
         for (const character of spoken) tokens.push(character === '|' ? SPACE : TOKEN_IDS.get(character));
-        captions.push({ text: display, start, end: tokens.length });
+        captions.push({ text: display, start, end: tokens.length, ...(phraseStart && { phraseStart }) });
     };
     for (const line of text.split(/\r\n?|\n/)) {
         const lineWords = line.match(/\S+/g) ?? [];
+        const firstCueIndex = captions.length;
         if (lineWords.some(word => word.length > 500)) throw new Error('Break up unusually long words before generating timestamps.');
         if (timing === 'word') {
             let prefix = [];
@@ -65,7 +66,7 @@ export function prepareEnglishTranscript(text, timing = 'phrase') {
             for (const word of lineWords) {
                 const spoken = normalizeSpokenText(word);
                 if (spoken) {
-                    addCaption([...prefix, word].join(' '), spoken);
+                    addCaption([...prefix, word].join(' '), spoken, !lastCue);
                     lastCue = captions.at(-1);
                     prefix = [];
                 } else if (lastCue) {
@@ -82,7 +83,7 @@ export function prepareEnglishTranscript(text, timing = 'phrase') {
         const addPhrase = () => {
             if (!words.length) return;
             const display = words.join(' ');
-            addCaption(display, normalizeSpokenText(display));
+            addCaption(display, normalizeSpokenText(display), captions.length === firstCueIndex);
             words = [];
             length = 0;
         };
@@ -181,7 +182,7 @@ export function alignEnglishTranscript({ tokens, captions, timing }, emissions, 
         const next = captions[index + 1];
         const nextStart = next && timing !== 'word' ? starts[next.start] * FRAME_SECONDS : Infinity;
         const end = Math.min(duration, audioEnd, nextStart);
-        return { start, end, text: caption.text };
+        return { start, end, text: caption.text, ...(caption.phraseStart && { phraseStart: true }) };
     });
     if (weakTokens > spokenTokens * 0.6) {
         throw new Error('Most of the transcript could not be matched to the audio. Check that the words match the recording.');

@@ -22,10 +22,14 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, gap) {
             group = { start: cue.start, distance };
             groups.push(group);
         }
-        const append = sameStart || hasVisibleCue(entries, group.distance - viewportWidth, cue.start);
-        const right = append ? entries.at(-1).right + gap + width : group.distance;
-        // Speed up only when the newcomer would otherwise extend past the viewport.
-        group.distance = Math.max(group.distance, right);
+        const previous = entries.at(-1);
+        const followsVisibleCue = sameStart || hasVisibleCue(entries, group.distance - viewportWidth, cue.start);
+        const phraseBreak = followsVisibleCue && cue.phraseStart;
+        const spacing = phraseBreak ? gap * 3 : gap;
+        const adjacent = followsVisibleCue ? previous.right + spacing + width : group.distance;
+        // Leave room for the newcomer without jumping the earlier cues at its start.
+        group.distance = Math.max(group.distance, adjacent);
+        const right = phraseBreak ? group.distance : adjacent;
         group.last = entries.length;
         entries.push({ cue, width, right });
     }

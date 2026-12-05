@@ -58,9 +58,19 @@ async function loadAudio(id, _previousId, onCleanup) {
 
 function editCaptions() {
     audioElement.value?.pause();
-    transcript.value = formatAudioCaptions(audio.value.captions);
+    transcript.value = formatAudioCaptions(audio.value.captions, { includePhraseMarkers: true });
     captionError.value = '';
     editingCaptions.value = true;
+}
+
+function downloadSrt() {
+    const srt = formatAudioCaptions(audio.value.captions, { numbered: true });
+    const url = URL.createObjectURL(new Blob([srt], { type: 'application/x-subrip;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${audio.value.name}.srt`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function saveCaptions() {
@@ -134,7 +144,10 @@ onBeforeUnmount(() => audioElement.value?.pause());
                         <span class="material-symbols-outlined" aria-hidden="true">link</span>{{ copied ? 'Copied' : 'Copy Link' }}
                     </Button>
                     <Button as="a" severity="secondary" variant="outlined" :href="playbackUrl" :download="`${audio.name}.mp4`">
-                        <span class="material-symbols-outlined" aria-hidden="true">download</span>Download
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>Download audio
+                    </Button>
+                    <Button v-if="audio.captions?.length" type="button" severity="secondary" variant="outlined" @click="downloadSrt">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>Download SRT
                     </Button>
                     <Button v-if="audio.captions?.length" type="button" severity="secondary" variant="outlined"
                         @click="captionsEnabled = !captionsEnabled">{{ captionsEnabled ? 'Hide captions' : 'Show captions' }}</Button>
