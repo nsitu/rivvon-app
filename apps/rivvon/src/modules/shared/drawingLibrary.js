@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const DRAWING_KIND_VALUES = new Set(['gesture', 'walk', 'text', 'emoji', 'svg', 'contour', 'clock', 'sineWave', 'mobius']);
+const DRAWING_KIND_VALUES = new Set(['gesture', 'walk', 'text', 'emoji', 'logo', 'svg', 'contour', 'clock', 'sineWave', 'mobius']);
 const DRAWING_STORAGE_PROVIDER_VALUES = new Set(['local', 'google-drive', 'r2']);
 
 function normalizeFiniteNumber(value, fallback = 0) {
@@ -55,6 +55,8 @@ export function getKindLabel(kind) {
             return 'Text';
         case 'emoji':
             return 'Emoji';
+        case 'logo':
+            return 'Logo';
         case 'svg':
             return 'SVG';
         case 'contour':

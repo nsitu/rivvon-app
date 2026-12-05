@@ -13,6 +13,7 @@ const DEFAULT_VIEWER_CONTEXT_ORDER = [
     'texturePreview',
     'textureBrowser',
     'emoji',
+    'logo',
     'text',
     'contour',
     'sineWave',
@@ -114,6 +115,14 @@ const VIEWER_CONTEXT_DEFINITIONS = {
         isActive: (app) => isViewerPanelVisible(app, 'emoji'),
         close: (app) => {
             app.hideEmojiPicker();
+            return true;
+        },
+    },
+    logo: {
+        title: 'Logos',
+        isActive: (app) => isViewerPanelVisible(app, 'logo'),
+        close: (app) => {
+            app.hideLogoPicker();
             return true;
         },
     },

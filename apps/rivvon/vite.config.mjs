@@ -49,6 +49,10 @@ export default defineConfig(({ mode }) => {
     const shouldCopyRuntimeAssets = env.VITE_ASSET_MODE === 'local' || !env.VITE_ASSET_BASE_URL;
     const staticCopyTargets = [
         {
+            src: normalizePath(resolve(__dirname, 'node_modules/simple-icons/icons/*.svg')),
+            dest: 'vendor/simple-icons',
+        },
+        {
             // Pinned single-threaded core: works without SharedArrayBuffer/COEP.
             // Keep the matching JS loader on Pages; the large WASM is manifest-managed.
             src: normalizePath(resolve(__dirname, 'node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js')),

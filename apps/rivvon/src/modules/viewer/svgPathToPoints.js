@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import SvgPath from 'svgpath';
 import { svgPathDataToNodes } from './svgNodes.js';
 
@@ -8,6 +9,15 @@ export const MIN_POINTS_PER_PATH = 50;   // Minimum points per subpath
 export const MAX_POINTS_PER_PATH = 2000; // Maximum points per subpath
 
 const SUPPORTED_SVG_GEOMETRY_SELECTOR = 'path, line, polyline, polygon, rect, circle, ellipse';
+
+/** Sample each authored subpath, including the interior contours of filled shapes. */
+export function sampleSvgSubpaths(svgContent, divisions = 64) {
+    const { paths } = new SVGLoader().parse(svgContent);
+    return paths
+        .flatMap(path => path.subPaths.map(subpath => subpath.getPoints(divisions)))
+        .filter(points => points.length >= 2)
+        .map(points => points.map(point => new THREE.Vector3(point.x, -point.y, 0)));
+}
 
 function parseNumericAttribute(value, fallback = 0) {
     const numericValue = Number.parseFloat(value);

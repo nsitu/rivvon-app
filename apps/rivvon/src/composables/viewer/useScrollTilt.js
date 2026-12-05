@@ -170,6 +170,7 @@ export function useScrollTilt(ctx) {
             || ctx.app.textureBrowserVisible
             || ctx.app.textPanelVisible
             || ctx.app.emojiPickerVisible
+            || ctx.app.logoPickerVisible
             || ctx.app.realtimeSamplerVisible
             || ctx.app.toolsPanelVisible
             || ctx.app.aboutPanelVisible

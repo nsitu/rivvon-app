@@ -9,6 +9,7 @@ export const VIEWER_PANEL_KEYS = Object.freeze({
     realtimeSampler: 'realtimeSamplerVisible',
     tools: 'toolsPanelVisible',
     emoji: 'emojiPickerVisible',
+    logo: 'logoPickerVisible',
     contour: 'contourPanelVisible',
     sineWave: 'sineWavePanelVisible',
     clock: 'clockPanelVisible',

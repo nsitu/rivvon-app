@@ -82,7 +82,7 @@
             return 'New drawings autosave locally. Local copies and older cached cloud copies will appear here.';
         }
 
-        return 'New gesture, walk, text, emoji, and SVG drawings autosave locally. Use the browser to copy them to Google Drive or R2 when you want a cloud copy.';
+        return 'New gesture, walk, text, emoji, logo, and SVG drawings autosave locally. Use the browser to copy them to Google Drive or R2 when you want a cloud copy.';
     });
 
     function normalizeTimestamp(value) {
@@ -316,6 +316,8 @@
                 return 'Text';
             case 'emoji':
                 return 'Emoji';
+            case 'logo':
+                return 'Logo';
             case 'svg':
                 return 'SVG';
             case 'mobius':
@@ -415,7 +417,7 @@
             return drawing.source.text.trim();
         }
 
-        if (drawing.kind === 'emoji' && typeof drawing.source?.label === 'string') {
+        if (['emoji', 'logo'].includes(drawing.kind) && typeof drawing.source?.label === 'string') {
             return drawing.source.label.trim();
         }
 

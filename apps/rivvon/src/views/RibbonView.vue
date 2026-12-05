@@ -51,6 +51,7 @@
     import LoadingIndicator from '../components/shared/LoadingIndicator.vue';
     const TextInputPanel = defineAsyncComponent(() => import('../components/viewer/TextInputPanel.vue'));
     const EmojiPickerPanel = defineAsyncComponent(() => import('../components/viewer/EmojiPickerPanel.vue'));
+    const LogoPickerPanel = defineAsyncComponent(() => import('../components/viewer/LogoPickerPanel.vue'));
     const ContourPanel = defineAsyncComponent(() => import('../components/viewer/ContourPanel.vue'));
     const SineWavePanel = defineAsyncComponent(() => import('../components/viewer/SineWavePanel.vue'));
     const MobiusPanel = defineAsyncComponent(() => import('../components/viewer/MobiusPanel.vue'));
@@ -248,6 +249,8 @@
 
     const textPanelVisible = createViewerPanelModel('text');
     const emojiPickerVisible = createViewerPanelModel('emoji');
+    const logoPickerVisible = createViewerPanelVisibility('logo');
+    const logoPickerSearch = ref('');
     const contourPanelVisible = createViewerPanelVisibility('contour');
     const sineWavePanelVisible = createViewerPanelVisibility('sineWave');
     const mobiusPanelVisible = createViewerPanelVisibility('mobius');
@@ -785,6 +788,8 @@
         switch (normalizedKind) {
             case 'emoji':
                 return 'emoji';
+            case 'logo':
+                return 'logo';
             case 'text':
                 return 'text';
             case 'contour':
@@ -936,6 +941,10 @@
             }
 
             return sourceLabel || nameTitle || sourceHexcode;
+        }
+
+        if (normalizedKind === 'logo') {
+            return normalizeDrawingTitleValue(name) || normalizeDrawingTitleValue(source?.label);
         }
 
         if (normalizedKind === 'svg') {
@@ -1155,6 +1164,9 @@
         switch (target) {
             case 'emoji':
                 app.showEmojiPicker();
+                return;
+            case 'logo':
+                openLogoPicker(useTitleContext ? drawingSource?.slug : '');
                 return;
             case 'text':
                 app.showTextPanel();
@@ -1845,6 +1857,10 @@
             }
         }
 
+        if (kind === 'logo') {
+            return normalizeDrawingTitleValue(source.label) || fallbackName;
+        }
+
         if (kind === 'walk') {
             const pointCount = Number(source.pointCount);
             if (Number.isFinite(pointCount) && pointCount > 0) {
@@ -2058,13 +2074,17 @@
         });
     }
 
-    // Emoji picker handler
-    async function handleEmojiGenerate(payload) {
+    function openLogoPicker(search = '') {
+        logoPickerSearch.value = typeof search === 'string' ? search : '';
+        app.showLogoPicker();
+    }
+
+    async function handlePickedDrawing(kind, payload) {
         const { paths, source } = unpackGeneratedDrawingPayload(payload);
         if (!threeCanvasRef.value || paths.length === 0) return;
 
         await createDrawingAndAutosave({
-            kind: 'emoji',
+            kind,
             paths,
             source,
         });
@@ -4616,6 +4636,7 @@
             @request-toggle-flow="toggleFlow"
             @request-open-text-panel="app.showTextPanel"
             @request-open-emoji-picker="app.showEmojiPicker"
+            @request-open-logo-picker="openLogoPicker()"
             @request-open-sine-wave-panel="openSineWavePanel"
             @request-open-clock-panel="openClockPanel"
             @request-open-mobius-panel="openMobiusPanel"
@@ -4717,7 +4738,13 @@
         <EmojiPickerPanel
             ref="emojiPickerPanelRef"
             v-model:visible="emojiPickerVisible"
-            @request-generate="handleEmojiGenerate"
+            @request-generate="handlePickedDrawing('emoji', $event)"
+        />
+        <LogoPickerPanel
+            v-if="logoPickerVisible"
+            :initial-search="logoPickerSearch"
+            @request-close="app.hideLogoPicker"
+            @request-generate="handlePickedDrawing('logo', $event)"
         />
         <ContourPanel
             v-if="contourPanelVisible"

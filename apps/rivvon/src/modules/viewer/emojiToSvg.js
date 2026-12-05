@@ -6,9 +6,8 @@
 // so SVGLoader extracts the centerline curves directly — no skeleton
 // extraction needed.
 
-import * as THREE from 'three';
-import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { createLazyLoader } from '../shared/lazyLoader.js';
+import { sampleSvgSubpaths } from './svgPathToPoints.js';
 
 /** CDN base for individual OpenMoji Black SVGs (stroke-based line art) */
 const OPENMOJI_SVG_CDN =
@@ -183,20 +182,7 @@ export async function fetchOpenMojiSvg(hexcode) {
  * @returns {Array<Array<THREE.Vector3>>} One point array per subpath
  */
 export function parseOpenMojiSvgToPoints(svgString, divisions = 64, minLengthRatio = 0.02) {
-    const loader = new SVGLoader();
-    const data = loader.parse(svgString);
-    const allSubPaths = [];
-
-    for (const shapePath of data.paths) {
-        for (const subPath of shapePath.subPaths) {
-            const pts2d = subPath.getPoints(divisions);
-            if (pts2d.length < 2) continue;
-
-            // SVG Y-down → Three.js Y-up
-            const pts3d = pts2d.map(p => new THREE.Vector3(p.x, -p.y, 0));
-            allSubPaths.push(pts3d);
-        }
-    }
+    const allSubPaths = sampleSvgSubpaths(svgString, divisions);
 
     if (allSubPaths.length === 0) return [];
 

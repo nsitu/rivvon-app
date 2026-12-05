@@ -2479,6 +2479,14 @@ this.sphericalProjectionVerticalWrapAuto !==
       hideViewerFlag(this, VIEWER_PANEL_KEYS.emoji);
     },
 
+    showLogoPicker() {
+      showViewerFlag(this, VIEWER_PANEL_KEYS.logo);
+    },
+
+    hideLogoPicker() {
+      hideViewerFlag(this, VIEWER_PANEL_KEYS.logo);
+    },
+
     showContourPanel() {
       showViewerFlag(this, VIEWER_PANEL_KEYS.contour);
     },

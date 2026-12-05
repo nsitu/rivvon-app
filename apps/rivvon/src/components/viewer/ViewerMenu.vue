@@ -221,6 +221,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         'request-toggle-flow',
         'request-open-text-panel',
         'request-open-emoji-picker',
+        'request-open-logo-picker',
         'request-open-sine-wave-panel',
         'request-open-clock-panel',
         'request-open-mobius-panel',
@@ -262,7 +263,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     ));
 
     const viewerToolbarContextMap = computed(() => Object.fromEntries(createViewerContexts(app, {
-        order: ['walk', 'draw', 'drawings', 'presets', 'textureCreator', 'audioCreator', 'textureBrowser', 'text', 'emoji', 'contour', 'sineWave', 'clock', 'mobius', 'tools', 'about', 'realtimeSampler'],
+        order: ['walk', 'draw', 'drawings', 'presets', 'textureCreator', 'audioCreator', 'textureBrowser', 'text', 'emoji', 'logo', 'contour', 'sineWave', 'clock', 'mobius', 'tools', 'about', 'realtimeSampler'],
         onCloseRealtimeMode: (payload) => emit('request-close-realtime-mode', payload),
         onResetSlyceProcessing: () => slyce.resetProcessing(),
         isSlyceProcessing: isSlyceProcessing.value,
@@ -306,6 +307,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         viewerToolbarContextMap.value.textureBrowser,
         viewerToolbarContextMap.value.text,
         viewerToolbarContextMap.value.emoji,
+        viewerToolbarContextMap.value.logo,
         viewerToolbarContextMap.value.contour,
         viewerToolbarContextMap.value.sineWave,
         viewerToolbarContextMap.value.clock,
@@ -334,6 +336,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         viewerToolbarContextMap.value.textureBrowser,
         viewerToolbarContextMap.value.text,
         viewerToolbarContextMap.value.emoji,
+        viewerToolbarContextMap.value.logo,
         viewerToolbarContextMap.value.contour,
         viewerToolbarContextMap.value.sineWave,
         viewerToolbarContextMap.value.clock,
@@ -678,6 +681,14 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                     icon: 'mood',
                     active: isToolbarContextActive('emoji'),
                     command: () => toggleContextItem('emoji', () => emit('request-open-emoji-picker'))
+                },
+                {
+                    contextLabel: 'Logo',
+                    label: 'Browse',
+                    description: 'Turn a brand logo from Simple Icons into a ribbon.',
+                    icon: 'branding_watermark',
+                    active: isToolbarContextActive('logo'),
+                    command: () => toggleContextItem('logo', () => emit('request-open-logo-picker'))
                 },
                 {
                     label: 'Trace',
