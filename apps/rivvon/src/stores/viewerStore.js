@@ -16,6 +16,7 @@ import {
   normalizeArtworkSettings,
 } from '../../../../packages/shared-types/src/scenePreset.js';
 import { GRID_REPEAT_DEFAULTS, normalizeGridRepeatCount, normalizeGridRepeatSpacing, normalizeGridRepeatSettings } from '../../../../packages/shared-types/src/gridRepeat.js';
+import { normalizeTubeEndStyle } from '../../../../packages/shared-types/src/tubeEndStyle.js';
 import {
   DEFAULT_FILMSTRIP_STYLE_ENABLED,
   DEFAULT_FILMSTRIP_MOTION_ENABLED,
@@ -917,6 +918,7 @@ function getToolbarSettingsDefaults() {
         surfaceMode: "ribbon",
         tubeRadiusScale: DEFAULT_TUBE_RADIUS_SCALE,
         tubeRadialSegments: DEFAULT_TUBE_RADIAL_SEGMENTS,
+        tubeEndStyle: ARTWORK_DEFAULTS.tubeEndStyle,
         tubeTextureJoinOffsetDegrees: DEFAULT_TUBE_TEXTURE_JOIN_OFFSET_DEGREES,
         tubeJoinOffsetAnimationEnabled: ARTWORK_DEFAULTS.tubeJoinOffsetAnimationEnabled,
         tubeJoinOffsetSpeed: ARTWORK_DEFAULTS.tubeJoinOffsetSpeed,
@@ -1265,6 +1267,8 @@ export const useViewerStore = defineStore("viewer", {
       tubeRadialSegments: normalizeTubeRadialSegments(
         readViewerPreferences().tubeRadialSegments,
       ),
+      tubeEndStyle: normalizeTubeEndStyle(readViewerPreferences().tubeEndStyle),
+      tubeEndsAvailable: true,
       tubeTextureJoinOffsetDegrees: normalizeTubeTextureJoinOffsetDegrees(
         readViewerPreferences().tubeTextureJoinOffsetDegrees,
       ),
@@ -2257,6 +2261,7 @@ export const useViewerStore = defineStore("viewer", {
         surfaceMode: this.surfaceMode,
         tubeRadiusScale: this.tubeRadiusScale,
         tubeRadialSegments: this.tubeRadialSegments,
+        tubeEndStyle: this.tubeEndStyle,
         tubeTextureJoinOffsetDegrees: this.tubeTextureJoinOffsetDegrees,
         tubeJoinOffsetAnimationEnabled: this.tubeJoinOffsetAnimationEnabled,
         tubeJoinOffsetSpeed: this.tubeJoinOffsetSpeed,
@@ -2438,6 +2443,7 @@ sphericalProjectionVerticalWrapAuto:
         this.surfaceMode !== original.surfaceMode ||
         this.tubeRadiusScale !== original.tubeRadiusScale ||
         this.tubeRadialSegments !== original.tubeRadialSegments ||
+        this.tubeEndStyle !== original.tubeEndStyle ||
         this.tubeTextureJoinOffsetDegrees !==
           original.tubeTextureJoinOffsetDegrees ||
         this.tubeJoinOffsetAnimationEnabled !== original.tubeJoinOffsetAnimationEnabled ||
@@ -3093,6 +3099,12 @@ this.sphericalProjectionVerticalWrapAuto !==
       writeViewerPreferences({ tubeRadialSegments: nextValue });
     },
 
+    setTubeEndStyle(value) {
+      const tubeEndStyle = normalizeTubeEndStyle(value);
+      this.tubeEndStyle = tubeEndStyle;
+      writeViewerPreferences({ tubeEndStyle });
+    },
+
     setTubeTextureJoinOffsetDegrees(value) {
       const nextValue = normalizeTubeTextureJoinOffsetDegrees(value);
       this.tubeTextureJoinOffsetDegrees = nextValue;
@@ -3229,6 +3241,7 @@ this.sphericalProjectionVerticalWrapAuto !==
       surfaceMode: normalizeSurfaceMode(state.surfaceMode),
       tubeRadiusScale: normalizeTubeRadiusScale(state.tubeRadiusScale),
       tubeRadialSegments: normalizeTubeRadialSegments(state.tubeRadialSegments),
+      tubeEndStyle: state.surfaceMode === 'tube' ? state.tubeEndStyle : ARTWORK_DEFAULTS.tubeEndStyle,
       tubeTextureJoinOffsetDegrees: normalizeTubeTextureJoinOffsetDegrees(
         state.tubeTextureJoinOffsetDegrees,
       ),

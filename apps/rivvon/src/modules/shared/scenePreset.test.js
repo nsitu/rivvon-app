@@ -218,6 +218,20 @@ describe('scene preset contract', () => {
         expect(normalizeScenePreset(sampleScene()).artwork.tubeJoinOffsetAnimationEnabled).toBe(false);
     });
 
+    it('round-trips the selected tube end style and defaults older scenes to open', () => {
+        const store = useViewerStore();
+        store.setSurfaceMode('tube');
+        store.captureToolsPanelOriginalState();
+        store.setTubeEndStyle('tapered');
+        expect(store.hasToolsPanelChanges()).toBe(true);
+
+        const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
+        store.setTubeEndStyle('open');
+        store.applyArtworkSettingsSnapshot(artwork);
+        expect(store.helixOptions.tubeEndStyle).toBe('tapered');
+        expect(normalizeScenePreset(sampleScene()).artwork.tubeEndStyle).toBe('open');
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };

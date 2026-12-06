@@ -84,6 +84,7 @@ export class RibbonSeries {
       surfaceMode: "ribbon",
       tubeRadiusScale: 0.5,
       tubeRadialSegments: 8,
+      tubeEndStyle: "open",
       undulationEnabled: true,
       capStyle: DEFAULT_CAP_STYLE,
       cornerNarrowingEnabled: false,

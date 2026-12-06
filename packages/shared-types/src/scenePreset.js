@@ -5,6 +5,7 @@ import { normalizeSvgNodes } from './svgNodes.js';
 import { DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES, DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES, MIN_ARTWORK_TILT_DEGREES, MAX_ARTWORK_TILT_DEGREES } from './artworkTilt.js';
 import { DEFAULT_BACKGROUND_MODE, DEFAULT_BACKGROUND_GRADIENT_INFLUENCE, DEFAULT_BACKGROUND_GRADIENT_FALLOFF } from './backgroundGradient.js';
 import { GRID_REPEAT_DEFAULTS, MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT, MIN_GRID_REPEAT_SPACING, MAX_GRID_REPEAT_SPACING } from './gridRepeat.js';
+import { TUBE_END_STYLES } from './tubeEndStyle.js';
 
 // This allowlist is the persisted artwork contract. Never add renderer quality,
 // input devices, wake lock, panel visibility, or other personal preferences here.
@@ -54,6 +55,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     artworkBlendMode: 'normal', artworkBlendStrength: 1,
     contrast: 1, saturation: 1, ribbonWidthScale: 1, ribbonPathAlignmentMode: 'center',
     surfaceMode: 'ribbon', tubeRadiusScale: 0.5, tubeRadialSegments: 8, tubeTextureJoinOffsetDegrees: 0,
+    tubeEndStyle: 'open',
     tubeJoinOffsetAnimationEnabled: false, tubeJoinOffsetSpeed: 60,
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,
     capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false,
@@ -76,6 +78,7 @@ const ENUMS = {
     peakTroughEffectType: ['transparency', 'blur'], renderFilterMode: ['none', 'gradientMap'],
     transparencyMethod: ['brightness', 'color', 'saturation'], transparencyMode: ['shadows', 'highlights'],
     ribbonPathAlignmentMode: ['inside', 'center', 'outside'], surfaceMode: ['ribbon', 'tube'],
+    tubeEndStyle: TUBE_END_STYLES,
     capStyle: ['rounded', 'square', 'pointed', 'swallowtail'], backgroundTexture: ['card', 'textile', 'cenote'],
 };
 const COLOR = /^#[\da-f]{6}([\da-f]{2})?$/i;

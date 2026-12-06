@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CatmullRomCurve3 } from "three";
+import { normalizeTubeEndStyle } from "../../../../../packages/shared-types/src/tubeEndStyle.js";
 import {
   CAP_STYLE_POINTED,
   DEFAULT_CAP_STYLE,
@@ -23,6 +24,7 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const WORLD_RIGHT = new THREE.Vector3(1, 0, 0);
 const MIN_TUBE_RADIAL_SEGMENTS = 4;
 const MAX_TUBE_RADIAL_SEGMENTS = 24;
+const TUBE_CAP_PROFILE_SEGMENTS = 8;
 
 export function normalizeTubeRadialSegments(value) {
   const parsed = Math.round(Number(value));
@@ -58,6 +60,26 @@ function smoothstep(edge0, edge1, value) {
 
   const t = clamp01((value - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
+}
+
+function getTubeRingSamples(pointsPerSegment, startT, endT, capFraction, hemisphere) {
+  const samples = Array.from({ length: pointsPerSegment + 1 }, (_, i) => i / pointsPerSegment);
+  if (!capFraction) return samples;
+
+  // Retain the body samples and add rings where a short cap would otherwise
+  // fall between them. Sample the hemisphere by angle to resolve its tip.
+  for (let i = 0; i < TUBE_CAP_PROFILE_SEGMENTS; i++) {
+    const progress = i / TUBE_CAP_PROFILE_SEGMENTS;
+    const offset = (1 - (hemisphere ? Math.sin(progress * Math.PI / 2) : progress)) * capFraction;
+    for (const t of [offset, 1 - offset]) {
+      const localT = (t - startT) / (endT - startT);
+      const sampleIndex = localT * pointsPerSegment;
+      if (localT > 0 && localT < 1 && Math.abs(sampleIndex - Math.round(sampleIndex)) > 1e-6) {
+        samples.push(localT);
+      }
+    }
+  }
+  return [...new Set(samples)].sort((a, b) => a - b);
 }
 
 function angleBetweenVectors(a, b) {
@@ -116,6 +138,7 @@ export class Ribbon {
     this.surfaceMode = "ribbon";
     this.tubeRadiusScale = 0.5;
     this.tubeRadialSegments = 8;
+    this.tubeEndStyle = "open";
     this.tubeTextureJoinOffsetDegrees = 0;
     this._animatedTubeJoinOffsetDegrees = null;
     this._lastWaveTime = 0;
@@ -197,6 +220,9 @@ export class Ribbon {
       this.tubeRadialSegments = normalizeTubeRadialSegments(
         options.tubeRadialSegments,
       );
+    }
+    if (options.tubeEndStyle !== undefined) {
+      this.tubeEndStyle = normalizeTubeEndStyle(options.tubeEndStyle);
     }
     if (
       options.tubeTextureJoinOffsetDegrees !== undefined &&
@@ -311,6 +337,13 @@ export class Ribbon {
     }
 
     return Math.min(visualCapLength, pathLength * 0.5);
+  }
+
+  get hasTubeEnds() {
+    if (this.closedSpline || this.pathGeometry?.closed) return false;
+    // Raw paths can repeat their first point without marking a closed spline.
+    return this.lastPoints.length < 2
+      || this.lastPoints[0].distanceToSquared(this.lastPoints.at(-1)) > 1e-12;
   }
 
   _distanceToGlobalT(distance, pathLength) {
@@ -1784,6 +1817,12 @@ export class Ribbon {
     const ringVertexCount = radialSegments + 1;
     const strandWidthScale = this.helixMode ? this.helixStrandWidth : 1;
     const radius = width * strandWidthScale * this.tubeRadiusScale;
+    const hemisphere = this.tubeEndStyle === "hemisphere";
+    const capFraction = this.tubeEndStyle !== "open" && this.hasTubeEnds
+      && pathLength > 0 && endT > startT
+      ? Math.min(0.5, (radius * (hemisphere ? 1 : 2)) / pathLength)
+      : 0;
+    const ringSamples = getTubeRingSamples(pointsPerSegment, startT, endT, capFraction, hemisphere);
     const tubeTextureJoinOffsetRadians =
       ((this.tubeTextureJoinOffsetDegrees || 0) / 180) * Math.PI;
     this._lastWaveTime = time;
@@ -1796,26 +1835,38 @@ export class Ribbon {
     const arcLengths = [];
     const globalTs = [];
     const radialAngles = [];
+    const vertexRadii = capFraction && (startT < capFraction || endT > 1 - capFraction)
+      ? [] : null;
     const scratch = this._createAnimationScratch();
     const vertex = new THREE.Vector3();
+    let previousRing = null;
 
-    for (let i = 0; i <= pointsPerSegment; i++) {
-      const localT = i / pointsPerSegment;
-      const globalT = startT + (endT - startT) * localT;
+    for (const localT of ringSamples) {
+      const globalT = localT === 1 ? endT : startT + (endT - startT) * localT;
       const frame = this._sampleFrame(curve, frameSamples, globalT);
       const sampleU = uStart + localT * (uEnd - uStart);
       const edgeNoiseU = this.segmentOffset + frame.arcLength / tileWorldLength;
       const capStartU = frame.arcLength / capWorldLength;
       const capEndU = (pathLength - frame.arcLength) / capWorldLength;
+      const capProgress = capFraction
+        ? clamp01(1 - Math.min(globalT, 1 - globalT) / capFraction)
+        : 0;
+      const ringRadius = radius * (hemisphere
+        ? Math.sqrt(1 - capProgress * capProgress)
+        : 1 - capProgress * capProgress);
+      const tip = capProgress === 1;
+      const ringStart = radialAngles.length;
+      const vertexCount = tip ? 1 : ringVertexCount;
+      const texturePinch = smoothstep(0.5, 1, capProgress);
 
-      for (let radialIndex = 0; radialIndex <= radialSegments; radialIndex++) {
+      for (let radialIndex = 0; radialIndex < vertexCount; radialIndex++) {
         const theta =
           (radialIndex / radialSegments) * Math.PI * 2 +
           tubeTextureJoinOffsetRadians;
         this._setAnimatedTubeVertexPosition(
           vertex,
           frame,
-          radius,
+          ringRadius,
           theta,
           time,
           strandOffset,
@@ -1823,7 +1874,8 @@ export class Ribbon {
         );
 
         positions.push(vertex.x, vertex.y, vertex.z);
-        uvs.push(sampleU, getMirroredTubeTextureV(radialIndex, radialSegments));
+        const mirroredV = getMirroredTubeTextureV(radialIndex, radialSegments);
+        uvs.push(sampleU, THREE.MathUtils.lerp(mirroredV, 0.5, texturePinch));
         maskVs.push(0.5);
         edgeNoiseUs.push(edgeNoiseU);
         capStartUs.push(capStartU);
@@ -1836,21 +1888,18 @@ export class Ribbon {
         arcLengths.push(frame.arcLength);
         globalTs.push(frame.globalT);
         radialAngles.push(theta);
+        vertexRadii?.push(ringRadius);
       }
 
-      if (i < pointsPerSegment) {
-        const ringStart = i * ringVertexCount;
-        const nextRingStart = (i + 1) * ringVertexCount;
-
+      if (previousRing) {
         for (let radialIndex = 0; radialIndex < radialSegments; radialIndex++) {
-          const current = ringStart + radialIndex;
-          const next = current + 1;
-          const currentForward = nextRingStart + radialIndex;
-          const nextForward = currentForward + 1;
-          indices.push(current, next, currentForward);
-          indices.push(next, nextForward, currentForward);
+          const previous = previousRing.start + (previousRing.tip ? 0 : radialIndex);
+          const current = ringStart + (tip ? 0 : radialIndex);
+          if (!previousRing.tip) indices.push(previous, previous + 1, current);
+          if (!tip) indices.push(previousRing.tip ? previous : previous + 1, current + 1, current);
         }
       }
+      previousRing = { start: ringStart, tip };
     }
 
     const cacheTarget =
@@ -1868,6 +1917,7 @@ export class Ribbon {
       globalTs,
       radialAngles,
       radius,
+      vertexRadii,
       strandOffset,
     };
 
@@ -2154,6 +2204,7 @@ export class Ribbon {
         surfaceMode,
         radialAngles,
         radius,
+        vertexRadii,
       } = segCache;
 
       for (let i = 0; i < basePositions.length; i++) {
@@ -2171,7 +2222,7 @@ export class Ribbon {
           this._setAnimatedTubeVertexPosition(
             vertexPosition,
             frame,
-            radius,
+            vertexRadii?.[i] ?? radius,
             radialAngles[i] + angleDelta,
             time,
             strandOffset,
@@ -2200,7 +2251,7 @@ export class Ribbon {
       positionAttr.needsUpdate = true;
 
       // Recompute vertex normals for correct lighting
-      if (surfaceMode !== "tube" || updatesTubeJoin) {
+      if (surfaceMode !== "tube" || updatesTubeJoin || vertexRadii) {
         mesh.geometry.computeVertexNormals();
       }
     }

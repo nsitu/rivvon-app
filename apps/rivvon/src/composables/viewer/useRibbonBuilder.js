@@ -31,8 +31,13 @@ export function useRibbonBuilder(ctx) {
         }
     }
 
-    function syncProjectionAspect(series) {
-        ctx.app.updateSphericalProjectionArtworkAspectRatio?.(series.projectionArtworkAspectRatio);
+    function syncGeometryState(series) {
+        if (!series.proceduralSource) {
+            ctx.app.updateSphericalProjectionArtworkAspectRatio?.(series.projectionArtworkAspectRatio);
+        }
+        if (series.ribbons.length) {
+            ctx.app.tubeEndsAvailable = series.ribbons.some(ribbon => ribbon.hasTubeEnds);
+        }
     }
 
     function getDefaultProceduralSettings(type) {
@@ -130,7 +135,7 @@ export function useRibbonBuilder(ctx) {
         ctx.app.svgSmoothNodesEnabled = smooth;
         ctx.app.gridRepeatError = '';
         if (!ctx.app.isRestoringPreset) ctx.app.sphericalProjectionVerticalWrapAuto = true;
-        syncProjectionAspect(candidate);
+        syncGeometryState(candidate);
         if (ctx.app.isRestoringPreset) ctx.app.proceduralPathMode = null;
         else ctx.app.setProceduralPathMode?.(null);
         ctx.cinematicCamera.clearROIs();
@@ -183,6 +188,7 @@ export function useRibbonBuilder(ctx) {
         });
         ctx.ribbonSeries.value.setNormalizeTextureOrientation(ctx.app.normalizeTextureOrientation);
         ctx.ribbonSeries.value.buildFromProceduralSource({ type, settings }, sourceConfig.width || 1.2, 0);
+        syncGeometryState(ctx.ribbonSeries.value);
 
         ctx.cinematicCamera.clearROIs();
         syncProceduralSourceToStore(type, settings);
@@ -226,6 +232,7 @@ export function useRibbonBuilder(ctx) {
         const time = proceduralSource.lastTime || 0;
 
         series.buildFromProceduralSource({ type, settings: nextSettings }, width, time);
+        syncGeometryState(series);
         syncProceduralSourceToStore(type, nextSettings);
 
         return series;
@@ -274,7 +281,7 @@ export function useRibbonBuilder(ctx) {
                     sourcePaths,
                     ctx.ribbonSeries.value.lastWidth || 1.2
                 );
-                syncProjectionAspect(ctx.ribbonSeries.value);
+                syncGeometryState(ctx.ribbonSeries.value);
                 ctx.ribbonSeries.value.initFlowMaterials();
                 console.log(`[ThreeSetup] Rebuilt ribbon series: ${ctx.ribbonSeries.value.getTotalSegmentCount()} segments`);
             }
@@ -653,7 +660,7 @@ export function useRibbonBuilder(ctx) {
                 .filter(([key, value]) => key in ctx.app && value != null));
             if (ctx.app.$patch) ctx.app.$patch(rollback);
             else Object.assign(ctx.app, rollback);
-            syncProjectionAspect(series);
+            syncGeometryState(series);
             ctx.app.gridRepeatError = error.message;
             return false;
         }
@@ -662,7 +669,7 @@ export function useRibbonBuilder(ctx) {
             .some(key => previous[key] !== next[key]);
         series.setHelixOptions(next);
         series.rebuildUpdate(performance.now() / 1000, prepared);
-        syncProjectionAspect(series);
+        syncGeometryState(series);
         ctx.app.gridRepeatError = '';
         if (changedSvgMode && series.svgNodes?.length) ctx.cinematicCamera.clearROIs();
         else if (changedGrid) ctx.cinematicCamera.invalidateAutoROIs?.();

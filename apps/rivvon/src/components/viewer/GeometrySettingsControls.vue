@@ -46,6 +46,12 @@
         { label: 'Tube', value: 'tube', icon: 'view_in_ar' }
     ];
 
+    const tubeEndOptions = [
+        { label: 'Open', value: 'open' },
+        { label: 'Hemisphere', value: 'hemisphere' },
+        { label: 'Tapered', value: 'tapered' },
+    ];
+
     const ribbonPathAlignmentOptions = [
         { label: 'Align to Inside', value: 'inside' },
         { label: 'Align to Centre', value: 'center' },
@@ -307,8 +313,21 @@
                             @input="app.setTubeTextureJoinOffsetDegrees(parseInt($event.target.value, 10))"
                         />
                     </div>
-                    <div class="tools-slider-note">Texture wraps twice with mirrored seams. Tube ends are
-                        open.</div>
+                    <div v-if="app.tubeEndsAvailable" class="tools-select-block">
+                        <label :for="getInputId('tube-ends')" class="tools-select-label">Tube Ends</label>
+                        <div class="tools-select-wrap">
+                            <Select
+                                :inputId="getInputId('tube-ends')"
+                                :model-value="app.tubeEndStyle"
+                                :options="tubeEndOptions"
+                                option-label="label"
+                                option-value="value"
+                                class="tools-select"
+                                @update:model-value="app.setTubeEndStyle"
+                            />
+                        </div>
+                    </div>
+                    <div class="tools-slider-note">Texture wraps twice with mirrored seams.</div>
                 </div>
 
                 <div
