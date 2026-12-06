@@ -2,6 +2,8 @@
 // Render loop lifecycle: start/stop, pause/resume, tab visibility & GPU recovery
 
 import { ref, watch } from 'vue';
+import { getBackgroundSceneLoopDuration } from '../../modules/viewer/backgroundAnimation.js';
+import { getLoopAlignedJoinOffsetDegrees } from '../../modules/viewer/seamlessLoop.js';
 
 const PLAYBACK_FRAMES_PER_SECOND = 30;
 const PERF_SAMPLE_WINDOW_MS = 250;
@@ -107,7 +109,6 @@ export function useRenderLoop(ctx, deps = {}) {
     let renderCallback = null;
     let renderLoopPaused = false;
     let lastFrameTime = 0;
-    let tubeJoinOffsetDegrees = null;
     let pausedByVisibility = false; // tracks tab-hidden pausing (separate from texture processing)
     let artworkTimeOffset = 0;
     let playbackTimeOffsetMs = 0;
@@ -573,12 +574,9 @@ export function useRenderLoop(ctx, deps = {}) {
             if (ctx.ribbonSeries.value) {
                 ctx.ribbonSeries.value.updateProcedural?.(elapsedTime);
             }
-            if (ctx.app.isTubeJoinOffsetAnimating) {
-                tubeJoinOffsetDegrees = tubeJoinOffsetDegrees === null ? 0
-                    : (tubeJoinOffsetDegrees + ctx.app.tubeJoinOffsetSpeed * animationDelta) % 360;
-            } else {
-                tubeJoinOffsetDegrees = null;
-            }
+            const tubeJoinOffsetDegrees = ctx.app.isTubeJoinOffsetAnimating
+                ? getLoopAlignedJoinOffsetDegrees(elapsedTime, ctx.app.tubeJoinOffsetSpeed, getBackgroundSceneLoopDuration(ctx))
+                : null;
             ctx.ribbonSeries.value?.update(scrollTiltDrivesUndulation ? null : elapsedTime, tubeJoinOffsetDegrees);
             ribbonUpdateMs = performance.now() - ribbonUpdateStartMs;
             
@@ -676,7 +674,6 @@ export function useRenderLoop(ctx, deps = {}) {
         renderLoopPaused = false;
         pausedByVisibility = false;
         lastFrameTime = 0;
-        tubeJoinOffsetDegrees = null;
         pendingFrames = 0;
         resetPerfTelemetry(performance.now());
     }

@@ -145,6 +145,21 @@ describe('scene video export timing and restoration', () => {
         expect(clip.dispose).toHaveBeenCalledOnce(); expect(deps.resumeRenderLoop).toHaveBeenCalledOnce();
         expect(deps.renderScene).not.toHaveBeenCalled();
     });
+    it('fits whole Join Offset turns into the encoded loop after rounding to frames', async () => {
+        const { ctx, exporter } = fixture();
+        ctx.app.isTubeJoinOffsetAnimating = true;
+        ctx.app.tubeJoinOffsetSpeed = 60;
+        ctx.tileManager.value.getSeamlessLoopDuration = () => 1.01;
+        const update = vi.fn();
+        ctx.ribbonSeries.value = { update };
+
+        await exporter.exportVideo({ fps: 2, loopCount: 2 });
+
+        const angles = update.mock.calls.map(([, angle]) => angle);
+        const expected = [0, 144, 288, 72, 216];
+        expect(angles).toHaveLength(expected.length);
+        expected.forEach((angle, index) => expect(angles[index]).toBeCloseTo(angle));
+    });
     it.each([[0, 35], [40, 0], [12.5, 50]])('exports independent %s° horizontal and %s° vertical tilt and restores the artwork', async (horizontal, vertical) => {
         const { ctx, deps, exporter } = fixture();
         ctx.camera.value.position.set(0, 0, 5);

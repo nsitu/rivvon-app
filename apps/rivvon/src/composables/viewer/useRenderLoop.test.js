@@ -8,6 +8,46 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it('keeps the Join Offset on the scene loop when stepping and seeking', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.stubGlobal('document', new EventTarget());
+    let nextFrame;
+    vi.stubGlobal('requestAnimationFrame', callback => { nextFrame = callback; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const app = reactive({
+        showPlaybackControls: true,
+        isTubeJoinOffsetAnimating: true,
+        tubeJoinOffsetSpeed: 130,
+        artworkMotionMode: 'circularOrbit',
+        viewerMotionLoopCount: 2,
+    });
+    const update = vi.fn();
+    const loop = useRenderLoop({
+        app, renderer: ref({}), scene: ref({}), camera: ref({}), controls: ref(null),
+        cinematicCamera: { isPlaying: ref(false) },
+        tileManager: shallowRef({ getSeamlessLoopDuration: () => 4 }),
+        tileManagers: ref([]), ribbonSeries: ref({ update }),
+    }, { renderScene: vi.fn() });
+
+    loop.setArtworkTime(0);
+    loop.startRenderLoop(() => {});
+    expect(update).toHaveBeenLastCalledWith(0, 0);
+    loop.stepPlayback(30);
+    nextFrame();
+    expect(update).toHaveBeenLastCalledWith(1, 135);
+    loop.stepPlayback(-60);
+    nextFrame();
+    expect(update).toHaveBeenLastCalledWith(-1, 225);
+    loop.setArtworkTime(8);
+    nextFrame();
+    expect(update).toHaveBeenLastCalledWith(8, 0);
+    app.isTubeJoinOffsetAnimating = false;
+    nextFrame();
+    expect(update).toHaveBeenLastCalledWith(8, null);
+    loop.stopRenderLoop();
+    loop.cleanupVisibility();
+});
+
 it.each([1, -1])('holds, steps, and resumes animation in flow direction %i', direction => {
     let now = 1000;
     let nextFrame;

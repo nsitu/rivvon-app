@@ -559,7 +559,7 @@
                     </div>
                     <div v-if="tubeJoinOffsetAnimation" class="tools-slider-block">
                         <div class="tools-slider-head">
-                            <span :id="getInputId('join-offset-speed')" class="tools-slider-label">Join Offset Speed</span>
+                            <span :id="getInputId('join-offset-speed')" class="tools-slider-label">Target Join Offset Speed</span>
                             <span class="tools-slider-note" aria-hidden="true">{{ tubeJoinOffsetSpeed }}°/s</span>
                         </div>
                         <Slider
@@ -568,9 +568,12 @@
                             :max="MAX_TUBE_JOIN_OFFSET_SPEED"
                             :step="5"
                             :aria-labelledby="getInputId('join-offset-speed')"
-                            :pt="{ handle: { 'aria-valuetext': `${tubeJoinOffsetSpeed} degrees per second` } }"
+                            :pt="{ handle: { 'aria-valuetext': `${tubeJoinOffsetSpeed} degrees per second`, 'aria-describedby': getInputId('join-offset-speed-description') } }"
                             class="tools-range-slider"
                         />
+                        <div :id="getInputId('join-offset-speed-description')" class="tools-slider-note">
+                            Speed adjusts to complete whole turns per scene loop.
+                        </div>
                     </div>
                 </template>
 

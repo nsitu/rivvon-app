@@ -11,9 +11,10 @@ import { EXPORT_LOGO_DEFAULT_CORNER, drawExportLogoOverlay, loadExportLogoAsset 
 import { createExportLogoPass } from '../../modules/viewer/exportLogoPass.js';
 import { createMouseTiltController, getEllipticalTiltAnglesAtProgress } from '../../modules/viewer/mouseTiltMotion';
 import { getTumbleOrbitQuaternionAtProgress } from '../../modules/viewer/viewerMotion.js';
-import { alignSceneLoopDuration as alignDurations } from '../../modules/viewer/backgroundAnimation.js';
+import { alignSceneLoopDuration as alignDurations, getBackgroundSceneLoopDuration } from '../../modules/viewer/backgroundAnimation.js';
 import {
     DEFAULT_SEAMLESS_LOOP_COUNT,
+    getLoopAlignedJoinOffsetDegrees,
     getSeamlessLoopDuration as getSharedSeamlessLoopDuration,
     normalizeMotionLoopDurationMultiplier,
     normalizeSeamlessLoopCount,
@@ -614,7 +615,11 @@ export function useSceneExport(ctx, deps = {}) {
      * @param {number} deltaSec - Time step since last frame (for texture cycling)
      * @param {Object} renderOptions - Background/render options for this frame
      */
-    function renderFrameAtTime(waveTime, deltaSec, renderOptions = {}) {
+    function renderFrameAtTime(waveTime, deltaSec, {
+        tubeJoinOffsetLoopDuration,
+        tubeJoinOffsetPlaybackDuration,
+        ...renderOptions
+    } = {}) {
         if (!ctx.renderer.value || !ctx.scene.value || !ctx.camera.value) return;
 
         // 1. Advance texture layer cycling + flow with deterministic delta
@@ -637,7 +642,12 @@ export function useSceneExport(ctx, deps = {}) {
         if (ctx.ribbonSeries.value) {
             ctx.ribbonSeries.value.updateProcedural?.(waveTime);
             const tubeJoinOffsetDegrees = ctx.app.isTubeJoinOffsetAnimating
-                ? (waveTime * ctx.app.tubeJoinOffsetSpeed) % 360
+                ? getLoopAlignedJoinOffsetDegrees(
+                    waveTime,
+                    ctx.app.tubeJoinOffsetSpeed,
+                    tubeJoinOffsetLoopDuration ?? getBackgroundSceneLoopDuration(ctx),
+                    tubeJoinOffsetPlaybackDuration,
+                )
                 : null;
             ctx.ribbonSeries.value.update(waveTime, tubeJoinOffsetDegrees);
         }
@@ -807,8 +817,8 @@ export function useSceneExport(ctx, deps = {}) {
         const clipPeriod = ctx.app.backgroundTextureEnabled && ctx.app.backgroundTextureSource?.kind === 'clip'
             ? getClipExportPeriod(backgroundLoopDuration, fps, normalizedLoopCount, duration != null) : null;
         const totalFrames = clipPeriod?.totalFrames ?? Math.ceil(exportDuration * fps);
-        // Align the pan/zoom seam to the encoded frame count, including rounded durations.
-        const backgroundImageMotionDuration = totalFrames / fps / (duration == null ? normalizedLoopCount : 1);
+        // Align animation seams to the encoded frame count, including rounded durations.
+        const encodedLoopDuration = totalFrames / fps / (duration == null ? normalizedLoopCount : 1);
         const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
         const progress = createVideoExportProgress({ totalFrames: renderedFrames, onProgress, onStatus });
 
@@ -981,7 +991,11 @@ export function useSceneExport(ctx, deps = {}) {
 
                 const frameOptions = {
                     backgroundLoopDuration,
-                    backgroundImageMotionDuration,
+                    backgroundImageMotionDuration: encodedLoopDuration,
+                    ...(duration == null && ctx.app.isTubeJoinOffsetAnimating ? {
+                        tubeJoinOffsetLoopDuration: backgroundLoopDuration,
+                        tubeJoinOffsetPlaybackDuration: encodedLoopDuration,
+                    } : {}),
                     blurMode: 'export',
                     width,
                     height,

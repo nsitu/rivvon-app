@@ -90,3 +90,10 @@ export function getSeamlessLoopDurationForMotionRate(
   return getSeamlessLoopDuration(tileManager, includeUndulation, fallback)
     * normalizeMotionLoopDurationMultiplier(durationMultiplier);
 }
+
+export function getLoopAlignedJoinOffsetDegrees(time, targetSpeed, loopDuration, playbackDuration = loopDuration) {
+  if (!(loopDuration > 0) || !(playbackDuration > 0)) return 0;
+  const turns = Math.max(1, Math.round(targetSpeed * loopDuration / 360));
+  const phase = ((time % playbackDuration) / playbackDuration * turns) % 1;
+  return (phase < 0 ? phase + 1 : phase) * 360;
+}
