@@ -2,6 +2,7 @@ import { AwsClient } from 'aws4fetch';
 import { Hono, type Context } from 'hono';
 import { nanoid } from 'nanoid';
 import { BufferSource, Input, MP4 } from 'mediabunny';
+import { GALLERY_VIDEO_SIZE_ERROR, MAX_GALLERY_VIDEO_BYTES } from '../../../packages/shared-types/src/videoPublication.js';
 import { verifySession } from '../middleware/session';
 import type { AppEnv, SessionAuthContext } from '../types/hono';
 import { isAdminUser, syncUserIfProvided } from '../utils/user';
@@ -13,13 +14,13 @@ import {
 } from '../utils/storagePaths';
 import {
     badRequestResponse,
+    errorResponse,
     forbiddenResponse,
     notFoundResponse,
     serverErrorResponse,
     successResponse,
 } from '../utils/response';
 
-const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_THUMBNAIL_BYTES = 32 * 1024 * 1024;
 const MAX_SOURCE_DRAWING_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -146,7 +147,11 @@ videoUploadRoutes.post('/', async (c) => {
     const fps = body.fps === undefined || body.fps === null
         ? 30
         : normalizePositiveNumber(body.fps, { max: 240 });
-    const fileSize = normalizePositiveNumber(body.fileSize, { integer: true, max: MAX_VIDEO_BYTES });
+    const fileSize = normalizePositiveNumber(body.fileSize, { integer: true });
+
+    if (fileSize !== null && fileSize > MAX_GALLERY_VIDEO_BYTES) {
+        return errorResponse(GALLERY_VIDEO_SIZE_ERROR, 413);
+    }
 
     if (!name || !typeInfo || !width || !height || !duration || !fps || !fileSize) {
         return badRequestResponse('Missing or invalid video metadata');

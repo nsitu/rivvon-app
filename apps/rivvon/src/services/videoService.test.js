@@ -23,7 +23,15 @@ beforeEach(() => {
         send() { this.listeners.load(); }
     });
 });
-describe('gallery publication thumbnails', () => {
+describe('gallery publication', () => {
+    it('reports an oversized video before generating a thumbnail', async () => {
+        const blob = new Blob(['video'], { type: 'video/mp4' });
+        Object.defineProperty(blob, 'size', { value: 3_221_225_473 });
+
+        await expect(publishVideoBlob({ blob })).rejects.toThrow('The video must be 3 GiB or smaller.');
+        expect(createVideoPreviewThumbnail).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+    });
     it('generates and uploads a video preview by default before completing publication', async () => {
         const blob = new Blob(['video'], { type: 'video/mp4' });
         await publishVideoBlob({ blob, thumbnailBlob: new Blob(['poster'], { type: 'image/webp' }) });

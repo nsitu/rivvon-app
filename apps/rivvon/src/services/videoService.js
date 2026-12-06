@@ -1,3 +1,5 @@
+import { GALLERY_VIDEO_SIZE_ERROR, MAX_GALLERY_VIDEO_BYTES } from '../../../../packages/shared-types/src/videoPublication.js';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://api.rivvon.ca';
 
 export function videoThumbnailEmbedUrl(videoId) {
@@ -134,6 +136,9 @@ export async function publishVideoBlob({
     }
 
     signal?.throwIfAborted();
+    if (blob.size > MAX_GALLERY_VIDEO_BYTES) {
+        throw new Error(GALLERY_VIDEO_SIZE_ERROR);
+    }
     onStatus?.('Generating video thumbnail…');
     const { createVideoPreviewThumbnail } = await import('../modules/viewer/videoPreviewThumbnail.js');
     const videoThumbnailBlob = await createVideoPreviewThumbnail(blob, {

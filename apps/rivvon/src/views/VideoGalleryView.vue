@@ -4,6 +4,7 @@
     import Button from 'primevue/button';
     import Dialog from 'primevue/dialog';
     import ScrollPanel from 'primevue/scrollpanel';
+    import { GALLERY_VIDEO_SIZE_ERROR, MAX_GALLERY_VIDEO_BYTES } from '../../../../packages/shared-types/src/videoPublication.js';
     import PanelActionBar from '../components/shared/PanelActionBar.vue';
     import ChromeButton from '../components/shared/ChromeButton.vue';
     import VideoGalleryPoster from '../components/shared/VideoGalleryPoster.vue';
@@ -48,7 +49,6 @@
     const videoToEdit = computed(() => videoAction.value?.type === 'edit' ? videoAction.value.video : null);
     const videoToDelete = computed(() => videoAction.value?.type === 'delete' ? videoAction.value.video : null);
 
-    const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
     const uploadDialogVisible = ref(false);
     const uploadFile = ref(null);
     const uploadDraftId = ref('');
@@ -279,9 +279,9 @@
             uploadError.value = 'Choose an MP4 or WebM video.';
             return;
         }
-        if (file.size <= 0 || file.size > MAX_VIDEO_BYTES) {
+        if (file.size <= 0 || file.size > MAX_GALLERY_VIDEO_BYTES) {
             uploadStatus.value = '';
-            uploadError.value = 'The video must be smaller than 2 GB.';
+            uploadError.value = file.size <= 0 ? 'The video file is empty.' : GALLERY_VIDEO_SIZE_ERROR;
             return;
         }
 

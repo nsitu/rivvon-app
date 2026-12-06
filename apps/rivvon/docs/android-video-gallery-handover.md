@@ -135,7 +135,7 @@ The CDN currently provides:
 - `Cache-Control: public, max-age=31536000, immutable` for published video and thumbnail objects.
 - Stable, version-like object URLs: replacing a publication should result in a new video ID and URL.
 
-Published files may be as large as 2 GiB. Stream through the media player or use a bounded media cache; do not load an entire video into application memory.
+Published files may be as large as 3 GiB. Stream through the media player or use a bounded media cache; do not load an entire video into application memory.
 
 The API accepts MP4 and WebM containers. Rivvon records the audio tracks from the finished video under `export_settings.audioTracks`. Each entry can include `codec` (such as `aac` or `opus`), `sampleRate` in hertz, and `channelCount`. An empty array means the video has no audio track. An omitted field means audio was not verified, as with older publications. The `audioTrackId` export setting identifies the selected soundtrack and is independent of this track list. The animated gallery thumbnail is silent and has its own separate URL.
 

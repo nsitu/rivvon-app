@@ -6,6 +6,7 @@ import InputText from 'primevue/inputtext';
 import ScrollPanel from 'primevue/scrollpanel';
 import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
+import { MAX_GALLERY_VIDEO_GIB } from '../../../../../packages/shared-types/src/videoPublication.js';
 
 const props = defineProps({
     visible: { type: Boolean, default: false },
@@ -69,7 +70,7 @@ function formatDuration(seconds) {
                     <span>Video file</span>
                     <input type="file" accept="video/mp4,video/webm" :disabled="isUploading"
                         @change="emit('select-file', $event)">
-                    <small>Choose an MP4 or WebM file, up to 2 GB.</small>
+                    <small>Choose an MP4 or WebM file, up to {{ MAX_GALLERY_VIDEO_GIB }} GiB.</small>
                 </label>
                 <div v-if="file" class="publication-file">
                     <span class="material-symbols-outlined" aria-hidden="true">movie</span>
