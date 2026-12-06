@@ -11,6 +11,7 @@ import { GRID_REPEAT_DEFAULTS, MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT, MIN
 export const SCENE_PRESET_VERSION = 3;
 export const MIN_TUBE_JOIN_OFFSET_SPEED = 5;
 export const MAX_TUBE_JOIN_OFFSET_SPEED = 360;
+export const MAX_BACKGROUND_LAYER_TARGET_FPS = 60;
 export const ARTWORK_DEFAULTS = Object.freeze({
     artworkMotionMode: 'none', viewerMotionLoopCount: 1,
     artworkTiltHorizontalDegrees: DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES,
@@ -21,6 +22,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     normalizeTextureOrientation: true, textureFlipVertical: false,
     animatedBackgroundEnabled: false, backgroundLayerIndex: 0,
     backgroundCycleDurationMode: 'custom', backgroundAnimationSyncEnabled: true, backgroundCycleDuration: 12,
+    backgroundLayerTargetFps: 0,
     backgroundFlipVertical: false, backgroundFlipHorizontal: false,
     backgroundFlowEnabled: false, backgroundFlowReversed: false, backgroundFlowSpeed: 0.25,
     backgroundBlurEnabled: true, backgroundBlurAmount: 150,
@@ -87,6 +89,7 @@ const RANGES = {
     backgroundTextureVerticalAlignment: [0, 1], backgroundImageZoom: [0, 1],
     viewerMotionLoopCount: [0.125, 8], flowSpeed: [0, 10], backgroundLayerIndex: [0, 4095],
     backgroundCycleDuration: [0.25, 120],
+    backgroundLayerTargetFps: [0, MAX_BACKGROUND_LAYER_TARGET_FPS],
     backgroundFlowSpeed: [0, 10], backgroundBlurAmount: [0, 200], backgroundOverlayOpacity: [0, 1],
     backgroundCurvature: [0, 1], backgroundWaterFlow: [0, 360], backgroundWaterScale: [0.01, 100],
     backgroundWaterSpeed: [0, 10], backgroundWaterStrength: [0, 1], peakTroughBlurAmount: [0, 32],

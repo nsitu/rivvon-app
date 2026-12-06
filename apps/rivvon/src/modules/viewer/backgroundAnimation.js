@@ -1,5 +1,6 @@
 import { getSeamlessLoopDuration, normalizeMotionLoopDurationMultiplier } from './seamlessLoop.js';
 import { createClipTimingPlan, getSceneClipPlaybackMode } from './clipTiming.js';
+import { MAX_BACKGROUND_LAYER_TARGET_FPS } from '../../../../../packages/shared-types/src/scenePreset.js';
 
 export const DEFAULT_BACKGROUND_CYCLE_DURATION = 12;
 export const MIN_BACKGROUND_CYCLE_DURATION = 0.25;
@@ -10,6 +11,15 @@ export function normalizeBackgroundCycleDuration(value) {
     return Number.isFinite(parsed)
         ? Math.max(MIN_BACKGROUND_CYCLE_DURATION, Math.min(MAX_BACKGROUND_CYCLE_DURATION, parsed))
         : DEFAULT_BACKGROUND_CYCLE_DURATION;
+}
+
+export function normalizeBackgroundLayerTargetFps(value) {
+    const fps = Number(value);
+    return Number.isFinite(fps) && fps > 0 ? Math.min(MAX_BACKGROUND_LAYER_TARGET_FPS, fps) : 0;
+}
+
+export function usesBackgroundTargetCycleDuration(app) {
+    return app.backgroundCycleDurationMode !== 'natural' && app.backgroundAnimationSyncEnabled === false;
 }
 
 const modulo = (value, divisor) => ((value % divisor) + divisor) % divisor;
@@ -87,13 +97,15 @@ function chooseLoopDuration(baseDuration, preferredPeriods, quantum, cameraPerio
 
 function getBackgroundLoopPlan(app, tileManager, baseDuration, fixedDuration, quantum, cameraPeriod) {
     const tileBaseVisible = app.backgroundBaseEnabled !== false;
-    const naturalLayerDuration = getBackgroundNaturalCycleDuration(
+    const layerSourceFps = tileManager?.getFps?.() || 30;
+    const layerSteps = getBackgroundCycleFrameCount(
         tileManager?.getLayerCount?.() ?? tileManager?.arrayTextures?.[0]?.image?.depth,
-        tileManager?.variant, tileManager?.getFps?.(),
+        tileManager?.variant,
     );
-    const layersEnabled = tileBaseVisible && app.animatedBackgroundEnabled && app.textureAnimationEnabled !== false && naturalLayerDuration > 0;
-    const layerTarget = layersEnabled && (app.backgroundCycleDurationMode === 'natural' || app.backgroundAnimationSyncEnabled === false)
-        ? resolveBackgroundCycleDuration(app, naturalLayerDuration, baseDuration) : 0;
+    const layersEnabled = tileBaseVisible && app.animatedBackgroundEnabled && app.textureAnimationEnabled !== false && layerSteps > 0;
+    const preferredLayerDuration = usesBackgroundTargetCycleDuration(app) ? normalizeBackgroundCycleDuration(app.backgroundCycleDuration)
+        : layerSteps / (normalizeBackgroundLayerTargetFps(app.backgroundLayerTargetFps) || layerSourceFps);
+    const layerTarget = layersEnabled ? preferredLayerDuration : 0;
     const flowTiles = tileBaseVisible && app.backgroundFlowEnabled
         ? tileManager?.getEffectiveTileCount?.() ?? tileManager?.tileCount ?? tileManager?.arrayTextures?.length ?? 0 : 0;
     const flowTargetSpeed = Math.max(0, Number(app.backgroundFlowSpeed) || 0);
@@ -105,7 +117,7 @@ function getBackgroundLoopPlan(app, tileManager, baseDuration, fixedDuration, qu
     const duration = fixedDuration ?? chooseLoopDuration(baseDuration, requestedPeriods, quantum, cameraPeriod);
     const rates = fitBackgroundRates({ layerTarget, flowTarget, flowTiles, layersEnabled }, duration);
     return {
-        duration, baseDuration, layerTarget, layersEnabled, flowTarget, flowTiles, flowTargetSpeed, ...rates,
+        duration, baseDuration, layerTarget, layerSteps, layerSourceFps, flowTarget, flowTiles, flowTargetSpeed, ...rates,
         clip: clipDuration > 0 ? createClipTimingPlan(clipDuration, duration, getSceneClipPlaybackMode(app.backgroundClipPlaybackMode)) : null,
         imageMotion: app.backgroundTextureEnabled && app.backgroundTextureSource?.kind !== 'clip'
             && ['rotation', 'kenBurns'].includes(app.backgroundImageMotion?.mode) ? app.backgroundImageMotion.mode : null,
@@ -134,13 +146,6 @@ function getBackgroundCycleFrameCount(layerCount, variant) {
 
 export function getBackgroundNaturalCycleDuration(layerCount, variant, fps = 30) {
     return getBackgroundCycleFrameCount(layerCount, variant) / fps;
-}
-
-export function resolveBackgroundCycleDuration(app, naturalDuration, sceneLoopDuration) {
-    if (app.backgroundCycleDurationMode === 'natural' && naturalDuration > 0) return naturalDuration;
-    return app.backgroundAnimationSyncEnabled !== false
-        ? sceneLoopDuration
-        : normalizeBackgroundCycleDuration(app.backgroundCycleDuration);
 }
 
 export function createBackgroundFlowTimeline() {

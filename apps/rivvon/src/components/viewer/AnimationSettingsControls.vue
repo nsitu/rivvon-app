@@ -1,5 +1,6 @@
 ﻿<script setup>
     import { computed, getCurrentInstance, inject, ref } from 'vue';
+    import Button from 'primevue/button';
     import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
     import RadioButton from 'primevue/radiobutton';
     import RadioButtonGroup from 'primevue/radiobuttongroup';
@@ -7,14 +8,15 @@
     import Slider from 'primevue/slider';
     import { BLEND_MODE_OPTIONS } from '../../../../../packages/shared-types/src/blendModes.js';
     import { BACKGROUND_IMAGE_POSITIONS, resolveBackgroundImagePosition } from '../../../../../packages/shared-types/src/backgroundImageMotion.js';
-    import { MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED } from '../../../../../packages/shared-types/src/scenePreset.js';
+    import { MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED, MAX_BACKGROUND_LAYER_TARGET_FPS } from '../../../../../packages/shared-types/src/scenePreset.js';
     import ToggleSwitch from 'primevue/toggleswitch';
     import GradientMapEditor from './GradientMapEditor.vue';
     import { useViewerStore } from '../../stores/viewerStore';
     import ArtworkTiltControls from './ArtworkTiltControls.vue';
     import BackgroundImageSelection from './BackgroundImageSelection.vue';
     import { CLIP_LIBRARY_KEY } from '../../services/clipService.js';
-    import { MIN_BACKGROUND_CYCLE_DURATION, MAX_BACKGROUND_CYCLE_DURATION } from '../../modules/viewer/backgroundAnimation.js';
+    import { MIN_BACKGROUND_CYCLE_DURATION, MAX_BACKGROUND_CYCLE_DURATION, usesBackgroundTargetCycleDuration } from '../../modules/viewer/backgroundAnimation.js';
+    import { MOTION_LOOP_SECTION } from '../../modules/viewer/loopSettingsNavigation.js';
 
     import {
         ARTWORK_MOTION_OPTIONS,
@@ -27,7 +29,7 @@
         disabled: Boolean,
     });
 
-    const emit = defineEmits(['request-viewer-control-mode-change']);
+    const emit = defineEmits(['request-viewer-control-mode-change', 'request-loop-details']);
 
     const app = useViewerStore();
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
@@ -137,13 +139,20 @@
         },
     });
 
-    const backgroundCycleDurationOptions = [
-        { label: 'Natural', value: 'natural' },
-        { label: 'Custom', value: 'custom' },
+    const backgroundTimingOptions = [
+        { label: 'Frame rate', value: 'fps' },
+        { label: 'Cycle duration', value: 'duration' },
     ];
-    const backgroundSyncModel = computed({
-        get: () => app.backgroundAnimationSyncEnabled,
-        set: (value) => app.setBackgroundAnimationSyncEnabled(value),
+    const backgroundTimingModel = computed({
+        get: () => usesBackgroundTargetCycleDuration(app) ? 'duration' : 'fps',
+        set: (value) => {
+            app.setBackgroundCycleDurationMode(value === 'duration' ? 'custom' : 'natural');
+            if (value === 'duration') app.setBackgroundAnimationSyncEnabled(false);
+        },
+    });
+    const backgroundFrameRateModel = computed({
+        get: () => app.backgroundLayerTargetFps || app.backgroundLayerSourceFps,
+        set: (fps) => app.setBackgroundLayerTargetFps(fps),
     });
     // Equal slider travel changes duration by an equal ratio, making both short
     // and slow cycles practical to adjust with the same control.
@@ -154,9 +163,7 @@
             MIN_BACKGROUND_CYCLE_DURATION * (MAX_BACKGROUND_CYCLE_DURATION / MIN_BACKGROUND_CYCLE_DURATION) ** (value / 100) * 100,
         ) / 100),
     });
-    const backgroundDurationDisplay = computed(() => `${(
-        backgroundSyncModel.value ? app.backgroundSceneLoopDuration : app.backgroundCycleDuration
-    ).toFixed(2)} s per cycle`);
+    const backgroundDurationDisplay = computed(() => `${app.backgroundCycleDuration.toFixed(2)} s per cycle`);
 
     const backgroundLayerCount = computed(() => Math.max(
         1,
@@ -424,7 +431,7 @@
 <template>
     <div class="animation-settings-controls">
         <div v-show="section !== 'Background'" class="tools-section">
-            <div class="tools-section-label">Animation</div>
+            <div class="tools-section-label">{{ MOTION_LOOP_SECTION }}</div>
             <div class="tools-section-items">
                 <div class="tools-select-block">
                     <label :id="getInputId('artwork-motion-label')" class="tools-select-label">Artwork Motion</label>
@@ -472,7 +479,7 @@
                     <div :id="`${motionRateId}-description`" class="tools-slider-note">{{ viewerMotionLoopDescription }}</div>
                 </div>
 
-                <div class="tools-toggle-row">
+                <div class="tools-toggle-row" data-loop-setting="flow">
                     <label
                         class="tools-toggle-main"
                         :for="getInputId('flow-mode')"
@@ -529,6 +536,7 @@
                 <div
                     v-if="showUndulation && app.proceduralPathMode !== 'mobius'"
                     class="tools-toggle-row"
+                    data-loop-setting="undulation"
                 >
                     <label
                         class="tools-toggle-main"
@@ -557,7 +565,7 @@
                             v-model="tubeJoinOffsetAnimation"
                         />
                     </div>
-                    <div v-if="tubeJoinOffsetAnimation" class="tools-slider-block">
+                    <div v-if="tubeJoinOffsetAnimation" class="tools-slider-block" data-loop-setting="join-offset">
                         <div class="tools-slider-head">
                             <span :id="getInputId('join-offset-speed')" class="tools-slider-label">Target Join Offset Speed</span>
                             <span class="tools-slider-note" aria-hidden="true">{{ tubeJoinOffsetSpeed }}°/s</span>
@@ -577,7 +585,7 @@
                     </div>
                 </template>
 
-                <div class="tools-toggle-row">
+                <div class="tools-toggle-row" data-loop-setting="texture">
                     <label
                         class="tools-toggle-main"
                         :for="getInputId('layer-cycling')"
@@ -638,7 +646,7 @@
             </div>
         </div>
 
-        <div v-show="section !== 'Animation'" class="tools-section">
+        <div v-show="section !== MOTION_LOOP_SECTION" class="tools-section">
             <div class="tools-section-label">Background</div>
             <div class="tools-section-items">
                 <div class="tools-toggle-row">
@@ -726,6 +734,7 @@
                         <div
                             v-if="textureAnimationModel && backgroundLayerCount > 1"
                             class="tools-toggle-row"
+                            data-loop-setting-fallback="background-layers"
                         >
                             <label
                                 class="tools-toggle-main"
@@ -745,50 +754,45 @@
 
                         <template v-if="animatedBackgroundModel && textureAnimationModel && backgroundLayerCount > 1">
                             <div class="tools-select-block">
-                                <label class="tools-select-label" :id="getInputId('background-duration-mode-label')">Background Cycle Duration</label>
+                                <label class="tools-select-label" :id="getInputId('background-duration-mode-label')">Background Layer Timing</label>
                                 <Select
                                     :input-id="getInputId('background-duration-mode')"
                                     :aria-labelledby="getInputId('background-duration-mode-label')"
-                                    :model-value="app.backgroundCycleDurationMode"
-                                    :options="backgroundCycleDurationOptions"
+                                    v-model="backgroundTimingModel"
+                                    :options="backgroundTimingOptions"
                                     option-label="label" option-value="value" class="tools-select"
                                     :disabled="disabled"
-                                    @update:model-value="app.setBackgroundCycleDurationMode"
                                 />
-                                <div v-if="app.backgroundCycleDurationMode === 'natural' && app.backgroundNaturalCycleDuration > 0"
-                                    class="tools-slider-note">
-                                    Source cycle {{ app.backgroundNaturalCycleDuration.toFixed(2) }} s. The scene fits whole cycles near this duration.
+                            </div>
+                            <div v-if="backgroundTimingModel === 'fps'" class="tools-slider-block" data-loop-setting="background-layers">
+                                <div class="tools-slider-head">
+                                    <span class="tools-slider-label" :id="getInputId('background-fps-label')">Target Frame Rate</span>
+                                    <span class="tools-slider-note">{{ backgroundFrameRateModel }} fps</span>
+                                </div>
+                                <Slider v-model="backgroundFrameRateModel" :min="1" :max="MAX_BACKGROUND_LAYER_TARGET_FPS" :step="1"
+                                    :aria-labelledby="getInputId('background-fps-label')" :disabled="disabled"
+                                    :pt="{ handle: { 'aria-valuetext': `${backgroundFrameRateModel} frames per second`, 'aria-describedby': getInputId('background-fps-help') } }" />
+                                <div :id="getInputId('background-fps-help')" class="tools-slider-note">
+                                    Source rate {{ app.backgroundLayerSourceFps }} fps. Rivvon fits whole cycles near the target rate.
+                                </div>
+                                <Button v-if="app.backgroundLayerTargetFps > 0" label="Use source rate" type="button" size="small"
+                                    variant="text" :disabled="disabled" @click="app.setBackgroundLayerTargetFps(0)" />
+                            </div>
+                            <div v-else class="tools-slider-block" data-loop-setting="background-layers">
+                                <div class="tools-slider-head">
+                                    <span class="tools-slider-label" :id="getInputId('background-duration-label')">Target Cycle Duration</span>
+                                    <span class="tools-slider-note">{{ backgroundDurationDisplay }}</span>
+                                </div>
+                                <Slider v-model="backgroundDurationSlider" :min="0" :max="100" :step="0.1"
+                                    :aria-labelledby="getInputId('background-duration-label')" :disabled="disabled"
+                                    :pt="{ handle: { 'aria-valuetext': backgroundDurationDisplay } }" />
+                                <div class="tools-slider-caption">
+                                    <span>Faster · 0.25 s</span>
+                                    <span>Slower · 120 s</span>
                                 </div>
                             </div>
-                            <div v-if="app.backgroundCycleDurationMode === 'custom'" class="tools-background-subitems">
-                                <div class="tools-toggle-row">
-                                    <label class="tools-toggle-main" :for="getInputId('background-sync')">
-                                        <span class="material-symbols-outlined" aria-hidden="true">sync</span>
-                                        <span>One Cycle per Scene Loop</span>
-                                    </label>
-                                    <div class="tools-toggle-control">
-                                        <span class="tools-slider-note">{{ backgroundSyncModel ? 'On' : 'Off' }}</span>
-                                        <ToggleSwitch :input-id="getInputId('background-sync')" v-model="backgroundSyncModel" :disabled="disabled" />
-                                    </div>
-                                </div>
-                                <div v-if="backgroundSyncModel" class="tools-slider-block">
-                                    <div class="tools-slider-note">{{ backgroundDurationDisplay }}</div>
-                                    <div class="tools-slider-caption">One background cycle per scene loop.</div>
-                                </div>
-                                <div v-else class="tools-slider-block">
-                                    <div class="tools-slider-head">
-                                        <span class="tools-slider-label" :id="getInputId('background-duration-label')">Target Cycle Duration</span>
-                                        <span class="tools-slider-note">{{ backgroundDurationDisplay }}</span>
-                                    </div>
-                                    <Slider v-model="backgroundDurationSlider" :min="0" :max="100" :step="0.1"
-                                        :aria-labelledby="getInputId('background-duration-label')" :disabled="disabled"
-                                        :pt="{ handle: { 'aria-valuetext': backgroundDurationDisplay } }" />
-                                    <div class="tools-slider-caption">
-                                        <span>Faster · 0.25 s</span>
-                                        <span>Slower · 120 s</span>
-                                    </div>
-                                </div>
-                            </div>
+                            <Button label="View scene loop" type="button" variant="link" size="small"
+                                @click="emit('request-loop-details', $event)" />
                         </template>
 
                         <div
@@ -854,7 +858,7 @@
                             </div>
                         </div>
 
-                        <div class="tools-toggle-row">
+                        <div class="tools-toggle-row" data-loop-setting-fallback="background-flow">
                             <label
                                 class="tools-toggle-main"
                                 :for="getInputId('background-flow')"
@@ -887,7 +891,7 @@
                             </div>
                         </div>
 
-                        <div v-if="backgroundFlowModel" class="tools-slider">
+                        <div v-if="backgroundFlowModel" class="tools-slider" data-loop-setting="background-flow">
                             <label :for="getInputId('background-flow-speed')">
                                 <span class="material-symbols-outlined tools-slider-icon" aria-hidden="true">speed</span>
                                 Target Background Flow Speed
@@ -1007,7 +1011,8 @@
                         </div>
                     </div>
 
-                    <div v-if="activeBackgroundMedia === option.kind" class="tools-background-subitems">
+                    <div v-if="activeBackgroundMedia === option.kind" class="tools-background-subitems"
+                        :data-loop-setting="option.kind === 'clip' ? 'background-clip' : undefined">
                         <BackgroundImageSelection :disabled="disabled || app.isApplyingBackgroundImage" />
                         <div class="tools-select-block">
                             <label class="tools-select-label" :for="getInputId('static-image-blend')">Blend</label>
@@ -1028,7 +1033,7 @@
                             <div class="tools-slider-note">0% uses Normal; 100% applies the selected blend fully.</div>
                         </div>
 
-                        <div v-if="option.kind === 'image'" class="tools-select-block">
+                        <div v-if="option.kind === 'image'" class="tools-select-block" data-loop-setting="background-image">
                             <label class="tools-select-label" :for="getInputId('background-image-motion')">Pan / Zoom</label>
                             <Select
                                 :input-id="getInputId('background-image-motion')"
@@ -1195,7 +1200,7 @@
                 </template>
 
                 <div class="tools-background-independent-subitems">
-                    <div class="tools-toggle-row">
+                    <div class="tools-toggle-row" data-loop-setting="background-water">
                         <label
                             class="tools-toggle-main"
                             :for="getInputId('background-water')"

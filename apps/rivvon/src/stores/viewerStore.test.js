@@ -520,6 +520,23 @@ describe('viewer preferences', () => {
         expect(restored.backgroundCycleDuration).toBe(36);
     });
 
+    it('persists the layer rate target and uses the source rate for older scenes and defaults', () => {
+        const store = useViewerStore();
+        expect(store.backgroundLayerTargetFps).toBe(0);
+        store.captureToolsPanelOriginalState();
+        store.setBackgroundLayerTargetFps(24);
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const saved = store.getArtworkSettingsSnapshot();
+        expect(saved.backgroundLayerTargetFps).toBe(24);
+        setActivePinia(createPinia());
+        const restored = useViewerStore();
+        expect(restored.backgroundLayerTargetFps).toBe(24);
+        restored.applyArtworkSettingsSnapshot({});
+        expect(restored.backgroundLayerTargetFps).toBe(0);
+        restored.applyArtworkSettingsSnapshot(saved);
+        expect(restored.backgroundLayerTargetFps).toBe(24);
+    });
+
     it('saves the background flow direction independently from ribbon flow', () => {
         const store = useViewerStore();
         store.setFlowState('forward');

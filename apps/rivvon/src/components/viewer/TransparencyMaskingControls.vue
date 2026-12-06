@@ -716,7 +716,7 @@
                 </div>
             </div>
 
-            <div v-if="filmstripStyleEnabledModel" class="tools-toggle-row">
+            <div v-if="filmstripStyleEnabledModel" class="tools-toggle-row" data-loop-setting="filmstrip">
                 <label class="tools-toggle-main" :for="getInputId('filmstrip-motion-enabled')">
                     <span>Animate Filmstrip</span>
                 </label>

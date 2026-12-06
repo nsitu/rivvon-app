@@ -18,7 +18,10 @@
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
     import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
+    import ViewerLoopOverlay from '../components/viewer/ViewerLoopOverlay.vue';
     import ViewerOverlayStack from '../components/viewer/ViewerOverlayStack.vue';
+    import { describeAutoLoop, getAutoLoopDuration, getLoopDetails } from '../modules/viewer/loopReport.js';
+    import { MOTION_LOOP_SECTION, LOOP_SETTING_LINKS } from '../modules/viewer/loopSettingsNavigation.js';
     import ViewerPlaybackControls from '../components/viewer/ViewerPlaybackControls.vue';
     import { createDefaultDrawingName, createDrawingDocument, createDrawingPayload, getKindLabel, inflateDrawingPaths, normalizeDrawingKind, serializeDrawingPaths } from '../modules/shared/drawingLibrary.js';
     import { createRenderSnapshot } from '../modules/shared/renderSnapshot.js';
@@ -584,7 +587,7 @@
             handleViewerControlModeChange('orbit');
             showTechnicalOverlay.value = false;
         }
-        if (!section || !resetMobius) app.resetToolbarSettingsToDefaults(section);
+        if (!section || !resetMobius) app.resetToolbarSettingsToDefaults(section === MOTION_LOOP_SECTION ? 'Animation' : section);
 
         if (resetViewer && canvas?.renderer && app.renderPixelRatio !== previousPixelRatio) {
             canvas.renderer.setPixelRatio(app.renderPixelRatio);
@@ -4222,14 +4225,46 @@
     const loadingStatusText = ref('');
 
     const animationLoopInfo = shallowRef(null);
+    const loopDetailsOpen = ref(false);
+    const loopSettingTarget = shallowRef(null);
+    const overlayStack = ref(null);
+    const loopOverlay = ref(null);
+    let loopDetailsOpener = null;
+
     const loopSettingsOpen = computed(() =>
-        compactMenuPath.value?.[0] === 'Settings' && ['Animation', 'Background'].includes(compactMenuPath.value[1]),
+        compactMenuPath.value?.[0] === 'Settings' && [MOTION_LOOP_SECTION, 'Background'].includes(compactMenuPath.value[1]),
     );
+    const viewerLoopDetails = computed(() => getLoopDetails(animationLoopInfo.value, app.artworkMotionMode));
+    const viewerLoopSummary = computed(() => describeAutoLoop(animationLoopInfo.value, app.artworkMotionMode,
+        getAutoLoopDuration(animationLoopInfo.value, app.artworkMotionMode, app.viewerMotionLoopCount)));
+
+    async function openLoopDetails(event) {
+        loopDetailsOpener = event?.currentTarget ?? document.activeElement;
+        loopDetailsOpen.value = true;
+        await nextTick();
+        await overlayStack.value?.scrollToStart();
+        loopOverlay.value?.focus();
+    }
+
+    function dismissLoopDetails() {
+        loopDetailsOpen.value = false;
+        if (loopDetailsOpener?.getClientRects().length) loopDetailsOpener.focus({ preventScroll: true });
+        loopDetailsOpener = null;
+    }
+
+    function openLoopSetting(key) {
+        const setting = LOOP_SETTING_LINKS[key];
+        if (!setting) return;
+        if (compactMenuPath.value?.[0] !== 'Settings' || compactMenuPath.value[1] !== setting.section) {
+            compactMenuPath.value = ['Settings', setting.section];
+        }
+        loopSettingTarget.value = { key };
+    }
 
     // TileManager is a shallow ref. Read its timing after the canvas has applied the
     // settings, and refresh again when asynchronous scene changes finish.
     watch(() => {
-        if (!loopSettingsOpen.value) return null;
+        if (!loopDetailsOpen.value && !loopSettingsOpen.value) return null;
         const canvas = threeCanvasRef.value;
         return [
             canvas?.tileManager, canvas?.isInitialized, isReady.value, isLoadingTexture.value,
@@ -4240,7 +4275,7 @@
             app.filmstripGapLength, app.filmstripHoleLength,
             app.artworkMotionMode, app.viewerMotionLoopCount, app.isTubeJoinOffsetAnimating, app.tubeJoinOffsetSpeed,
             app.backgroundBaseEnabled, app.animatedBackgroundEnabled, app.backgroundCycleDurationMode,
-            app.backgroundAnimationSyncEnabled, app.backgroundCycleDuration, app.backgroundLayerCount,
+            app.backgroundAnimationSyncEnabled, app.backgroundCycleDuration, app.backgroundLayerCount, app.backgroundLayerTargetFps,
             app.backgroundFlowEnabled, app.backgroundFlowSpeed, app.backgroundWaterEnabled, app.backgroundWaterSpeed,
             app.backgroundTextureEnabled, app.backgroundTextureSource, app.backgroundClipDuration,
             app.backgroundClipPlaybackMode, app.backgroundImageMotion,
@@ -4515,7 +4550,8 @@
 <template>
     <div
         class="ribbon-view"
-        :class="{ 'ribbon-view--finishing-capture': showFinishCapture }"
+        :class="{ 'ribbon-view--finishing-capture': showFinishCapture,
+            'ribbon-view--loop-with-menu': loopDetailsOpen && compactMenuPath }"
         @keydown.esc="handleCompactMenuEscape"
     >
         <!-- Checkerboard for drawing mode -->
@@ -4616,7 +4652,9 @@
             :camera-motion-closure-duration="threeCanvasRef?.cameraMotion?.closureDuration?.value ?? 0"
             :technical-overlay="showTechnicalOverlay"
             :compact-menu-path="compactMenuPath"
-            :animation-loop-info="animationLoopInfo"
+            :loop-details="viewerLoopDetails"
+            :loop-details-open="loopDetailsOpen"
+            :loop-setting-target="loopSettingTarget"
             :fullscreen-available="viewerFullscreenAvailable"
             :background-reset-disabled="imageBusy || app.isApplyingBackgroundImage"
             :audio-creator-mode="audioCreatorMode"
@@ -4654,6 +4692,8 @@
             @request-navigation-back="handleNavigationBack"
             @request-navigation-exit="handleNavigationExit"
             @request-compact-menu-navigation="compactMenuPath = $event"
+            @request-loop-details="openLoopDetails"
+            @request-loop-setting="openLoopSetting"
             @request-fullscreen="toggleViewerFullscreen"
             @request-export-image="handleExportImage"
             @request-export-video="handleExportVideo"
@@ -4689,7 +4729,9 @@
             </div>
         </Transition>
 
-        <ViewerOverlayStack>
+        <ViewerOverlayStack ref="overlayStack">
+            <ViewerLoopOverlay v-if="loopDetailsOpen" ref="loopOverlay" :info="viewerLoopDetails" :summary="viewerLoopSummary"
+                @dismiss="dismissLoopDetails" @open-setting="openLoopSetting" />
             <ViewerPlaybackControls
                 v-if="showViewerPlayback"
                 :paused="threeCanvasRef?.playbackPaused"
@@ -4981,6 +5023,22 @@
     .ribbon-view--finishing-capture {
         --viewer-capture-button-height: var(--rivvon-button-height, 2.75rem);
         --viewer-bottom-inset: calc(env(safe-area-inset-bottom, 0px) + var(--viewer-capture-button-height) + 0.5rem);
+    }
+
+    .ribbon-view--loop-with-menu {
+        --viewer-overlay-stack-layer: 9;
+        --viewer-overlay-stack-width: calc(100% - 27rem);
+    }
+
+    /* On narrow screens the overlays and compact menu share the available height. */
+    @media (max-width: 60rem) {
+        .ribbon-view--loop-with-menu {
+            --viewer-loop-overlay-space: min(40dvh, 18rem);
+            --viewer-overlay-top-gap: 0px;
+            --viewer-overlay-stack-width: initial;
+            --viewer-overlay-stack-limit: var(--viewer-loop-overlay-space);
+            --viewer-compact-menu-offset: calc(var(--viewer-loop-overlay-space) + 0.5rem);
+        }
     }
 
     .viewer-captions {

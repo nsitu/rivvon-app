@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataArrayTexture, DataTexture, Texture, TextureLoader, HalfFloatType, LinearSRGBColorSpace, PerspectiveCamera, OrthographicCamera, Scene, UnsignedByteType } from 'three';
 import { BLEND_MODES } from '../../../../../packages/shared-types/src/blendModes.js';
 import { useSceneBackground } from './useSceneBackground.js';
+import { getSceneLoopPlan } from '../../modules/viewer/backgroundAnimation.js';
 import { setBackgroundImageAccessScope } from '../../services/backgroundImageCache.js';
 beforeEach(() => setBackgroundImageAccessScope(crypto.randomUUID()));
 
@@ -38,7 +39,7 @@ describe('background replacement transactions', () => {
         }
 
         const start = sample(0);
-        expect(app.backgroundSceneLoopDuration).toBe(12);
+        expect(getSceneLoopPlan(ctx).duration).toBe(12);
         expect(sample(3)).toEqual([-0.5, 3, -9, 0.15625]);
         expect(sample(12)).toEqual(start);
         expect(sample(15)).toEqual(sample(3));
@@ -496,7 +497,7 @@ describe.each(['webgl', 'webgpu'])('background renderer uniforms (%s)', (rendere
         const read = () => rendererType === 'webgl'
             ? [material.uniforms.uLayer.value, material.uniforms.uNextLayer.value, material.uniforms.uLayerBlend.value]
             : [material._layerUniform.value, material._nextLayerUniform.value, material._layerBlendUniform.value];
-        runtime.updateBackground({ timeSeconds: 10.5, deterministicBackground: true });
+        runtime.updateBackground({ timeSeconds: 3.5 / 30, deterministicBackground: true });
         expect(read()).toEqual([3, 0, 0.5]);
         app.backgroundAnimationSyncEnabled = false;
         app.backgroundCycleDuration = 24;

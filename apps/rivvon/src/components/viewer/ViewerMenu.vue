@@ -13,7 +13,6 @@
 import InputNumber from 'primevue/inputnumber';
     import ToggleSwitch from 'primevue/toggleswitch';
     import AnimationSettingsControls from './AnimationSettingsControls.vue';
-    import LoopDetails from './LoopDetails.vue';
     import AudioSettingsControls from './AudioSettingsControls.vue';
     import AboutPanel from './AboutPanel.vue';
     import GeometrySettingsControls from './GeometrySettingsControls.vue';
@@ -22,7 +21,8 @@ import InputNumber from 'primevue/inputnumber';
     import TransparencyMaskingControls from './TransparencyMaskingControls.vue';
     import ViewerSettingsControls from './ViewerSettingsControls.vue';
     import { EXPORT_LOGO_CORNER_OPTIONS } from '../../modules/viewer/exportLogoOverlay.js';
-    import { describeAutoLoop, getAutoLoopDuration, getLoopDetails } from '../../modules/viewer/loopReport.js';
+    import { formatLoopDuration } from '../../modules/viewer/loopReport.js';
+    import { MOTION_LOOP_SECTION, LOOP_SETTING_LINKS } from '../../modules/viewer/loopSettingsNavigation.js';
     import {
         EXPORT_ASPECT_RATIO_OPTIONS,
         getExportResolutionOptions,
@@ -192,7 +192,9 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         cameraMotionClosureDuration: { type: Number, default: 0 },
         technicalOverlay: { type: Boolean, default: false },
         compactMenuPath: { type: Array, default: null },
-        animationLoopInfo: { type: Object, default: null },
+        loopDetails: { type: Object, default: null },
+        loopDetailsOpen: Boolean,
+        loopSettingTarget: { type: Object, default: null },
         fullscreenAvailable: Boolean,
         backgroundResetDisabled: Boolean,
         audioCreatorMode: {
@@ -250,6 +252,8 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         'request-navigation-back',
         'request-navigation-exit',
         'request-compact-menu-navigation',
+        'request-loop-details',
+        'request-loop-setting',
         'request-fullscreen',
     ]);
 
@@ -938,18 +942,29 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     const compactSettingsSection = computed(() => (
         props.compactMenuPath?.[0] === 'Settings' ? props.compactMenuPath[1] : null
     ));
-    const animationLoopDuration = computed(() => getAutoLoopDuration(
-        props.animationLoopInfo, app.artworkMotionMode, app.viewerMotionLoopCount,
-    ));
-    const animationLoopSummary = computed(() => describeAutoLoop(
-        props.animationLoopInfo, app.artworkMotionMode, animationLoopDuration.value,
-    ));
-    const animationLoopDetails = computed(() => getLoopDetails(props.animationLoopInfo, app.artworkMotionMode));
+    const backgroundTimingLinks = computed(() => ['background-layers', 'background-flow'].map(key => ({
+        key, ...LOOP_SETTING_LINKS[key],
+        rate: props.loopDetails?.cycleDetails?.find(cycle => cycle.key === key)?.appliedRate,
+    })));
+
+    watch(() => props.loopSettingTarget, async request => {
+        if (!request) return;
+        await nextTick();
+        if (props.loopSettingTarget !== request || compactSettingsSection.value !== LOOP_SETTING_LINKS[request.key]?.section) return;
+        const content = toolsPanelContentRef.value;
+        const group = content?.querySelector(`[data-loop-setting="${request.key}"]`)
+            ?? content?.querySelector(`[data-loop-setting-fallback="${request.key}"]`);
+        if (!group) return;
+        const control = group.querySelector('input:not([disabled]), [role="slider"][tabindex="0"], [role="combobox"][tabindex="0"], button:not([disabled])');
+        group.scrollIntoView({ block: 'nearest' });
+        const focusTarget = control ?? group;
+        focusTarget.focus({ preventScroll: true });
+    }, { flush: 'post' });
     const geometry2dAvailable = computed(() => app.proceduralPathMode !== 'mobius'
         && (app.svgNodesAvailable || !app.proceduralPathMode));
     const toolSections = computed(() => [
         { label: 'Viewer', icon: '3d_rotation' },
-        { label: 'Animation', icon: 'animation' },
+        { label: MOTION_LOOP_SECTION, icon: 'animation' },
         { label: 'Background', icon: 'wallpaper' },
         { label: 'Audio', icon: 'equalizer' },
         { label: 'Texture', icon: 'texture' },
@@ -1026,6 +1041,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                 if (section) return [];
                 return [
                     ...toolSections.value.map(({ label, icon }) => compactMenuLink(label, [group, label], icon)),
+                    { label: 'View scene loop', icon: 'schedule', command: event => emit('request-loop-details', event) },
                     compactMenuAction({
                         label: 'Reset All', icon: 'restart_alt', disabled: props.backgroundResetDisabled,
                         command: () => emit('request-reset-settings'),
@@ -1115,10 +1131,30 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                             />
                         </div>
 
-                        <div v-show="showToolSection('Animation', 'Background')" class="tools-section-host">
+                        <div v-if="[MOTION_LOOP_SECTION, 'Background'].includes(compactSettingsSection)" class="tools-section-host loop-settings-nav">
+                            <Button type="button" variant="text" class="rivvon-tool-option"
+                                :aria-controls="props.loopDetailsOpen ? 'viewer-loop-details' : undefined"
+                                @click="emit('request-loop-details', $event)">
+                                <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+                                <span>View scene loop</span>
+                                <span v-if="props.loopDetails?.sceneLoopDuration" class="tools-slider-note">
+                                    {{ formatLoopDuration(props.loopDetails.sceneLoopDuration) }}
+                                </span>
+                            </Button>
+                            <template v-if="compactSettingsSection === MOTION_LOOP_SECTION">
+                                <Button v-for="link in backgroundTimingLinks" :key="link.key" type="button" variant="link" class="loop-settings-shortcut"
+                                    @click="emit('request-loop-setting', link.key)">
+                                    <span>{{ link.label }}</span>
+                                    <span v-if="link.rate" class="tools-slider-note">{{ link.rate }} applied</span>
+                                </Button>
+                            </template>
+                        </div>
+
+                        <div v-show="showToolSection(MOTION_LOOP_SECTION, 'Background')" class="tools-section-host">
                             <AnimationSettingsControls
                                 :section="compactSettingsSection"
                                 @request-viewer-control-mode-change="emit('request-viewer-control-mode-change', $event)"
+                                @request-loop-details="emit('request-loop-details', $event)"
                             />
                         </div>
 
@@ -1266,7 +1302,8 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                             <LightingSettingsControls />
                         </div>
 
-                        <div v-show="showToolSection('Camera')" class="tools-section-host">
+                        <div v-show="showToolSection('Camera')" class="tools-section-host"
+                            :data-loop-setting="app.artworkMotionMode === 'cinematic' ? 'camera' : undefined">
                             <CinematicCameraControls
                                 :cinematic-playing="props.cinematicPlaying"
                                 :cinematic-roi-count="props.cinematicRoiCount"
@@ -1276,7 +1313,8 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                             />
                         </div>
 
-                        <div v-show="showToolSection('Camera')" class="tools-section-host">
+                        <div v-show="showToolSection('Camera')" class="tools-section-host"
+                            :data-loop-setting="app.artworkMotionMode === 'recordedOrbit' ? 'camera' : undefined">
                             <CameraMotionControls
                                 :recording="props.cameraMotionRecording"
                                 :playing="props.cameraMotionPlaying"
@@ -1305,13 +1343,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                             <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>
                             <span>Reset {{ compactSettingsSection }}</span>
                         </Button>
-                        <footer v-if="['Animation', 'Background'].includes(compactSettingsSection) && animationLoopInfo" class="animation-loop-footer">
-                            <LoopDetails
-                                :info="animationLoopDetails"
-                                :summary="animationLoopSummary"
-                                :expected-duration="animationLoopDuration"
-                            />
-                        </footer>
                     </div>
                 </Teleport>
             </ScrollPanel>
@@ -1339,14 +1370,16 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
 </template>
 
 <style scoped>
-    .animation-loop-footer {
-        --p-accordion-header-background: transparent;
-        --p-accordion-header-active-background: transparent;
-        --p-accordion-header-hover-background: var(--rivvon-chrome-button-hover-background);
-        --p-accordion-header-active-hover-background: var(--rivvon-chrome-button-hover-background);
-        --p-accordion-content-background: transparent;
-        margin-block-start: 0.5rem;
-        border-block-start: 1px solid var(--rivvon-panel-divider-color);
+    .loop-settings-nav {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        margin-block-end: 0.5rem;
+    }
+
+    .loop-settings-shortcut {
+        justify-content: space-between;
+        text-align: start;
     }
 
     .compact-camera-settings {

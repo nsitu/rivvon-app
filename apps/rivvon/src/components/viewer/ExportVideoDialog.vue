@@ -963,8 +963,8 @@ import { createClipTimingPlan, getVideoLoopPeriod, getSceneClipPlaybackMode } fr
                                 :disabled="isEncoding" aria-describedby="export-background-interpolation-help" class="w-full" />
                             <div id="export-background-interpolation-help" class="field-description">
                                 {{ backgroundInterpolation === 'rife'
-                                    ? 'Generates intermediate background frames during export. Can reduce ghosting and takes substantially longer. Processing is limited to 1280 pixels before resizing to the texture size.'
-                                    : 'Blends neighboring background layers, matching the scene preview.' }}
+                                    ? 'Uses original layers when they land on an export frame. RIFE generates intermediate frames, which can reduce ghosting and takes longer. Interpolated frames are processed at up to 1280 pixels before resizing.'
+                                    : 'Blends neighboring layers when an export frame falls between them, matching the scene preview.' }}
                             </div>
                         </div>
 

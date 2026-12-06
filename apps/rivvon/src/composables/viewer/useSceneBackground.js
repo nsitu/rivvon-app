@@ -788,9 +788,10 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
   });
   const plan = renderOptions.backgroundLoopPlan ?? getSceneLoopPlan(ctx, { duration: renderOptions.backgroundLoopDuration });
   const sceneLoopDuration = plan.duration;
-  if (!renderOptions.deterministicBackground) ctx.app.backgroundSceneLoopDuration = sceneLoopDuration;
-  const naturalDuration = getBackgroundNaturalCycleDuration(layerCount, tileManager?.variant, tileManager?.getFps?.());
-  ctx.app.backgroundNaturalCycleDuration = naturalDuration;
+  if (!renderOptions.deterministicBackground) {
+    ctx.app.backgroundLayerSourceFps = plan.layerSourceFps;
+    ctx.app.backgroundNaturalCycleDuration = getBackgroundNaturalCycleDuration(layerCount, tileManager?.variant, plan.layerSourceFps);
+  }
   const duration = sceneLoopDuration / (plan.layerRepeats || 1);
   const animationEnabled = !!ctx.app.animatedBackgroundEnabled && ctx.app.textureAnimationEnabled !== false;
   const progress = ctx.backgroundLayerTimeline.getProgress(timeSeconds, duration, {

@@ -94,7 +94,11 @@ export function createBackgroundExportInterpolation({
             const blend = Math.max(0, Math.min(1, frame.layerBlend));
             const atStart = blend < ENDPOINT_EPSILON || frame.currentLayer === frame.nextLayer;
             const atEnd = 1 - blend < ENDPOINT_EPSILON;
-            const layers = atStart ? [frame.currentLayer] : atEnd ? [frame.nextLayer] : [frame.currentLayer, frame.nextLayer];
+            if (atStart || atEnd) {
+                const layer = atStart ? frame.currentLayer : frame.nextLayer;
+                return { ...frame, currentLayer: layer, nextLayer: layer, layerBlend: 0 };
+            }
+            const layers = [frame.currentLayer, frame.nextLayer];
             const tileIndices = [...new Set([
                 frame.currentSample.tileIndex,
                 ...(frame.flowActive ? [frame.nextSample.tileIndex] : []),
@@ -113,24 +117,21 @@ export function createBackgroundExportInterpolation({
                 checkActive();
                 const job = await getJob(tileIndex);
                 const first = await getLayer(job, layers[0]);
-                let result = first;
-                if (layers.length === 2) {
-                    const second = await getLayer(job, layers[1]);
-                    if (!interpolator) {
-                        onStatus?.('Loading background motion interpolation…');
-                        interpolator = await createInterpolator();
-                        await interpolator.init();
-                        checkActive();
-                        if (!interpolator.supportsExplicitTimestep()) {
-                            throw new Error('The background interpolation model must support arbitrary timesteps.');
-                        }
-                    }
-                    onStatus?.(`Interpolating background (${interpolator.activeExecutionProvider || 'RIFE'})…`);
-                    result = await interpolator.interpolateImageData(first, second, blend);
-                    // Let cancel input run even when WASM completes on the UI thread.
-                    await new Promise(resolve => setTimeout(resolve, 0));
+                const second = await getLayer(job, layers[1]);
+                if (!interpolator) {
+                    onStatus?.('Loading background motion interpolation…');
+                    interpolator = await createInterpolator();
+                    await interpolator.init();
                     checkActive();
+                    if (!interpolator.supportsExplicitTimestep()) {
+                        throw new Error('The background interpolation model must support arbitrary timesteps.');
+                    }
                 }
+                onStatus?.(`Interpolating background (${interpolator.activeExecutionProvider || 'RIFE'})…`);
+                const result = await interpolator.interpolateImageData(first, second, blend);
+                // Let cancel input run even when WASM completes on the UI thread.
+                await new Promise(resolve => setTimeout(resolve, 0));
+                checkActive();
                 const source = tileIndex === frame.currentSample.tileIndex ? frame.currentTexture : frame.nextTexture;
                 outputs.set(tileIndex, upload(slot, result, source));
             }

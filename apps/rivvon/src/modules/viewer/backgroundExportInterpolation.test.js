@@ -59,12 +59,16 @@ describe('background export interpolation', () => {
         expect(interpolator.reset).toHaveBeenCalledOnce();
     });
 
-    it('copies exact endpoints without loading the model, including numerical near-endpoints and static layers', async () => {
-        const { service, frame, createInterpolator, decoder } = fixture();
-        for (const overrides of [{ layerBlend: 0 }, { layerBlend: 1e-9 }, { layerBlend: 1 - 1e-9 },
-            { currentLayer: 2, nextLayer: 2, layerBlend: 0.5 }]) await service.prepareFrame(frame(overrides));
+    it('retains original textures for exact endpoints, including numerical near-endpoints and static layers', async () => {
+        const { service, frame, createInterpolator, createDecoder, source } = fixture();
+        for (const [layer, overrides] of [[0, { layerBlend: 0 }], [0, { layerBlend: 1e-9 }], [1, { layerBlend: 1 - 1e-9 }],
+            [2, { currentLayer: 2, nextLayer: 2, layerBlend: 0.5 }]]) {
+            const result = await service.prepareFrame(frame(overrides));
+            expect(result.currentTexture).toBe(source);
+            expect(result).toMatchObject({ currentLayer: layer, nextLayer: layer, layerBlend: 0 });
+        }
         expect(createInterpolator).not.toHaveBeenCalled();
-        expect(decoder.decodeLayer.mock.calls.map(([, layer]) => layer)).toEqual([0, 1, 2]);
+        expect(createDecoder).not.toHaveBeenCalled();
         await service.dispose();
     });
 

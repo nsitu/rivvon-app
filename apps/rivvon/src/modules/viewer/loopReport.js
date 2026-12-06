@@ -29,18 +29,22 @@ export function getLoopDetails(info, motionMode, plan = getReportedSceneLoopPlan
     if (!plan) return info;
     const rateScale = plan.duration / encodedDuration;
     const cycles = [...(info?.cycleDetails ?? [])];
-    function addCycle(key, label, repeats, detail) {
+    function addCycle(key, label, repeats, detail, appliedRate) {
         if (repeats < 1) return;
         cycles.push({
-            key, label, detail, active: true, duration: encodedDuration / repeats,
+            key, label, detail, appliedRate, active: true, duration: encodedDuration / repeats,
             implication: repeats === 1 ? 'Completes once per scene loop.' : `Completes ${repeats} times per scene loop.`,
         });
     }
+    const appliedFlowRate = `${(plan.flowSpeed * rateScale).toFixed(2)} tiles/s`;
     addCycle('background-flow', 'Background Flow', plan.flowRepeats,
-        `Target ${plan.flowTargetSpeed.toFixed(2)} tiles/s. Applied ${(plan.flowSpeed * rateScale).toFixed(2)} tiles/s across the full tile sequence.`);
-    addCycle('background-layers', 'Background Layers', plan.layerRepeats,
-        plan.layerTarget > 0 ? `Target period ${formatLoopDuration(plan.layerTarget)}. Applied period ${formatLoopDuration(encodedDuration / plan.layerRepeats)}.`
-            : 'Layer cycling follows the scene loop.');
+        `Target ${plan.flowTargetSpeed.toFixed(2)} tiles/s. Applied ${appliedFlowRate} across the full tile sequence.`, appliedFlowRate);
+    if (plan.layerRepeats > 0) {
+        const targetFps = plan.layerSteps / plan.layerTarget;
+        const appliedLayerRate = `${(plan.layerSteps * plan.layerRepeats / encodedDuration).toFixed(2)} fps`;
+        addCycle('background-layers', 'Background Layers', plan.layerRepeats,
+            `Source ${plan.layerSourceFps} fps. Target ${targetFps.toFixed(2)} fps. Applied ${appliedLayerRate}.`, appliedLayerRate);
+    }
     addCycle('background-clip', 'Background Video', plan.clip?.repetitions ?? 0,
         plan.clip?.pendingJoinCheck
             ? `Estimated playback at ${plan.clip.rate.toFixed(3)}× before export checks the clip’s join.`

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBackgroundLayerTimeline, getBackgroundLayerFrame, getBackgroundSceneLoopDuration, getSceneLoopPlan } from './backgroundAnimation.js';
+import { getLoopDetails } from './loopReport.js';
 
 const frame = (progress, variant = 'waves', reversed = false, layerCount = 4) =>
     getBackgroundLayerFrame({ progress, variant, reversed, layerCount });
@@ -66,6 +67,27 @@ describe('background scene synchronization', () => {
     const context = () => ({ app: { undulationEnabled: true }, tileManager: {
         value: { getSeamlessLoopDuration: () => 12 },
     } });
+    it.each([['waves', 4, 30, 90], ['planes', 6, 24, 29]])(
+        'fits whole %s cycles near the source rate for existing synchronized scenes', (variant, layerCount, fps, repeats) => {
+            const ctx = context();
+            Object.assign(ctx.app, {
+                animatedBackgroundEnabled: true, backgroundCycleDurationMode: 'custom', backgroundAnimationSyncEnabled: true,
+            });
+            Object.assign(ctx.tileManager.value, { variant, getLayerCount: () => layerCount, getFps: () => fps });
+            expect(getSceneLoopPlan(ctx)).toMatchObject({ duration: 12, layerSourceFps: fps, layerRepeats: repeats });
+        },
+    );
+
+    it('reports requested and encoded rates after fitting whole cycles', () => {
+        const ctx = context();
+        Object.assign(ctx.app, { animatedBackgroundEnabled: true, backgroundLayerTargetFps: 15 });
+        Object.assign(ctx.tileManager.value, { variant: 'planes', getLayerCount: () => 6, getFps: () => 24 });
+        const plan = getSceneLoopPlan(ctx);
+        expect(plan).toMatchObject({ layerSteps: 10, layerRepeats: 18 });
+        const cycle = getLoopDetails({}, 'none', plan, 12.1).cycleDetails.find(entry => entry.key === 'background-layers');
+        expect(cycle.detail).toBe('Source 24 fps. Target 15.00 fps. Applied 14.88 fps.');
+        expect(cycle.implication).toBe('Completes 18 times per scene loop.');
+    });
     it('uses the common material loop, extending it only for slower artwork motion', () => {
         const ctx = context();
         expect(getBackgroundSceneLoopDuration(ctx)).toBe(12);

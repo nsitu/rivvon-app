@@ -1,5 +1,5 @@
 <script setup>
-    import { ref } from 'vue';
+    import { nextTick, ref } from 'vue';
     import { useResizeObserver } from '@vueuse/core';
     import ScrollPanel from 'primevue/scrollpanel';
 
@@ -11,6 +11,15 @@
         contentHeight.value = content.value?.offsetHeight ?? 0;
         scrollPanel.value?.refresh();
     });
+
+    async function scrollToStart() {
+        contentHeight.value = content.value?.offsetHeight ?? 0;
+        await nextTick();
+        scrollPanel.value?.refresh();
+        scrollPanel.value?.scrollTop(0);
+    }
+
+    defineExpose({ scrollToStart });
 </script>
 
 <template>
@@ -30,13 +39,14 @@
 
 <style scoped>
     .viewer-overlay-stack {
-        --viewer-overlay-top: calc(var(--viewer-header-chrome-height) + 0.75rem);
+        --viewer-overlay-top: calc(var(--viewer-header-chrome-height) + var(--viewer-overlay-top-gap, 0.75rem));
         --viewer-overlay-margin: 1rem;
         position: absolute;
         inset-block: var(--viewer-overlay-top) calc(var(--viewer-bottom-inset, 0px) + 0.5rem);
         inset-inline-start: var(--viewer-overlay-margin);
-        z-index: 5;
-        inline-size: min(32rem, calc(100% - 2 * var(--viewer-overlay-margin)));
+        z-index: var(--viewer-overlay-stack-layer, 5);
+        inline-size: min(32rem, var(--viewer-overlay-stack-width, calc(100% - 2 * var(--viewer-overlay-margin))));
+        max-block-size: var(--viewer-overlay-stack-limit, none);
         min-height: 0;
         display: flex;
         flex-direction: column;
@@ -45,6 +55,7 @@
 
     .viewer-overlay-scroll {
         flex: 0 1 auto;
+        min-block-size: 0;
     }
 
     .viewer-overlay-content {

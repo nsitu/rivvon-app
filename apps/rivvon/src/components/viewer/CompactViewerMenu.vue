@@ -84,7 +84,7 @@
                     variant="text"
                     class="rivvon-tool-option"
                     :disabled="item.disabled"
-                    @click="item.command()"
+                    @click="item.command($event)"
                 >
                     <span
                         class="material-symbols-outlined compact-viewer-menu-icon"
@@ -106,11 +106,11 @@
     .compact-viewer-menu {
         --rivvon-chrome-action-font-size: 1rem;
         position: absolute;
-        inset-block-start: var(--viewer-header-chrome-height);
+        inset-block-start: calc(var(--viewer-header-chrome-height) + var(--viewer-compact-menu-offset, 0px));
         inset-inline-end: 0;
         z-index: 9;
         inline-size: min(25rem, calc(100% - 1rem));
-        max-block-size: calc(100% - var(--viewer-header-chrome-height) - env(safe-area-inset-bottom, 0px) - 1rem);
+        max-block-size: calc(100% - var(--viewer-header-chrome-height) - var(--viewer-compact-menu-offset, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
         min-block-size: 0;
         display: flex;
         flex-direction: column;

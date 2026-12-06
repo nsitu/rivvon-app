@@ -73,6 +73,7 @@ import {
 import {
   DEFAULT_BACKGROUND_CYCLE_DURATION,
   normalizeBackgroundCycleDuration,
+  normalizeBackgroundLayerTargetFps,
 } from "../modules/viewer/backgroundAnimation.js";
 import {
   DEFAULT_BACKGROUND_TEXTURE,
@@ -801,6 +802,7 @@ function getToolbarSettingsDefaults() {
         backgroundCycleDurationMode: ARTWORK_DEFAULTS.backgroundCycleDurationMode,
         backgroundAnimationSyncEnabled: true,
         backgroundCycleDuration: DEFAULT_BACKGROUND_CYCLE_DURATION,
+        backgroundLayerTargetFps: ARTWORK_DEFAULTS.backgroundLayerTargetFps,
         backgroundLayerIndex: DEFAULT_BACKGROUND_LAYER_INDEX,
         backgroundFlipVertical: false,
         backgroundFlipHorizontal: false,
@@ -1119,9 +1121,10 @@ export const useViewerStore = defineStore("viewer", {
       backgroundCycleDuration: normalizeBackgroundCycleDuration(
         readViewerPreferences().backgroundCycleDuration ?? DEFAULT_BACKGROUND_CYCLE_DURATION,
       ),
+      backgroundLayerTargetFps: normalizeBackgroundLayerTargetFps(readViewerPreferences().backgroundLayerTargetFps),
       // Runtime metadata for the currently loaded background and scene.
       backgroundNaturalCycleDuration: 0,
-      backgroundSceneLoopDuration: 3,
+      backgroundLayerSourceFps: 30,
       backgroundLayerCount: 1,
       backgroundFlipVertical: normalizeViewerBooleanPreference(
         readViewerPreferences().backgroundFlipVertical,
@@ -1728,6 +1731,11 @@ export const useViewerStore = defineStore("viewer", {
       return this.backgroundCycleDuration;
     },
 
+    setBackgroundLayerTargetFps(fps) {
+      this.backgroundLayerTargetFps = normalizeBackgroundLayerTargetFps(fps);
+      writeViewerPreferences({ backgroundLayerTargetFps: this.backgroundLayerTargetFps });
+    },
+
     setBackgroundLayerCount(count) {
       const parsed = Math.floor(Number(count));
       this.backgroundLayerCount = Number.isFinite(parsed)
@@ -2160,6 +2168,7 @@ export const useViewerStore = defineStore("viewer", {
         backgroundCycleDurationMode: this.backgroundCycleDurationMode,
         backgroundAnimationSyncEnabled: this.backgroundAnimationSyncEnabled,
         backgroundCycleDuration: this.backgroundCycleDuration,
+        backgroundLayerTargetFps: this.backgroundLayerTargetFps,
         backgroundLayerIndex: this.backgroundLayerIndex,
         backgroundFlipVertical: this.backgroundFlipVertical,
         backgroundFlipHorizontal: this.backgroundFlipHorizontal,
@@ -2333,6 +2342,7 @@ sphericalProjectionVerticalWrapAuto:
         this.backgroundCycleDurationMode !== original.backgroundCycleDurationMode ||
         this.backgroundAnimationSyncEnabled !== original.backgroundAnimationSyncEnabled ||
         this.backgroundCycleDuration !== original.backgroundCycleDuration ||
+        this.backgroundLayerTargetFps !== original.backgroundLayerTargetFps ||
         this.backgroundLayerIndex !== original.backgroundLayerIndex ||
         this.backgroundFlipVertical !== original.backgroundFlipVertical ||
         this.backgroundFlipHorizontal !== original.backgroundFlipHorizontal ||
