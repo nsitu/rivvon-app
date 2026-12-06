@@ -12,14 +12,14 @@ vi.mock('../../modules/viewer/videoExportAudio.js', async importOriginal => ({
 }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
-function fixture() {
+function fixture(loopDuration = 3) {
     const camera = new PerspectiveCamera(40, 2, 0.1, 100); camera.position.set(1,2,3);
     let pixelRatio = 2;
     const renderer = { domElement:{ width:800,height:400 },getPixelRatio:() => pixelRatio,
         setPixelRatio:vi.fn(value => { pixelRatio = value; }),
         setSize:vi.fn((width, height) => { renderer.domElement.width = width * pixelRatio; renderer.domElement.height = height * pixelRatio; }) };
     const ctx = { renderer:{ value:renderer },scene:{ value:{} },camera:{ value:camera },
-        app:{},tileManager:{ value:{ resetAnimationState:vi.fn(),tickDeterministic:vi.fn() } },tileManagers:{ value:[] },
+        app:{},tileManager:{ value:{ getSeamlessLoopDuration: () => loopDuration, resetAnimationState:vi.fn(),tickDeterministic:vi.fn() } },tileManagers:{ value:[] },
         controls:{ value:{ target:new Vector3(),enabled:false,update:vi.fn() } },ribbonSeries:{ value:null },
         audio:{ setBlocked:vi.fn() },cinematicCamera:{ hasROIs:{ value:false } } };
     const deps = { renderScene:vi.fn(),pauseRenderLoop:vi.fn(),resumeRenderLoop:vi.fn(),restoreLightingPreview:vi.fn() };
@@ -29,7 +29,7 @@ function fixture() {
 }
 describe('scene video export timing and restoration', () => {
     it.each([false, true])('uses the soundtrack timeline for zoom (preflight: %s)', async measurementOnly => {
-        const { ctx, deps, writer, exporter } = fixture();
+        const { ctx, deps, writer, exporter } = fixture(4);
         const track = { id: 'track', playback_url: '/track.m4a' };
         ctx.audio.state = { track };
         const preparedDuration = measurementOnly ? 2 : 4;
@@ -81,7 +81,7 @@ describe('scene video export timing and restoration', () => {
     });
 
     it('draws the logo after the scene and before encoding each frame, then disposes the pass', async () => {
-        const { ctx, deps, writer, exporter } = fixture();
+        const { ctx, deps, writer, exporter } = fixture(1);
         const events = [];
         const logoPass = { render: vi.fn(() => events.push('logo')), dispose: vi.fn() };
         createExportLogoPass.mockResolvedValueOnce(logoPass);
@@ -111,7 +111,7 @@ describe('scene video export timing and restoration', () => {
         deps.beginBackgroundMediaExport = vi.fn(async () => ({ prepareFrame, dispose: vi.fn() }));
         const onEncodingReady = vi.fn();
         await exporter.exportVideo({ duration: 120, fps: 2, measurementOnly: true, bitrateMode: 'variable', bitrate: 17_000_000, onEncodingReady });
-        expect(deps.beginBackgroundMediaExport).toHaveBeenCalledWith(expect.objectContaining({ targetDuration: 120 }));
+        expect(deps.beginBackgroundMediaExport).toHaveBeenCalledWith(expect.objectContaining({ targetDuration: 3, fps: 2 }));
         expect(writer.add).toHaveBeenCalledTimes(4);
         expect(prepareFrame.mock.calls.map(([t]) => t)).toEqual([0, 0.5, 1, 1.5]);
         expect(createCanvasVideoExport).toHaveBeenCalledWith(ctx.renderer.value.domElement,
@@ -192,7 +192,7 @@ describe('scene video export timing and restoration', () => {
         expect(createCanvasVideoExport).not.toHaveBeenCalled();
     });
     it('awaits generated background pixels at each synthetic timestamp, then restores preview and disposes on success', async () => {
-        const { deps, writer, exporter } = fixture();
+        const { deps, writer, exporter } = fixture(2 / 30);
         const events = [];
         const interpolation = {
             prepareFrame: vi.fn(async options => {
@@ -263,8 +263,8 @@ describe('scene video export timing and restoration', () => {
     });
 
     it.each([[1920, 1080], [2160, 2160]])('passes the actual %i × %i video dimensions to lighting and restores it before resuming', async (width, height) => {
-        const { deps, exporter } = fixture();
-        await exporter.exportVideo({ width, height, fps: 30, duration: 2 / 30 });
+        const { deps, exporter } = fixture(2 / 30);
+        await exporter.exportVideo({ width, height, fps: 30 });
         expect(deps.renderScene).toHaveBeenCalledTimes(2);
         for (const [options] of deps.renderScene.mock.calls) {
             expect(options).toMatchObject({ blurMode: 'export', width, height });
@@ -311,6 +311,16 @@ describe('scene video export timing and restoration', () => {
         expect(writer.add.mock.calls[9][0]).toBe(4.5);
     });
 
+    it('uses the duration hint to select repeated whole cycles and keeps clock hands fixed in the export', async () => {
+        const { ctx, writer, exporter } = fixture(1.01);
+        ctx.app.proceduralPathMode = 'clock';
+        const updateProcedural = vi.fn();
+        ctx.ribbonSeries.value = { updateProcedural, update: vi.fn() };
+        await exporter.exportVideo({ fps: 2, targetDuration: 3.2 });
+        expect(writer.add.mock.calls.map(([time]) => time)).toEqual([0, 0.5, 1, 1.5, 2, 2.5]);
+        expect(updateProcedural.mock.calls).toEqual(Array.from({ length: 6 }, () => [0, 1.01]));
+    });
+
     it.each([
         [{ loopCount: 2 }, 14, 2],
         [{ duration: 0.21 }, 7, 1],
@@ -347,7 +357,7 @@ describe('scene video export timing and restoration', () => {
     });
     it.each(['ffmpeg', 'webcodecs'])('includes frame metrics and elapsed time in %s encoder statuses', async (encodingMethod) => {
         vi.stubGlobal('VideoEncoder', class {});
-        const { writer, exporter } = fixture(), onStatus = vi.fn();
+        const { writer, exporter } = fixture(1 / 30), onStatus = vi.fn();
         createCanvasVideoExport.mockImplementationOnce(async (_canvas, options) => {
             options.onStatus('Loading encoder…');
             writer.add.mockImplementationOnce(() => options.onStatus('Encoding SDR frames 1–1…'));
@@ -364,12 +374,14 @@ describe('scene video export timing and restoration', () => {
         expect(statuses.some(value => value.startsWith('Verifying video… · 95% · Frames 1/1'))).toBe(true);
         expect(statuses.at(-1)).toMatch(/^Export complete\. · 100% · Frames 1\/1/);
     });
-    it('renders a fractional duration with the existing ceil frame count, with no duplicate endpoint', async () => {
+    it('rounds a fractional scene cycle to frames without adding a duplicate endpoint', async () => {
         vi.stubGlobal('VideoEncoder',undefined); // MP4 no longer relies on WebCodecs.
-        const { ctx,deps,writer,exporter } = fixture(), progress = vi.fn();
+        const { ctx,deps,writer,exporter } = fixture(0.101), progress = vi.fn();
         await exporter.exportVideo({ width:320,height:240,fps:30,duration:0.101,onProgress:progress });
         expect(writer.add.mock.calls).toEqual([[0,1/30],[1/30,1/30],[2/30,1/30],[3/30,1/30]]);
-        expect(ctx.tileManager.value.tickDeterministic.mock.calls).toEqual([[0],[1/30],[1/30],[1/30]]);
+        const deltas = ctx.tileManager.value.tickDeterministic.mock.calls;
+        expect(deltas[0]).toEqual([0]);
+        deltas.slice(1).forEach(([delta]) => expect(delta).toBeCloseTo(0.101 / 4));
         expect(createCanvasVideoExport).toHaveBeenCalledWith(ctx.renderer.value.domElement,expect.objectContaining({ width:320,height:240,format:'mp4' }));
         expect(progress.mock.calls.at(-1)).toEqual([1]);
         expect(writer.dispose).toHaveBeenCalledOnce(); expect(deps.resumeRenderLoop).toHaveBeenCalledOnce();

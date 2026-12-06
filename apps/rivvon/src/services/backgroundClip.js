@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Input, ALL_FORMATS, UrlSource, CanvasSink } from 'mediabunny';
 import { getClipInputFormats } from '../../../../packages/shared-types/src/clipAsset.js';
 import { fetchClip, clipAssetUrl } from './clipService.js';
-import { createClipTimingPlan, getClipLocalTime } from '../modules/viewer/clipTiming.js';
+import { isGeneratedBackgroundClip } from './backgroundLoopStorage.js';
+import { chooseClipExportTiming, createClipTimingPlan, getClipExportSample, getClipLocalTime } from '../modules/viewer/clipTiming.js';
 
 const consumers = new Set();
 let accessScope = '';
@@ -166,35 +167,79 @@ export async function acquireBackgroundClip(source, { presetId = '', maxTextureS
             });
             drawVideo();
         }
-        async function beginExport({ targetDuration, playbackMode, signal } = {}) {
+        async function beginExport({ targetDuration, playbackMode, fps, signal } = {}) {
             if (disposed) throw new Error('Background clip is unavailable');
             if (exporting) throw new Error('A background clip capture is already in progress');
-            const plan = createClipTimingPlan(clip.duration, targetDuration, playbackMode);
             const savedTime = video.currentTime, wasPaused = video.paused;
             const savedCanvas = document.createElement('canvas'); savedCanvas.width = canvas.width; savedCanvas.height = canvas.height;
             savedCanvas.getContext('2d').drawImage(canvas, 0, 0);
             exporting = true; video.pause(); stopDecodedPlayback();
             let decoder;
-            try { decoder = await openDecoder(signal); }
-            catch (error) { exporting = false; throw error; }
             let ended = false;
-            return { plan,
-                async prepareFrame(time) {
+            function dispose() {
+                if (ended) return;
+                ended = true; decoder?.dispose(); exporting = false;
+                if (!disposed) {
+                    context.drawImage(savedCanvas, 0, 0); texture.needsUpdate = true;
+                    if (!decodedPlayback) {
+                        video.currentTime = savedTime; lastFrame = -1; frameAvailable = true;
+                        if (!wasPaused && !blocked && !document.hidden) video.play().catch(() => {});
+                    }
+                }
+                savedCanvas.width = savedCanvas.height = 1;
+            }
+            async function readFrame(time) {
+                signal?.throwIfAborted();
+                if (disposed) throw new Error('Background clip access changed during export');
+                const frame = await decoder.sink.getCanvas(clip.firstTimestamp + time);
+                signal?.throwIfAborted();
+                if (disposed) throw new Error('Background clip access changed during export');
+                return frame?.canvas;
+            }
+            async function getFrame(time) {
+                const frame = await readFrame(time);
+                if (!frame) throw new Error('Could not decode the requested background frame');
+                return frame;
+            }
+            let plan;
+            try {
+                decoder = await openDecoder(signal);
+                plan = createClipTimingPlan(clip.duration, targetDuration, playbackMode);
+                if (fps) {
+                    const knownLoop = await isGeneratedBackgroundClip(source.id).catch(() => false);
                     signal?.throwIfAborted();
                     if (disposed) throw new Error('Background clip access changed during export');
-                    const frame = await decoder.sink.getCanvas(clip.firstTimestamp + getClipLocalTime(time, plan));
-                    signal?.throwIfAborted();
-                    if (!frame) throw new Error('Could not decode the requested background frame');
-                    context.drawImage(frame.canvas, 0, 0); texture.needsUpdate = true;
-                },
-                dispose() {
-                    if (ended) return; ended = true; decoder.dispose(); exporting = false;
-                    if (!disposed) {
-                        context.drawImage(savedCanvas, 0, 0); texture.needsUpdate = true;
-                        if (!decodedPlayback) { video.currentTime = savedTime; lastFrame = -1; frameAvailable = true; if (!wasPaused && !blocked && !document.hidden) video.play().catch(() => {}); }
+                    const thumbnail = document.createElement('canvas');
+                    thumbnail.width = thumbnail.height = 32;
+                    const thumbnailContext = thumbnail.getContext('2d', { willReadFrequently: true, alpha: false });
+                    plan = await chooseClipExportTiming({
+                        sourceDuration: clip.duration, sourceFps: clip.fps, targetDuration, mode: playbackMode, fps, knownLoop,
+                        readFrame: async time => {
+                            if (!thumbnailContext) return null;
+                            const frame = await readFrame(time);
+                            if (!frame) return null;
+                            thumbnailContext.drawImage(frame, 0, 0, thumbnail.width, thumbnail.height);
+                            return thumbnailContext.getImageData(0, 0, thumbnail.width, thumbnail.height).data;
+                        },
+                    });
+                }
+            } catch (error) { dispose(); throw error; }
+            return { plan,
+                async prepareFrame(time) {
+                    const { tailTime, headTime, blend } = plan.overlap ? getClipExportSample(time, plan)
+                        : { tailTime: getClipLocalTime(time, plan), blend: 0 };
+                    context.drawImage(await getFrame(tailTime), 0, 0);
+                    if (blend > 0) {
+                        const head = await getFrame(headTime);
+                        context.save();
+                        try {
+                            context.globalAlpha = blend;
+                            context.drawImage(head, 0, 0);
+                        } finally { context.restore(); }
                     }
-                    savedCanvas.width = savedCanvas.height = 1;
+                    texture.needsUpdate = true;
                 },
+                dispose,
             };
         }
         return { ...consumer, texture, duration: clip.duration, update, beginExport,

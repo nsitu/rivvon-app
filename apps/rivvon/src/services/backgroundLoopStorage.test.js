@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import { closeBackgroundLoopDatabase, saveBackgroundLoopJob, saveBackgroundLoopPart, getBackgroundLoopPart,
-    listBackgroundLoopJobs, discardBackgroundLoop, getBackgroundLoopBlob, deleteBackgroundLoopParts } from './backgroundLoopStorage.js';
+    listBackgroundLoopJobs, discardBackgroundLoop, getBackgroundLoopBlob, deleteBackgroundLoopParts,
+    isGeneratedBackgroundClip } from './backgroundLoopStorage.js';
 
 beforeEach(async () => {
     await closeBackgroundLoopDatabase();
@@ -11,6 +12,13 @@ beforeEach(async () => {
 afterEach(async () => { await closeBackgroundLoopDatabase(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('background-loop work files', () => {
+    it('recognizes exact clip IDs from completed local background loop jobs', async () => {
+        await saveBackgroundLoopJob({ id: 'complete', status: 'complete', savedClip: { id: 'clip-1' } });
+        await saveBackgroundLoopJob({ id: 'pending', status: 'sampling', savedClip: { id: 'clip-2' } });
+        expect(await isGeneratedBackgroundClip('clip-1')).toBe(true);
+        expect(await isGeneratedBackgroundClip('clip-2')).toBe(false);
+        expect(await isGeneratedBackgroundClip('uploaded-clip')).toBe(false);
+    });
     it('stores batches separately, assembles ordered Blob handles and isolates jobs', async () => {
         await saveBackgroundLoopJob({ id: 'a', status: 'complete', outputParts: 2 });
         await saveBackgroundLoopJob({ id: 'b', status: 'sampling' });

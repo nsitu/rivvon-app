@@ -2,7 +2,7 @@
 // Scene export: PNG, legacy WebM, and frame-accurate SDR MP4 / WebCodecs WebM.
 
 import { Quaternion, Vector3 } from 'three';
-import { getClipExportPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
+import { getVideoLoopPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
 import { getVideoRenderFrameCount } from '../../modules/viewer/videoBitrateEstimate.js';
 import { createCanvasVideoExport } from '../../modules/viewer/canvasVideoExport.js';
 import { createExportAudioEnvelope, prepareVideoExportAudio } from '../../modules/viewer/videoExportAudio.js';
@@ -16,7 +16,6 @@ import {
     DEFAULT_SEAMLESS_LOOP_COUNT,
     getLoopAlignedJoinOffsetDegrees,
     getSeamlessLoopDuration as getSharedSeamlessLoopDuration,
-    normalizeSeamlessLoopCount,
 } from '../../modules/viewer/seamlessLoop.js';
 
 const EXPORT_CIRCULAR_TURN_RADIANS = Math.PI * 2;
@@ -57,6 +56,7 @@ export function useSceneExport(ctx, deps = {}) {
             ctx.tileManager.value,
             (ctx.app.proceduralPathMode !== 'mobius' && ctx.app.undulationEnabled),
             3.0,
+            ctx.tileManagers?.value,
         );
     }
 
@@ -507,103 +507,20 @@ export function useSceneExport(ctx, deps = {}) {
     }
 
     /**
-     * Export the current scene as a video clip using MediaRecorder (legacy)
-     * @param {Object} options - Export options
-     * @param {number} options.duration - Duration in seconds (default: 5)
-     * @param {number} options.fps - Frames per second (default: 30)
-     * @param {string} options.filename - Output filename (default: 'rivvon-export.webm')
-     * @param {Function} options.onProgress - Progress callback receiving value 0-1
-     * @param {Function} options.onStart - Called when recording starts
-     * @param {Function} options.onComplete - Called when recording completes with blob
-     * @returns {Promise<Blob>} The recorded video blob
+     * Preserve the legacy WebM download entry point on the frame-accurate exporter.
      */
     async function exportVideoLegacy(options = {}) {
-        await deps.ensureBackgroundReady?.();
-        const {
-            duration = 5,
-            fps = 30,
-            filename = 'rivvon-export.webm',
-            onProgress = null,
-            onStart = null,
-            onComplete = null
-        } = options;
-
-        if (!ctx.renderer.value || !ctx.scene.value || !ctx.camera.value) {
-            console.error('[ThreeSetup] Cannot export video - not initialized');
-            return null;
-        }
-
-        const canvas = ctx.renderer.value.domElement;
-        const stream = canvas.captureStream(fps);
-
-        // Check for codec support - prefer VP9 for better quality
-        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-            ? 'video/webm;codecs=vp9'
-            : 'video/webm';
-
-        const recorder = new MediaRecorder(stream, {
-            mimeType,
-            videoBitsPerSecond: 8000000 // 8 Mbps for good quality
-        });
-
-        const chunks = [];
-
-        console.log(`[ThreeSetup] Starting video export: ${duration}s at ${fps}fps, codec: ${mimeType}`);
-
-        return new Promise((resolve, reject) => {
-            recorder.ondataavailable = (e) => {
-                if (e.data.size > 0) {
-                    chunks.push(e.data);
-                }
-            };
-
-            recorder.onstop = () => {
-                const blob = new Blob(chunks, { type: mimeType });
-                const url = URL.createObjectURL(blob);
-
-                // Trigger download
-                const link = document.createElement('a');
-                link.download = filename;
-                link.href = url;
-                link.click();
-
-                // Clean up
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-                console.log('[ThreeSetup] Video exported:', filename, `(${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
-
-                if (onComplete) onComplete(blob);
-                resolve(blob);
-            };
-
-            recorder.onerror = (event) => {
-                console.error('[ThreeSetup] Video export failed:', event.error);
-                reject(event.error);
-            };
-
-            // Start recording
-            recorder.start(100); // Collect data every 100ms for smoother progress
-            if (onStart) onStart();
-
-            // Progress tracking
-            const startTime = performance.now();
-            const durationMs = duration * 1000;
-
-            const progressInterval = setInterval(() => {
-                const elapsed = performance.now() - startTime;
-                const progress = Math.min(elapsed / durationMs, 1);
-                if (onProgress) onProgress(progress);
-            }, 100);
-
-            // Stop after duration
-            setTimeout(() => {
-                clearInterval(progressInterval);
-                if (recorder.state === 'recording') {
-                    recorder.stop();
-                }
-                if (onProgress) onProgress(1);
-            }, durationMs);
-        });
+        const { filename = 'rivvon-export.webm', onStart, onComplete, ...settings } = options;
+        const blob = await exportVideo({ ...settings, format: 'webm', onEncodingReady: onStart });
+        if (!blob) return null;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        onComplete?.(blob);
+        return blob;
     }
 
     /**
@@ -636,7 +553,10 @@ export function useSceneExport(ctx, deps = {}) {
 
         // 3. Update geometry animation at the exact synthetic time
         if (ctx.ribbonSeries.value) {
-            ctx.ribbonSeries.value.updateProcedural?.(waveTime);
+            ctx.ribbonSeries.value.updateProcedural?.(
+                ctx.app.proceduralPathMode === 'clock' ? 0 : waveTime,
+                renderOptions.backgroundLoopPlan?.duration,
+            );
             const tubeJoinOffsetDegrees = ctx.app.isTubeJoinOffsetAnimating
                 ? getLoopAlignedJoinOffsetDegrees(
                     waveTime,
@@ -670,7 +590,7 @@ export function useSceneExport(ctx, deps = {}) {
      * @param {number} options.height - Output height in pixels (default: 1080)
      * @param {number} options.fps - Frames per second (default: 30)
      * @param {string} options.format - 'mp4' | 'webm' (default: 'mp4')
-     * @param {number|null} options.duration - Duration in seconds, or null for auto (one seamless loop)
+     * @param {number|null} options.targetDuration - Preferred duration, rounded to whole scene loops
     * @param {number} options.loopCount - Number of seamless auto loops when duration is null (default: 1)
      * @param {string} options.filename - Output filename
      * @param {Function} options.onProgress - Progress callback (0-1)
@@ -695,6 +615,7 @@ export function useSceneExport(ctx, deps = {}) {
             videoRange = 'auto',
             yuvConversion = 'gpu',
             duration = null,
+            targetDuration = duration,
             loopCount = DEFAULT_SEAMLESS_LOOP_COUNT,
             filename = null,
             onProgress = null,
@@ -726,7 +647,6 @@ export function useSceneExport(ctx, deps = {}) {
         const codec = videoCodec ?? (format === 'webm' ? 'vp9' : 'avc');
 
         // --- Calculate duration ---
-        const normalizedLoopCount = normalizeSeamlessLoopCount(loopCount);
         const deltaSec = 1 / fps;
 
         // --- Save current state ---
@@ -764,7 +684,7 @@ export function useSceneExport(ctx, deps = {}) {
         }
 
         const loopPlan = getSceneLoopPlan(ctx, {
-            mode: artworkMotionMode, duration,
+            mode: artworkMotionMode,
             cameraDuration: cinematicReady ? ctx.cinematicCamera.getInstance().getLoopDuration() : undefined,
         });
         const { duration: backgroundLoopDuration, artworkMotionDuration, cameraRate } = loopPlan;
@@ -787,10 +707,9 @@ export function useSceneExport(ctx, deps = {}) {
 
         // Compute total frames (after cinematic setup which may have updated exportDuration)
         const { totalFrames, targetDuration: encodedLoopDuration, duration: exportDuration } =
-            getClipExportPeriod(backgroundLoopDuration, fps, normalizedLoopCount, duration != null);
+            getVideoLoopPeriod(backgroundLoopDuration, fps, { loopCount, targetDuration });
         // Each encoded loop traverses one complete simulation loop, even at a rounded frame count.
         const backgroundTimeScale = backgroundLoopDuration / encodedLoopDuration;
-        const artworkTimeScale = duration == null ? backgroundTimeScale : 1;
         const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
         const progress = createVideoExportProgress({ totalFrames: renderedFrames, onProgress, onStatus });
 
@@ -827,10 +746,11 @@ export function useSceneExport(ctx, deps = {}) {
                     audioEnvelope = createExportAudioEnvelope(soundtrack, options.audioSensitivity, (totalFrames - 1) * deltaSec);
                 }
             }
-            backgroundMediaExport = await deps.beginBackgroundMediaExport?.({ targetDuration: encodedLoopDuration, playbackMode: getSceneClipPlaybackMode(ctx.app.backgroundClipPlaybackMode), signal });
+            backgroundMediaExport = await deps.beginBackgroundMediaExport?.({ targetDuration: encodedLoopDuration, playbackMode: getSceneClipPlaybackMode(ctx.app.backgroundClipPlaybackMode), fps, signal });
             if (backgroundMediaExport?.plan) {
                 const plan = backgroundMediaExport.plan;
-                progress.status(`Background clip at ${plan.rate.toFixed(3)}× with ${plan.repetitions} repetitions per ${plan.targetDuration.toFixed(3)}s loop`);
+                const join = plan.overlap > 0 ? 'crossfaded join' : plan.trimmed > 0 ? 'trimmed join' : 'original join';
+                progress.status(`Background clip at ${plan.rate.toFixed(3)}× with ${plan.repetitions} repetitions per ${plan.targetDuration.toFixed(3)}s loop and ${join}`);
             }
             // --- Resize renderer for export ---
             ctx.renderer.value.setPixelRatio(1); // Exact pixel output
@@ -920,7 +840,7 @@ export function useSceneExport(ctx, deps = {}) {
 
                 const t = frame * deltaSec;
                 const animationDelta = frame === 0 ? 0 : deltaSec;
-                const artworkTime = t * artworkTimeScale;
+                const artworkTime = t * backgroundTimeScale;
 
                 // --- Cinematic camera animation ---
                 if (cinematicReady) {
@@ -978,7 +898,7 @@ export function useSceneExport(ctx, deps = {}) {
                 const backgroundFrame = await backgroundInterpolator?.prepareFrame(frameOptions);
                 if (signal?.aborted) return null;
                 // Render only after the generated pixels match this synthetic timestamp.
-                renderFrameAtTime(artworkTime, animationDelta * artworkTimeScale, { ...frameOptions, backgroundFrame });
+                renderFrameAtTime(artworkTime, animationDelta * backgroundTimeScale, { ...frameOptions, backgroundFrame });
                 logoPass?.render();
 
                 await videoExport.add(t, deltaSec);

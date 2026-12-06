@@ -42,7 +42,9 @@ export function getLoopDetails(info, motionMode, plan = getReportedSceneLoopPlan
         plan.layerTarget > 0 ? `Target period ${formatLoopDuration(plan.layerTarget)}. Applied period ${formatLoopDuration(encodedDuration / plan.layerRepeats)}.`
             : 'Layer cycling follows the scene loop.');
     addCycle('background-clip', 'Background Video', plan.clip?.repetitions ?? 0,
-        plan.clip ? `Plays the full clip at ${plan.clip.rate.toFixed(3)}×. The source clip’s own cut can still be visible.` : '');
+        plan.clip?.pendingJoinCheck
+            ? `Estimated playback at ${plan.clip.rate.toFixed(3)}× before export checks the clip’s join.`
+            : plan.clip ? `Plays at ${plan.clip.rate.toFixed(3)}× using the source clip’s original join.` : '');
     addCycle('background-image', 'Background Image Motion', plan.imageMotion ? 1 : 0,
         plan.imageMotion === 'rotation' ? 'Completes one rotation.' : 'Pans and zooms out and back to the starting view.');
     addCycle('background-water', 'Procedural Water', plan.water ? 1 : 0,

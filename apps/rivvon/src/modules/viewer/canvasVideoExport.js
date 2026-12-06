@@ -102,7 +102,7 @@ async function createCanvasVideoEncoder(canvas, options) {
     const logo = logoOverlayEnabled && !options.logoOverlayRendered ? await loadExportLogoAsset() : null;
     let sourceCanvas = canvas, context;
     const paintCaption = options.captionTrack
-        ? await createExportCaptionPainter(options.captionTrack, width, height, options.captionAppearance) : null;
+        ? await createExportCaptionPainter(options.captionTrack, width, height, options.captionAppearance, (options.totalFrames - 1) / fps) : null;
     if (logo || explicitPixels || paintCaption) {
         sourceCanvas = document.createElement('canvas'); sourceCanvas.width = width; sourceCanvas.height = height;
         context = sourceCanvas.getContext('2d', { alpha: !explicitPixels, colorSpace: 'srgb', willReadFrequently: rgb || (explicitYuv && options.yuvConversion === 'cpu') });

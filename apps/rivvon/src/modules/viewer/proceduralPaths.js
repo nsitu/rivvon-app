@@ -212,7 +212,13 @@ export function normalizeClockSettings(settings = {}) {
     };
 }
 
-export function getSineWaveParametersAtTime(settings = {}, time = 0) {
+function getWavePhase(time, radiansPerSecond, loopDuration) {
+    if (!(loopDuration > 0) || radiansPerSecond === 0) return time * radiansPerSecond;
+    const turns = Math.max(1, Math.round(Math.abs(radiansPerSecond) * loopDuration / (2 * Math.PI)));
+    return (time % loopDuration) / loopDuration * turns * 2 * Math.PI * Math.sign(radiansPerSecond);
+}
+
+export function getSineWaveParametersAtTime(settings = {}, time = 0, loopDuration) {
     const normalized = normalizeSineWaveSettings(settings);
     const safeTime = Number.isFinite(time) ? time : 0;
 
@@ -221,21 +227,21 @@ export function getSineWaveParametersAtTime(settings = {}, time = 0) {
         amplitude: oscillate(
             normalized.amplitudeMin,
             normalized.amplitudeMax,
-            safeTime * normalized.amplitudeCycleSpeed * Math.PI * 2
+            getWavePhase(safeTime, normalized.amplitudeCycleSpeed * Math.PI * 2, loopDuration)
         ),
         frequency: oscillate(
             normalized.frequencyMin,
             normalized.frequencyMax,
-            safeTime * normalized.frequencyCycleSpeed * Math.PI * 2 + normalized.frequencyCyclePhase
+            getWavePhase(safeTime, normalized.frequencyCycleSpeed * Math.PI * 2, loopDuration) + normalized.frequencyCyclePhase
         ),
     };
 }
 
-export function generateSineWavePoints(settings = {}, time = 0) {
-    const params = getSineWaveParametersAtTime(settings, time);
+export function generateSineWavePoints(settings = {}, time = 0, loopDuration) {
+    const params = getSineWaveParametersAtTime(settings, time, loopDuration);
     const points = [];
     const halfWidth = params.domainWidth * 0.5;
-    const phase = time * params.phaseSpeed;
+    const phase = getWavePhase(time, params.phaseSpeed, loopDuration);
 
     for (let index = 0; index < params.sampleCount; index += 1) {
         const progress = params.sampleCount <= 1 ? 0 : index / (params.sampleCount - 1);
@@ -334,7 +340,7 @@ export function estimateClockPathLengths(settings = {}) {
     ];
 }
 
-export function getProceduralSourceFrame(sourceConfig = {}, time = 0, runtimeState = {}) {
+export function getProceduralSourceFrame(sourceConfig = {}, time = 0, runtimeState = {}, loopDuration) {
     const type = normalizeProceduralSourceType(sourceConfig.type);
 
     if (type === 'mobius') {
@@ -392,7 +398,7 @@ export function getProceduralSourceFrame(sourceConfig = {}, time = 0, runtimeSta
     }
 
     const settings = normalizeSineWaveSettings(sourceConfig.settings || {});
-    const points = generateSineWavePoints(settings, time);
+    const points = generateSineWavePoints(settings, time, loopDuration);
 
     return {
         type: 'sineWave',

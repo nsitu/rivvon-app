@@ -29,7 +29,7 @@ function wrapCaption(context, text, maxWidth) {
     return lines;
 }
 
-export async function createExportCaptionPainter({ cues, duration, loop }, width, height, captionAppearance) {
+export async function createExportCaptionPainter({ cues, duration, loop }, width, height, captionAppearance, lastFrameTime) {
     const appearance = normalizeCaptionAppearance(captionAppearance);
     const fontSize = Math.max(1, Math.min(width, height) * 0.032);
     const viewportWidth = Math.max(1, Math.floor(Math.min(width - 2 * fontSize, 52 * fontSize)));
@@ -52,6 +52,9 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
     const wrapped = new Map();
 
     return (context, time) => {
+        const fadeDuration = Math.min(0.15, lastFrameTime / 2);
+        const edge = fadeDuration > 0 ? Math.max(0, Math.min(1, time / fadeDuration, (lastFrameTime - time) / fadeDuration)) : 1;
+        if (edge === 0) return;
         if (duration > 0 && time >= duration) {
             if (!loop) return;
             time %= duration;
@@ -91,7 +94,7 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
         const drawWidth = viewportWidth * scale;
         const drawHeight = stripHeight * scale;
         context.save();
-        context.globalAlpha = phrase.opacity;
+        context.globalAlpha = phrase.opacity * edge * edge * (3 - 2 * edge);
         context.drawImage(strip, (width - drawWidth) / 2, height * 0.92 - drawHeight, drawWidth, drawHeight);
         context.restore();
     };

@@ -25,6 +25,8 @@ export function getSceneLoopPlan(ctx, { mode = ctx.getBackgroundLoopDuration ? '
     const materialDuration = ctx.getBackgroundLoopDuration?.() ?? getSeamlessLoopDuration(
         ctx.tileManager.value,
         ctx.app.proceduralPathMode !== 'mobius' && !!ctx.app.undulationEnabled,
+        3,
+        ctx.tileManagers?.value,
     );
     const motionMultiplier = ARTWORK_MOTION_MODES.includes(mode)
         ? normalizeMotionLoopDurationMultiplier(ctx.app.viewerMotionLoopCount) : 1;
@@ -111,7 +113,7 @@ function getBackgroundLoopPlan(app, tileManager, baseDuration, fixedDuration, qu
     };
 }
 
-export function fitBackgroundRates({ layersEnabled, layerTarget, flowTarget, flowTiles }, duration) {
+function fitBackgroundRates({ layersEnabled, layerTarget, flowTarget, flowTiles }, duration) {
     const layerRepeats = layersEnabled ? getWholeCycleCount(duration, layerTarget || duration) : 0;
     const flowRepeats = flowTarget ? getWholeCycleCount(duration, flowTarget) : 0;
     return { layerRepeats, flowRepeats, flowSpeed: flowRepeats * flowTiles / duration };

@@ -50,6 +50,10 @@ export const getBackgroundLoopJob = id => transact(['jobs'], 'readonly', (tx, do
 export const listBackgroundLoopJobs = () => transact(['jobs'], 'readonly', (tx, done) => {
     tx.objectStore('jobs').getAll().onsuccess = event => done(event.target.result);
 });
+export async function isGeneratedBackgroundClip(clipId) {
+    const jobs = await listBackgroundLoopJobs();
+    return jobs.some(job => job.savedClip?.id === clipId && job.status === 'complete');
+}
 export const saveBackgroundLoopPart = (jobId, kind, index, blob) => transact(['parts'], 'readwrite', tx => {
     tx.objectStore('parts').put({ jobId, kind, index, blob });
 });

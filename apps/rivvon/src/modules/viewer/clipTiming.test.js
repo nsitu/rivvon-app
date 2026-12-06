@@ -1,7 +1,56 @@
-import { describe, expect, it } from 'vitest';
-import { createClipTimingPlan, getClipLocalTime, getClipExportPeriod } from './clipTiming.js';
+import { describe, expect, it, vi } from 'vitest';
+import { createClipTimingPlan, getClipLocalTime, getClipExportPeriod, getVideoLoopPeriod, createClipExportTimingPlan, getClipExportSample, chooseClipExportTiming } from './clipTiming.js';
 
 describe('clip alignment', () => {
+    const timing = { sourceDuration: 2, targetDuration: 4, mode: 'fitLoop', fps: 20, sourceFps: 20 };
+    const pixel = value => new Uint8ClampedArray([value, value, value, 255]);
+
+    it('preserves generated clips and fits whole repetitions without probing or blending', async () => {
+        const readFrame = vi.fn();
+        const plan = await chooseClipExportTiming({ ...timing, knownLoop: true, readFrame });
+        expect(plan).toMatchObject({ duration: 2, repetitions: 2, rate: 1, overlap: 0, trimmed: 0 });
+        expect(readFrame).not.toHaveBeenCalled();
+    });
+
+    it('preserves an uploaded clip that already joins cleanly', async () => {
+        const plan = await chooseClipExportTiming({ ...timing, readFrame: async () => pixel(40) });
+        expect(plan).toMatchObject({ duration: 2, overlap: 0, trimmed: 0 });
+    });
+
+    it('can drop trailing source frames to find a matching join while preserving the export length', async () => {
+        const plan = await chooseClipExportTiming({ ...timing,
+            readFrame: async time => pixel(time >= 1.9 ? 200 : 40),
+        });
+        expect(plan).toMatchObject({ duration: 1.9, overlap: 0, trimmed: 0.1, repetitions: 2, targetDuration: 4 });
+        expect(getClipLocalTime(4, plan)).toBe(0);
+    });
+
+    it('retains the crossfade when dropping a few frames cannot close the join', async () => {
+        const plan = await chooseClipExportTiming({ ...timing,
+            readFrame: async time => pixel(time >= 1 ? 200 : 40),
+        });
+        expect(plan.overlap).toBeGreaterThan(0);
+        expect(getClipLocalTime(4, plan)).toBe(0);
+    });
+
+    it.each([[10, 1], [18, 2], [25, 2], [58, 5]])('fits a target of %ss to %i whole loops', (targetDuration, repeats) => {
+        expect(getVideoLoopPeriod(12, 30, { targetDuration, loopCount: 4 })).toMatchObject({
+            repeats, cycleFrames: 360, totalFrames: 360 * repeats, duration: 12 * repeats,
+        });
+    });
+
+    it('blends to the next clip start and repeats the same sampling schedule at the video boundary', () => {
+        const plan = createClipExportTimingPlan(4.2, 8, 'fitLoop', 30);
+        const repeatDuration = plan.targetDuration / plan.repetitions;
+        const start = getClipExportSample(0, plan);
+        const end = getClipExportSample(repeatDuration - 0.0001, plan);
+        expect(start.tailTime).toBe(plan.overlap);
+        expect(end.headTime).toBeCloseTo(start.tailTime, 3);
+        expect(end.blend).toBeCloseTo(1);
+        expect(getClipExportSample(repeatDuration, plan)).toEqual(start);
+        expect(getClipExportSample(8, plan)).toEqual(start);
+    });
+
     it.each([[8, 12, 2, 4 / 3], [20, 12, 1, 5 / 3], [6, 12, 2, 1], [0.1, 0.3, 3, 1], [60, 0.25, 1, 240]])('fits %ss into %ss at the smallest speed increase', (clip, loop, count, rate) => {
         const plan = createClipTimingPlan(clip, loop, 'alignLoop');
         expect(plan.repetitions).toBe(count); expect(plan.rate).toBeCloseTo(rate, 12); expect(plan.rate).toBeGreaterThanOrEqual(1);

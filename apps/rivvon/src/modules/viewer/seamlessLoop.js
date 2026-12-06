@@ -65,10 +65,11 @@ export function getSeamlessLoopDuration(
   tileManager,
   includeUndulation = true,
   fallback = 3,
+  otherManagers,
 ) {
   const fallbackDuration = Math.max(0.1, Number(fallback) || 3);
-  const duration = tileManager?.getSeamlessLoopDuration?.(includeUndulation);
-  return Math.max(0.1, Number(duration) || fallbackDuration);
+  const duration = tileManager?.getSeamlessLoopDuration?.(includeUndulation, otherManagers);
+  return duration > 0 && Number.isFinite(duration) ? duration : fallbackDuration;
 }
 
 export function getSeamlessLoopDurationForCount(

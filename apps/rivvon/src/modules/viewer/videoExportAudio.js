@@ -5,6 +5,7 @@ export const EXPORT_AUDIO_BITRATE = 128_000;
 const SAMPLE_RATE = 48_000;
 const ANALYSER_WINDOW = 1024;
 const ZOOM_FADE_SECONDS = 0.5;
+const AUDIO_JOIN_FADE_SECONDS = 0.02;
 const TIMING_TOLERANCE = 0.001;
 
 export function formatExportDuration(seconds) {
@@ -56,7 +57,19 @@ export async function prepareVideoExportAudio(track, { duration, loop, signal, o
     const source = context.createBufferSource();
     source.buffer = decoded;
     source.loop = loop;
-    source.connect(context.destination);
+    const outputDuration = exportSamples / decoded.sampleRate;
+    const gain = context.createGain();
+    const playEnd = loop ? outputDuration : Math.min(outputDuration, decoded.duration);
+    for (let start = 0; start < playEnd; start += decoded.duration) {
+        const end = Math.min(start + decoded.duration, playEnd);
+        const fade = Math.min(AUDIO_JOIN_FADE_SECONDS, (end - start) / 2);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(1, start + fade);
+        gain.gain.setValueAtTime(1, end - fade);
+        gain.gain.linearRampToValueAtTime(0, end);
+    }
+    source.connect(gain);
+    gain.connect(context.destination);
     source.start(0);
     const soundtrack = await context.startRendering();
     signal?.throwIfAborted();

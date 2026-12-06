@@ -4109,7 +4109,18 @@ ${CAMERA_KEY_LIGHTING_GLSL}
      * @param {boolean} includeUndulation - Whether ribbon undulation should be considered part of the loop.
      * @returns {number} Seamless loop duration in seconds
      */
-    getSeamlessLoopDuration(includeUndulation = true) {
+    getSeamlessLoopDuration(includeUndulation = true, otherManagers = []) {
+        const periods = this.#getSeamlessLoopPeriods(includeUndulation);
+        for (const manager of otherManagers) {
+            if (manager instanceof TileManager && manager !== this) {
+                periods.push(...manager.#getSeamlessLoopPeriods(includeUndulation));
+            }
+        }
+        const loopDuration = lcmFractions(periods);
+        return loopDuration ? fractionToNumber(loopDuration) : 1;
+    }
+
+    #getSeamlessLoopPeriods(includeUndulation) {
         const periods = [];
         const layerCycleFraction = this.#getLayerCycleFraction();
 
@@ -4141,12 +4152,7 @@ ${CAMERA_KEY_LIGHTING_GLSL}
             periods.push(reduceFraction(cycle.numerator * speed.denominator * multiplier.denominator, cycle.denominator * speed.numerator * multiplier.numerator));
         }
 
-        if (periods.length === 0) {
-            return 1;
-        }
-
-        const loopDuration = lcmFractions(periods);
-        return loopDuration ? fractionToNumber(loopDuration) : 1;
+        return periods;
     }
 
     /**

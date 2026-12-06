@@ -45,7 +45,7 @@ export async function createSdrVideoExport(canvas, options = {}) {
     try {
         check();
         const paintCaption = options.captionTrack
-            ? await createExportCaptionPainter(options.captionTrack, width, height, options.captionAppearance) : null;
+            ? await createExportCaptionPainter(options.captionTrack, width, height, options.captionAppearance, (options.totalFrames - 1) / fps) : null;
         check();
         const batches = options.totalFrames > 0 ? Math.ceil(options.totalFrames / batchFrames) : 4;
         pool = await createSdrEncoderPool({ width, height, fps, quality, ...control, encoderPreset, signal, onStatus, ...colourOptions,

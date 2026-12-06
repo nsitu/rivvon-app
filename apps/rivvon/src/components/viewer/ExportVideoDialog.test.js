@@ -46,7 +46,7 @@ async function mountWorkflow(initialSettings = null, audioState = null, ribbonIn
 }
 
 describe('video export settings', () => {
-    it('reports the applied background rates for automatic and custom durations', async () => {
+    it('fits the suggested duration to whole loops and keeps their applied rates', async () => {
         const plan = getSceneLoopPlan({
             app: { backgroundFlowEnabled: true, backgroundFlowSpeed: 2, backgroundWaterEnabled: true },
             tileManager: { value: { getSeamlessLoopDuration: () => 6, getEffectiveTileCount: () => 8 } },
@@ -59,9 +59,12 @@ describe('video export settings', () => {
             expect.objectContaining({ label: 'Procedural Water', duration: 12 }),
         ]));
         Object.assign(form, { durationMode: 'custom', customDuration: 5 });
+        expect(form.videoDuration).toBe(12);
         expect(form.exportLoopDetails.cycleDetails).toContainEqual(expect.objectContaining({
-            label: 'Background Flow', duration: 5, detail: expect.stringContaining('Applied 1.60 tiles/s'),
+            label: 'Background Flow', duration: 4, detail: expect.stringContaining('Applied 2.00 tiles/s'),
         }));
+        form.customDuration = 58;
+        expect(form.getExportSettings()).toMatchObject({ targetDuration: 58, resolvedDuration: 60, totalFrames: 1800 });
         form.customDuration = null;
         expect(form.canEncode).toBe(false);
     });
@@ -107,11 +110,11 @@ describe('video export settings', () => {
         form.soundtrackLoops = false;
         expect(form.soundtrackPlaybackDetails).toContain('4.00s of silence');
         Object.assign(form, { durationMode: 'custom', customDuration: 8.01 });
-        expect(form.soundtrackPlaybackDetails).toContain('2.03s of silence');
+        expect(form.soundtrackPlaybackDetails).toContain('4.00s of silence');
         form.customDuration = 6;
-        expect(form.soundtrackPlaybackDetails).toContain('plays once and ends with the video');
+        expect(form.soundtrackPlaybackDetails).toContain('ends mid-track with 1.00s of soundtrack left');
         Object.assign(form, { soundtrackLoops: true, customDuration: 18 });
-        expect(form.soundtrackPlaybackDetails).toContain('plays 3 times in full and ends with the video');
+        expect(form.soundtrackPlaybackDetails).toContain('plays 3 times in full, then plays the first 2.00s again');
     });
 
     it('offers Publish after encoding without inline publication fields', async () => {

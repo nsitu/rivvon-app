@@ -1,6 +1,5 @@
 <script setup>
-import { createClipTimingPlan, getClipExportPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
-import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js';
+import { createClipTimingPlan, getVideoLoopPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
     import { isVideoPreflightReady } from '../../modules/viewer/videoBitrateEstimate.js';
     import { getSdrBitrate } from '../../modules/viewer/exportColour.js';
     import { getBasicVideoQuality, getVideoCodecLabel, getVideoQuantizerMax, resolveVideoRateControl, resolveFfmpegVideoRateControl, VIDEO_QUALITY_LEVELS, VIDEO_QUALITY_OPTIONS, X264_ENCODER_PRESETS } from '../../modules/viewer/videoRateControl.js';
@@ -246,8 +245,8 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
     ];
 
     const durationOptions = [
-        { label: 'Looping Cycle', value: 'loop', icon: 'all_inclusive' },
-        { label: 'Custom', value: 'custom', icon: 'schedule' }
+        { label: 'Loop count', value: 'loop', icon: 'all_inclusive' },
+        { label: 'Target duration', value: 'custom', icon: 'schedule' }
     ];
 
     const rateControlOptions = computed(() => usesWebCodecs.value ? [
@@ -317,31 +316,16 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
         } catch (error) { return { control: null, error: error.message }; }
     });
 
-    const seamlessLoopDuration = computed(() => {
-        return activeModeInfo.value?.seamlessLoopDuration ?? 3.0;
-    });
-
-    const resolvedDuration = computed(() => durationMode.value === 'loop'
-        ? getAutoLoopDuration(activeModeInfo.value, textureOnlyMode.value ? 'none' : artworkMotionMode.value, app.viewerMotionLoopCount) * cycleCount.value
-        : customDuration.value);
-
-    const loopDetailsSummary = computed(() => {
-        if (durationMode.value === 'custom') {
-            return textureOnlyMode.value
-                ? `Base texture-only loop is ${formatDuration(seamlessLoopDuration.value)}, but the export will run for ${formatDuration(resolvedDuration.value)}. Active cycles may be cut mid-loop.`
-                : `Background cycles fit the chosen export length. Artwork and material cycles can end partway through.`;
-        }
-
-        return describeAutoLoop(activeModeInfo.value, artworkMotionMode.value, resolvedDuration.value, textureOnlyMode.value);
-    });
-
-    const framePeriod = computed(() => {
-        const manual = durationMode.value === 'custom';
-        const loops = manual ? 1 : cycleCount.value;
-        const duration = resolvedDuration.value / loops;
-        return duration > 0 ? getClipExportPeriod(duration, fps.value, loops, manual) : null;
-    });
     const reportMotionMode = computed(() => textureOnlyMode.value ? 'none' : artworkMotionMode.value);
+    const cycleDuration = computed(() => getAutoLoopDuration(activeModeInfo.value, reportMotionMode.value, app.viewerMotionLoopCount));
+    const framePeriod = computed(() => {
+        const targetDuration = durationMode.value === 'custom' ? customDuration.value : null;
+        if (durationMode.value === 'custom' && !(targetDuration > 0)) return null;
+        return getVideoLoopPeriod(cycleDuration.value, fps.value, { loopCount: cycleCount.value, targetDuration });
+    });
+    const loopDetailsSummary = computed(() => describeAutoLoop(
+        activeModeInfo.value, reportMotionMode.value, cycleDuration.value, textureOnlyMode.value,
+    ));
     const reportedPlan = computed(() => getReportedSceneLoopPlan(activeModeInfo.value, reportMotionMode.value));
     const clipTiming = computed(() => app.backgroundTextureEnabled && app.backgroundTextureSource?.kind === 'clip'
         && app.backgroundClipDuration > 0 && framePeriod.value && (!textureOnlyMode.value || reportedPlan.value?.clip)
@@ -351,14 +335,8 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
         const plan = reportedPlan.value;
         if (!plan || !framePeriod.value) return activeModeInfo.value;
         const encodedDuration = framePeriod.value.targetDuration;
-        if (durationMode.value === 'custom') {
-            const duration = resolvedDuration.value;
-            const background = { ...plan, ...fitBackgroundRates(plan, duration), duration,
-                cameraRepeats: 0, joinTargetSpeed: 0, clip: clipTiming.value };
-            const details = getLoopDetails({}, reportMotionMode.value, background, encodedDuration);
-            return { ...details, loopLabel: 'Export Duration' };
-        }
-        return getLoopDetails(activeModeInfo.value, reportMotionMode.value, { ...plan, clip: clipTiming.value }, encodedDuration);
+        return getLoopDetails(activeModeInfo.value, reportMotionMode.value,
+            { ...plan, clip: clipTiming.value && { ...clipTiming.value, pendingJoinCheck: true } }, encodedDuration);
     });
     const videoDuration = computed(() => totalFrames.value / fps.value);
     const soundtrackPlaybackDetails = computed(() =>
@@ -610,11 +588,9 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
             videoTransfer: format.value === 'mp4' && (videoMatrix.value === 'rgb' || selectedRange.value !== 'auto') ? videoTransfer.value : null,
             videoMatrix: format.value === 'mp4' && (videoMatrix.value === 'rgb' || selectedRange.value !== 'auto') ? videoMatrix.value : null,
             yuvConversion: usesExplicitYuv.value ? yuvConversion.value : null,
-            duration: durationMode.value === 'custom' ? resolvedDuration.value : null,
-            resolvedDuration: resolvedDuration.value,
-            loopCount: durationMode.value === 'loop'
-                ? cycleCount.value
-                : DEFAULT_SEAMLESS_LOOP_COUNT,
+            targetDuration: durationMode.value === 'custom' ? customDuration.value : null,
+            resolvedDuration: videoDuration.value,
+            loopCount: cycleCount.value,
             artworkMotionMode: textureOnlyMode.value ? 'none' : artworkMotionMode.value,
             ...rateControlState.value.control,
             ...(!usesWebCodecs.value ? { encoderPreset: encoderPreset.value } : {}),
@@ -686,8 +662,8 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
                             <div id="export-soundtrack-details" class="field-description" role="status">
                                 <div v-if="videoDuration > 0">
                                     Expected video · {{ formatExportDuration(videoDuration) }}
-                                    <template v-if="durationMode === 'loop' && cycleCount > 1">
-                                        · {{ cycleCount }} artwork loops of {{ formatExportDuration(videoDuration / cycleCount) }} each
+                                    <template v-if="framePeriod?.repeats > 1">
+                                        · {{ framePeriod.repeats }} artwork loops of {{ formatExportDuration(framePeriod.targetDuration) }} each
                                     </template>
                                 </div>
                                 <div>{{ soundtrackPlaybackDetails }}</div>
@@ -1016,13 +992,6 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
                                     </div>
                                 </template>
                             </Select>
-                            <div
-                                v-if="durationMode === 'custom'"
-                                class="field-description warning-inline"
-                            >
-                                <span class="material-symbols-outlined">warning</span> Custom durations may not loop
-                                cleanly.
-                            </div>
                         </div>
 
                         <div
@@ -1044,8 +1013,9 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
                             v-if="durationMode === 'custom'"
                             class="form-field seconds-field"
                         >
-                            <label>Seconds</label>
+                            <label for="video-export-target-duration">Target seconds</label>
                             <InputNumber
+                                input-id="video-export-target-duration"
                                 v-model="customDuration"
                                 :min="0.5"
                                 :max="120"
@@ -1056,11 +1026,20 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
                                 :disabled="isEncoding"
                                 class="w-full"
                             />
+                            <div class="field-description" role="status">
+                                <template v-if="framePeriod">
+                                    {{ formatExportDuration(videoDuration) }} across {{ framePeriod.repeats }} complete {{ framePeriod.repeats === 1 ? 'loop' : 'loops' }}.
+                                </template>
+                                <template v-else>Enter a target duration.</template>
+                            </div>
                         </div>
 
                         <div v-if="clipTiming" class="form-field clip-timing-note" role="status">
-                            <span>Background video at {{ clipTiming.rate.toFixed(3) }}×</span>
-                            <small>{{ clipTiming.repetitions }} full repetitions per {{ clipTiming.targetDuration.toFixed(3) }} s loop. The source clip’s own cut can still be visible.</small>
+                            <span>Background video</span>
+                            <small>Export samples frames to fit the scene loop. Clips with a visible cut may need a short trim or crossfade.</small>
+                        </div>
+                        <div v-if="!textureOnlyMode && app.proceduralPathMode === 'clock'" class="field-description">
+                            The export holds the clock hands at a fixed time so the scene can repeat.
                         </div>
                         <LoopDetails
                             class="export-loop-details"
@@ -1516,18 +1495,6 @@ import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js'
         font-size: 0.78rem;
         color: var(--p-text-muted-color, rgba(255, 255, 255, 0.5));
         margin-top: 0.375rem;
-    }
-
-    .warning-inline {
-        display: flex;
-        align-items: center;
-        gap: 0.35rem;
-    }
-
-    .warning-inline .material-symbols-outlined {
-        font-size: 1rem;
-        line-height: 1;
-        flex-shrink: 0;
     }
 
     .toggle-row {

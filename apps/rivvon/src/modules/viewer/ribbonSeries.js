@@ -773,7 +773,7 @@ export class RibbonSeries {
     return ribbons;
   }
 
-  updateProcedural(time = 0) {
+  updateProcedural(time = 0, loopDuration) {
     if (!this.proceduralSource) {
       return null;
     }
@@ -791,6 +791,7 @@ export class RibbonSeries {
       },
       time,
       source.runtimeState,
+      loopDuration,
     );
     const effectiveWidth = this._getEffectiveSurfaceWidth(source.width);
     const previousMaxObservedPathLengths =

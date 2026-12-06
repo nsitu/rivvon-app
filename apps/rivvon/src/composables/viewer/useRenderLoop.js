@@ -573,7 +573,7 @@ export function useRenderLoop(ctx, deps = {}) {
             // Update ribbon with current time for wave animation
             const ribbonUpdateStartMs = performance.now();
             if (ctx.ribbonSeries.value) {
-                ctx.ribbonSeries.value.updateProcedural?.(elapsedTime);
+                ctx.ribbonSeries.value.updateProcedural?.(elapsedTime, loopPlan.duration);
             }
             const tubeJoinOffsetDegrees = ctx.app.isTubeJoinOffsetAnimating
                 ? getLoopAlignedJoinOffsetDegrees(elapsedTime, ctx.app.tubeJoinOffsetSpeed, loopPlan.duration)
