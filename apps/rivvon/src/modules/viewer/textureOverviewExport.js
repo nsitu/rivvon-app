@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getVideoRenderFrameCount } from './videoBitrateEstimate.js';
+import { getClipExportPeriod } from './clipTiming.js';
 import { createCanvasVideoExport } from './canvasVideoExport.js';
 import { createExportLogoPass } from './exportLogoPass.js';
 import { createVideoExportProgress } from './videoExportProgress.js';
@@ -387,11 +388,10 @@ export async function exportTextureOverviewVideo(options = {}) {
         overviewScene.syncMaterials(true);
 
         const seamlessLoopDuration = getSeamlessLoopDuration(tileManager, false, 1);
-        const normalizedLoopCount = normalizeSeamlessLoopCount(loopCount);
-        const exportDuration = duration != null
-            ? duration
-            : seamlessLoopDuration * normalizedLoopCount;
-        const totalFrames = Math.ceil(exportDuration * fps);
+        const { totalFrames, targetDuration } = getClipExportPeriod(
+            duration ?? seamlessLoopDuration, fps, normalizeSeamlessLoopCount(loopCount), duration != null,
+        );
+        const textureTimeScale = duration == null ? seamlessLoopDuration / targetDuration : 1;
         const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
         const deltaSec = 1 / fps;
         const progress = createVideoExportProgress({ totalFrames: renderedFrames, onProgress, onStatus });
@@ -413,7 +413,7 @@ export async function exportTextureOverviewVideo(options = {}) {
             }
 
             const time = frame * deltaSec;
-            const animationDelta = frame === 0 ? 0 : deltaSec;
+            const animationDelta = frame === 0 ? 0 : deltaSec * textureTimeScale;
 
             tileManager.tickDeterministic?.(animationDelta);
             overviewScene.syncMaterials();

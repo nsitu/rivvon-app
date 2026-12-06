@@ -25,7 +25,7 @@
             <AccordionContent>
                 <div class="loop-summary-card">
                     <div class="loop-summary-label">{{ info?.loopLabel || 'Seamless Material Loop' }}</div>
-                    <div class="loop-summary-value">{{ formatLoopDuration(info?.seamlessLoopDuration ?? 3) }}</div>
+                    <div class="loop-summary-value">{{ formatLoopDuration(info?.sceneLoopDuration ?? info?.seamlessLoopDuration ?? 3) }}</div>
                     <div class="loop-summary-copy">{{ summary }}</div>
                 </div>
 

@@ -757,14 +757,14 @@
                                 />
                                 <div v-if="app.backgroundCycleDurationMode === 'natural' && app.backgroundNaturalCycleDuration > 0"
                                     class="tools-slider-note">
-                                    {{ app.backgroundNaturalCycleDuration.toFixed(2) }} s per cycle
+                                    Source cycle {{ app.backgroundNaturalCycleDuration.toFixed(2) }} s. The scene fits whole cycles near this duration.
                                 </div>
                             </div>
                             <div v-if="app.backgroundCycleDurationMode === 'custom'" class="tools-background-subitems">
                                 <div class="tools-toggle-row">
                                     <label class="tools-toggle-main" :for="getInputId('background-sync')">
                                         <span class="material-symbols-outlined" aria-hidden="true">sync</span>
-                                        <span>Sync to Scene Loop</span>
+                                        <span>One Cycle per Scene Loop</span>
                                     </label>
                                     <div class="tools-toggle-control">
                                         <span class="tools-slider-note">{{ backgroundSyncModel ? 'On' : 'Off' }}</span>
@@ -777,7 +777,7 @@
                                 </div>
                                 <div v-else class="tools-slider-block">
                                     <div class="tools-slider-head">
-                                        <span class="tools-slider-label" :id="getInputId('background-duration-label')">Custom Duration</span>
+                                        <span class="tools-slider-label" :id="getInputId('background-duration-label')">Target Cycle Duration</span>
                                         <span class="tools-slider-note">{{ backgroundDurationDisplay }}</span>
                                     </div>
                                     <Slider v-model="backgroundDurationSlider" :min="0" :max="100" :step="0.1"
@@ -888,9 +888,9 @@
                         </div>
 
                         <div v-if="backgroundFlowModel" class="tools-slider">
-                            <label>
-                                <span class="material-symbols-outlined tools-slider-icon">speed</span>
-                                Background Flow Speed
+                            <label :for="getInputId('background-flow-speed')">
+                                <span class="material-symbols-outlined tools-slider-icon" aria-hidden="true">speed</span>
+                                Target Background Flow Speed
                                 <span class="tools-slider-value">{{ backgroundFlowSpeedDisplay }}</span>
                             </label>
                             <input
@@ -901,7 +901,11 @@
                                 step="0.05"
                                 :value="app.backgroundFlowSpeed"
                                 @input="handleBackgroundFlowSpeedInput"
+                                :aria-describedby="getInputId('background-flow-loop-description')"
                             />
+                            <div :id="getInputId('background-flow-loop-description')" class="tools-slider-note">
+                                The scene can run longer to fit full tile passes near this speed. See Loop Details for the applied speed.
+                            </div>
                         </div>
 
                         <div class="tools-select-block">

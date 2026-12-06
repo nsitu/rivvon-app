@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBackgroundLayerTimeline, getBackgroundLayerFrame, getBackgroundSceneLoopDuration } from './backgroundAnimation.js';
+import { createBackgroundLayerTimeline, getBackgroundLayerFrame, getBackgroundSceneLoopDuration, getSceneLoopPlan } from './backgroundAnimation.js';
 
 const frame = (progress, variant = 'waves', reversed = false, layerCount = 4) =>
     getBackgroundLayerFrame({ progress, variant, reversed, layerCount });
@@ -82,5 +82,48 @@ describe('background scene synchronization', () => {
         expect(getBackgroundSceneLoopDuration(ctx)).toBe(24);
         ctx.getBackgroundLoopDuration = () => 6;
         expect(getBackgroundSceneLoopDuration(ctx)).toBe(6);
+    });
+
+    it('extends the scene for complete mirror-tile passes while retaining whole material and layer cycles', () => {
+        const ctx = context();
+        ctx.tileManager.value = {
+            getSeamlessLoopDuration: () => 6, getEffectiveTileCount: () => 8, getLayerCount: () => 4,
+        };
+        Object.assign(ctx.app, {
+            backgroundFlowEnabled: true, backgroundFlowSpeed: 2, animatedBackgroundEnabled: true,
+            backgroundCycleDuration: 6, backgroundAnimationSyncEnabled: false,
+        });
+
+        expect(getSceneLoopPlan(ctx)).toMatchObject({
+            materialDuration: 6, baseDuration: 6, duration: 12,
+            flowTarget: 4, flowRepeats: 3, flowSpeed: 2, layerRepeats: 2,
+        });
+        expect(getSceneLoopPlan(ctx, { duration: 5 })).toMatchObject({
+            duration: 5, flowRepeats: 1, flowSpeed: 1.6, layerRepeats: 1,
+        });
+    });
+
+    it('fits an original-speed clip by considering longer scene cycles', () => {
+        const ctx = context();
+        Object.assign(ctx.app, {
+            backgroundTextureEnabled: true, backgroundTextureSource: { kind: 'clip' },
+            backgroundClipDuration: 8, backgroundClipPlaybackMode: 'native',
+        });
+        expect(getSceneLoopPlan(ctx)).toMatchObject({
+            duration: 24, clip: { repetitions: 3, rate: 1 },
+        });
+        ctx.app.backgroundClipPlaybackMode = 'alignLoop';
+        expect(getSceneLoopPlan(ctx)).toMatchObject({
+            duration: 12, clip: { repetitions: 2, rate: 4 / 3 },
+        });
+    });
+
+    it('can repeat an authored camera path when that keeps both camera and flow close to their requested rates', () => {
+        const ctx = context();
+        ctx.tileManager.value = { getSeamlessLoopDuration: () => 2, getEffectiveTileCount: () => 10 };
+        Object.assign(ctx.app, { backgroundFlowEnabled: true, backgroundFlowSpeed: 1 });
+        expect(getSceneLoopPlan(ctx, { mode: 'recordedOrbit', cameraDuration: 7 })).toMatchObject({
+            duration: 20, flowRepeats: 2, flowSpeed: 1, cameraRepeats: 3, cameraRate: 1.05,
+        });
     });
 });

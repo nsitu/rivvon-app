@@ -1,4 +1,5 @@
 import { getSeamlessLoopDuration, normalizeMotionLoopDurationMultiplier } from './seamlessLoop.js';
+import { createClipTimingPlan, getSceneClipPlaybackMode } from './clipTiming.js';
 
 export const DEFAULT_BACKGROUND_CYCLE_DURATION = 12;
 export const MIN_BACKGROUND_CYCLE_DURATION = 0.25;
@@ -18,31 +19,109 @@ export function getBackgroundImageMotionAngle(timeSeconds, loopDuration) {
     return 2 * Math.PI * (modulo(timeSeconds, loopDuration) / loopDuration);
 }
 
-// Shared with export. Camera alignment follows the existing export duration policy.
-export function alignSceneLoopDuration(cameraDuration, materialDuration, fps = 30) {
-    if (!(cameraDuration > 0) || !(materialDuration > 0)) return cameraDuration;
-    const candidate = Math.round(Math.ceil(cameraDuration / materialDuration) * materialDuration * fps) / fps;
-    return candidate > cameraDuration * 2 ? cameraDuration : candidate;
+const ARTWORK_MOTION_MODES = ['circularTilt', 'circularOrbit', 'circularOrbitReverse', 'tumbleOrbit'];
+
+export function getSceneLoopPlan(ctx, { mode = ctx.getBackgroundLoopDuration ? 'none' : ctx.app.artworkMotionMode, duration, cameraDuration } = {}) {
+    const materialDuration = ctx.getBackgroundLoopDuration?.() ?? getSeamlessLoopDuration(
+        ctx.tileManager.value,
+        ctx.app.proceduralPathMode !== 'mobius' && !!ctx.app.undulationEnabled,
+    );
+    const motionMultiplier = ARTWORK_MOTION_MODES.includes(mode)
+        ? normalizeMotionLoopDurationMultiplier(ctx.app.viewerMotionLoopCount) : 1;
+    const artworkMotionDuration = materialDuration * motionMultiplier;
+    const authoredCameraDuration = cameraDuration ?? (mode === 'cinematic' && ctx.cinematicCamera?.hasROIs?.value
+        ? ctx.cinematicCamera.getLoopDuration()
+        : mode === 'recordedOrbit' && ctx.cameraMotion?.hasRecording?.value ? ctx.cameraMotion.getLoopDuration() : 0);
+    // A scene cycle must contain whole material cycles and whole artwork paths.
+    const quantum = Math.max(materialDuration, artworkMotionDuration);
+    const baseDuration = authoredCameraDuration > 0
+        ? quantum * Math.max(1, Math.ceil(authoredCameraDuration / quantum - 1e-9)) : quantum;
+    const background = getBackgroundLoopPlan(ctx.app, ctx.tileManager.value, baseDuration, duration, quantum, authoredCameraDuration);
+    const cameraRepeats = authoredCameraDuration > 0 && duration == null
+        ? getWholeCycleCount(background.duration, authoredCameraDuration) : 0;
+    return {
+        ...background, materialDuration, artworkMotionDuration, authoredCameraDuration, cameraRepeats,
+        joinTargetSpeed: ctx.app.isTubeJoinOffsetAnimating ? ctx.app.tubeJoinOffsetSpeed : 0,
+        cameraRate: cameraRepeats > 0 ? cameraRepeats * authoredCameraDuration / background.duration : 1,
+    };
 }
 
 export function getBackgroundSceneLoopDuration(ctx) {
-    if (ctx.getBackgroundLoopDuration) return ctx.getBackgroundLoopDuration();
-    const materialDuration = getSeamlessLoopDuration(
-        ctx.tileManager.value,
-        ctx.app.proceduralPathMode !== 'mobius' && !!ctx.app.undulationEnabled,
-        3,
+    return getSceneLoopPlan(ctx).duration;
+}
+
+export function getWholeCycleCount(duration, period) {
+    return Math.max(1, Math.round(duration / period));
+}
+
+function chooseLoopDuration(baseDuration, preferredPeriods, quantum, cameraPeriod) {
+    if (!preferredPeriods.length) return baseDuration;
+    const periods = cameraPeriod > 0 ? [...preferredPeriods, cameraPeriod] : preferredPeriods;
+    const minimum = Math.round(baseDuration / quantum);
+    const candidates = new Set(Array.from({ length: 8 }, (_, index) => minimum + index));
+    for (const period of periods) {
+        // Consider nearby multiples for long requests without scanning every possible duration.
+        for (const repeats of [1, 2, 3, 4]) {
+            const multiple = period * repeats / quantum;
+            candidates.add(Math.max(minimum, Math.floor(multiple)));
+            candidates.add(Math.max(minimum, Math.ceil(multiple)));
+        }
+    }
+    let bestDuration = baseDuration;
+    let bestScore = Infinity;
+    for (const multiple of candidates) {
+        const duration = multiple * quantum;
+        const rateError = periods.reduce((sum, period) =>
+            sum + Math.abs(Math.log(getWholeCycleCount(duration, period) * period / duration)), 0);
+        // Trade off relative speed changes against longer loops.
+        const score = rateError / periods.length + 0.12 * Math.log(duration / baseDuration);
+        if (score < bestScore || (score === bestScore && duration < bestDuration)) {
+            bestDuration = duration;
+            bestScore = score;
+        }
+    }
+    return bestDuration;
+}
+
+function getBackgroundLoopPlan(app, tileManager, baseDuration, fixedDuration, quantum, cameraPeriod) {
+    const tileBaseVisible = app.backgroundBaseEnabled !== false;
+    const naturalLayerDuration = getBackgroundNaturalCycleDuration(
+        tileManager?.getLayerCount?.() ?? tileManager?.arrayTextures?.[0]?.image?.depth,
+        tileManager?.variant, tileManager?.getFps?.(),
     );
-    const mode = ctx.app.artworkMotionMode;
-    if (mode === 'cinematic' && ctx.cinematicCamera?.hasROIs?.value) {
-        return alignSceneLoopDuration(ctx.cinematicCamera.getLoopDuration(), materialDuration);
-    }
-    if (mode === 'recordedOrbit' && ctx.cameraMotion?.hasRecording?.value) {
-        return alignSceneLoopDuration(ctx.cameraMotion.getLoopDuration(), materialDuration);
-    }
-    const motionModes = ['circularTilt', 'circularOrbit', 'circularOrbitReverse', 'tumbleOrbit'];
-    return materialDuration * (motionModes.includes(mode)
-        ? Math.max(1, normalizeMotionLoopDurationMultiplier(ctx.app.viewerMotionLoopCount))
-        : 1);
+    const layersEnabled = tileBaseVisible && app.animatedBackgroundEnabled && app.textureAnimationEnabled !== false && naturalLayerDuration > 0;
+    const layerTarget = layersEnabled && (app.backgroundCycleDurationMode === 'natural' || app.backgroundAnimationSyncEnabled === false)
+        ? resolveBackgroundCycleDuration(app, naturalLayerDuration, baseDuration) : 0;
+    const flowTiles = tileBaseVisible && app.backgroundFlowEnabled
+        ? tileManager?.getEffectiveTileCount?.() ?? tileManager?.tileCount ?? tileManager?.arrayTextures?.length ?? 0 : 0;
+    const flowTargetSpeed = Math.max(0, Number(app.backgroundFlowSpeed) || 0);
+    const flowTarget = flowTiles > 0 && flowTargetSpeed > 0 ? flowTiles / flowTargetSpeed : 0;
+    const clipDuration = app.backgroundTextureEnabled && app.backgroundTextureSource?.kind === 'clip'
+        ? Number(app.backgroundClipDuration) || 0 : 0;
+    const clipTarget = app.backgroundClipPlaybackMode === 'alignLoop' ? 0 : clipDuration;
+    const requestedPeriods = [layerTarget, flowTarget, clipTarget].filter(period => period > 0);
+    const duration = fixedDuration ?? chooseLoopDuration(baseDuration, requestedPeriods, quantum, cameraPeriod);
+    const rates = fitBackgroundRates({ layerTarget, flowTarget, flowTiles, layersEnabled }, duration);
+    return {
+        duration, baseDuration, layerTarget, layersEnabled, flowTarget, flowTiles, flowTargetSpeed, ...rates,
+        clip: clipDuration > 0 ? createClipTimingPlan(clipDuration, duration, getSceneClipPlaybackMode(app.backgroundClipPlaybackMode)) : null,
+        imageMotion: app.backgroundTextureEnabled && app.backgroundTextureSource?.kind !== 'clip'
+            && ['rotation', 'kenBurns'].includes(app.backgroundImageMotion?.mode) ? app.backgroundImageMotion.mode : null,
+        water: Boolean(app.backgroundWaterEnabled),
+    };
+}
+
+export function fitBackgroundRates({ layersEnabled, layerTarget, flowTarget, flowTiles }, duration) {
+    const layerRepeats = layersEnabled ? getWholeCycleCount(duration, layerTarget || duration) : 0;
+    const flowRepeats = flowTarget ? getWholeCycleCount(duration, flowTarget) : 0;
+    return { layerRepeats, flowRepeats, flowSpeed: flowRepeats * flowTiles / duration };
+}
+
+export function getBackgroundWaterTiming(time, duration) {
+    const phase = modulo(time, duration) / duration;
+    // Blend two time samples with matching values and derivatives at the seam.
+    const blend = phase * phase * (3 - 2 * phase);
+    return [phase * duration, (phase - 1) * duration, blend];
 }
 
 function getBackgroundCycleFrameCount(layerCount, variant) {

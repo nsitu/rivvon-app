@@ -20,6 +20,12 @@ describe('clip alignment', () => {
         expect(getClipLocalTime((period.totalFrames - 1) / 30, aligned)).toBeGreaterThan(0);
         expect(getClipExportPeriod(1.001, 30, 3, true).totalFrames).toBe(31);
     });
+    it('can slow the clip to keep its speed close to the source while completing whole repeats', () => {
+        const plan = createClipTimingPlan(8, 10, 'fitLoop');
+        expect(plan).toMatchObject({ repetitions: 1, rate: 0.8 });
+        expect([0, 5, 10, 20].map(t => getClipLocalTime(t, plan))).toEqual([0, 4, 0, 0]);
+        expect(getClipExportPeriod(0.07, 100, 2).totalFrames).toBe(14);
+    });
     it.each([0, -1, NaN, Infinity])('rejects invalid durations (%s)', value => {
         expect(() => createClipTimingPlan(value, 12, 'alignLoop')).toThrow();
         expect(() => createClipTimingPlan(8, value, 'alignLoop')).toThrow();

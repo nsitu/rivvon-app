@@ -2,7 +2,7 @@
 // Scene export: PNG, legacy WebM, and frame-accurate SDR MP4 / WebCodecs WebM.
 
 import { Quaternion, Vector3 } from 'three';
-import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
+import { getClipExportPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
 import { getVideoRenderFrameCount } from '../../modules/viewer/videoBitrateEstimate.js';
 import { createCanvasVideoExport } from '../../modules/viewer/canvasVideoExport.js';
 import { createExportAudioEnvelope, prepareVideoExportAudio } from '../../modules/viewer/videoExportAudio.js';
@@ -11,12 +11,11 @@ import { EXPORT_LOGO_DEFAULT_CORNER, drawExportLogoOverlay, loadExportLogoAsset 
 import { createExportLogoPass } from '../../modules/viewer/exportLogoPass.js';
 import { createMouseTiltController, getEllipticalTiltAnglesAtProgress } from '../../modules/viewer/mouseTiltMotion';
 import { getTumbleOrbitQuaternionAtProgress } from '../../modules/viewer/viewerMotion.js';
-import { alignSceneLoopDuration as alignDurations, getBackgroundSceneLoopDuration } from '../../modules/viewer/backgroundAnimation.js';
+import { getBackgroundSceneLoopDuration, getSceneLoopPlan } from '../../modules/viewer/backgroundAnimation.js';
 import {
     DEFAULT_SEAMLESS_LOOP_COUNT,
     getLoopAlignedJoinOffsetDegrees,
     getSeamlessLoopDuration as getSharedSeamlessLoopDuration,
-    normalizeMotionLoopDurationMultiplier,
     normalizeSeamlessLoopCount,
 } from '../../modules/viewer/seamlessLoop.js';
 
@@ -81,7 +80,10 @@ export function useSceneExport(ctx, deps = {}) {
         const savedHeight = renderCanvas.height;
         const savedAspect = ctx.camera.value.aspect;
         const mediaTime = deps.getBackgroundMediaTime?.() || 0;
-        const mediaCapture = await deps.beginBackgroundMediaExport?.({ targetDuration: getCycleInfo().cinematicAutoDuration || getSeamlessLoopDuration(), playbackMode: ctx.app.backgroundClipPlaybackMode });
+        const mediaCapture = await deps.beginBackgroundMediaExport?.({
+            targetDuration: getBackgroundSceneLoopDuration(ctx),
+            playbackMode: getSceneClipPlaybackMode(ctx.app.backgroundClipPlaybackMode),
+        });
 
         let logoPass = null;
         try {
@@ -274,9 +276,7 @@ export function useSceneExport(ctx, deps = {}) {
         ];
 
         const cinematicDuration = ctx.cinematicCamera.getLoopDuration();
-        const cinematicAutoDuration = ctx.cinematicCamera.hasROIs.value
-            ? alignDurations(cinematicDuration, seamlessLoopDuration, fps)
-            : seamlessLoopDuration;
+        const cinematicAutoDuration = getSceneLoopPlan(ctx, { mode: 'cinematic', cameraDuration: cinematicDuration }).duration;
 
         return {
             seamlessLoopDuration,
@@ -615,11 +615,7 @@ export function useSceneExport(ctx, deps = {}) {
      * @param {number} deltaSec - Time step since last frame (for texture cycling)
      * @param {Object} renderOptions - Background/render options for this frame
      */
-    function renderFrameAtTime(waveTime, deltaSec, {
-        tubeJoinOffsetLoopDuration,
-        tubeJoinOffsetPlaybackDuration,
-        ...renderOptions
-    } = {}) {
+    function renderFrameAtTime(waveTime, deltaSec, renderOptions = {}) {
         if (!ctx.renderer.value || !ctx.scene.value || !ctx.camera.value) return;
 
         // 1. Advance texture layer cycling + flow with deterministic delta
@@ -645,8 +641,7 @@ export function useSceneExport(ctx, deps = {}) {
                 ? getLoopAlignedJoinOffsetDegrees(
                     waveTime,
                     ctx.app.tubeJoinOffsetSpeed,
-                    tubeJoinOffsetLoopDuration ?? getBackgroundSceneLoopDuration(ctx),
-                    tubeJoinOffsetPlaybackDuration,
+                    renderOptions.backgroundLoopPlan?.duration ?? getBackgroundSceneLoopDuration(ctx),
                 )
                 : null;
             ctx.ribbonSeries.value.update(waveTime, tubeJoinOffsetDegrees);
@@ -657,7 +652,7 @@ export function useSceneExport(ctx, deps = {}) {
             ...renderOptions,
             audioReactive: false,
             blurMode: 'export',
-            timeSeconds: waveTime,
+            timeSeconds: renderOptions.timeSeconds ?? waveTime,
             deterministicBackground: true,
             width: ctx.renderer.value.domElement.width,
             height: ctx.renderer.value.domElement.height,
@@ -731,26 +726,6 @@ export function useSceneExport(ctx, deps = {}) {
         const codec = videoCodec ?? (format === 'webm' ? 'vp9' : 'avc');
 
         // --- Calculate duration ---
-        const loopDuration = getSeamlessLoopDuration();
-        const cyclicArtworkMotion = ['circularTilt', 'circularOrbit', 'circularOrbitReverse', 'tumbleOrbit'].includes(artworkMotionMode);
-        const motionDurationMultiplier = normalizeMotionLoopDurationMultiplier(ctx.app.viewerMotionLoopCount);
-        const artworkMotionDuration = loopDuration * motionDurationMultiplier;
-        // When cinematic is active and no explicit duration, use the cinematic timeline duration.
-        // Note: exportDuration may be updated later by prepareForExport if auto-ROIs are generated.
-        let exportDuration;
-        if (duration != null) {
-            exportDuration = duration;
-        } else if (artworkMotionMode === 'cinematic' && ctx.cinematicCamera.hasROIs.value) {
-            const cinematicDuration = ctx.cinematicCamera.getLoopDuration();
-            // Align with texture loop: snap to nearest frame boundary that is
-            // >= cinematic duration and a near-integer multiple of the texture loop.
-            // Cap at 2× cinematic duration to prevent excessively long exports.
-            exportDuration = alignDurations(cinematicDuration, loopDuration, fps);
-        } else if (artworkMotionMode === 'recordedOrbit' && ctx.cameraMotion?.hasRecording?.value) {
-            exportDuration = alignDurations(ctx.cameraMotion.getLoopDuration(), loopDuration, fps);
-        } else {
-            exportDuration = loopDuration * (cyclicArtworkMotion ? Math.max(1, motionDurationMultiplier) : 1);
-        }
         const normalizedLoopCount = normalizeSeamlessLoopCount(loopCount);
         const deltaSec = 1 / fps;
 
@@ -773,10 +748,6 @@ export function useSceneExport(ctx, deps = {}) {
                 // Pass ribbonSeries so auto-ROIs can be generated if none exist
                 cinematicReady = inst.prepareForExport(ctx.ribbonSeries.value);
                 if (cinematicReady) {
-                    // Re-compute duration from the (possibly auto-generated) timeline
-                    if (duration == null) {
-                        exportDuration = inst.getLoopDuration();
-                    }
                     console.log(`[ThreeSetup] Cinematic camera export: ${inst.roiCount} ROIs, ${inst.getLoopDuration().toFixed(1)}s loop`);
                 }
             }
@@ -792,10 +763,11 @@ export function useSceneExport(ctx, deps = {}) {
             }
         }
 
-        const backgroundLoopDuration = exportDuration;
-        if (duration == null && normalizedLoopCount > 1) {
-            exportDuration *= normalizedLoopCount;
-        }
+        const loopPlan = getSceneLoopPlan(ctx, {
+            mode: artworkMotionMode, duration,
+            cameraDuration: cinematicReady ? ctx.cinematicCamera.getInstance().getLoopDuration() : undefined,
+        });
+        const { duration: backgroundLoopDuration, artworkMotionDuration, cameraRate } = loopPlan;
 
         let circularTiltController = null;
         let circularTiltReady = false;
@@ -814,11 +786,11 @@ export function useSceneExport(ctx, deps = {}) {
         const tumbleOrbitWobble = new Quaternion();
 
         // Compute total frames (after cinematic setup which may have updated exportDuration)
-        const clipPeriod = ctx.app.backgroundTextureEnabled && ctx.app.backgroundTextureSource?.kind === 'clip'
-            ? getClipExportPeriod(backgroundLoopDuration, fps, normalizedLoopCount, duration != null) : null;
-        const totalFrames = clipPeriod?.totalFrames ?? Math.ceil(exportDuration * fps);
-        // Align animation seams to the encoded frame count, including rounded durations.
-        const encodedLoopDuration = totalFrames / fps / (duration == null ? normalizedLoopCount : 1);
+        const { totalFrames, targetDuration: encodedLoopDuration, duration: exportDuration } =
+            getClipExportPeriod(backgroundLoopDuration, fps, normalizedLoopCount, duration != null);
+        // Each encoded loop traverses one complete simulation loop, even at a rounded frame count.
+        const backgroundTimeScale = backgroundLoopDuration / encodedLoopDuration;
+        const artworkTimeScale = duration == null ? backgroundTimeScale : 1;
         const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
         const progress = createVideoExportProgress({ totalFrames: renderedFrames, onProgress, onStatus });
 
@@ -855,10 +827,10 @@ export function useSceneExport(ctx, deps = {}) {
                     audioEnvelope = createExportAudioEnvelope(soundtrack, options.audioSensitivity, (totalFrames - 1) * deltaSec);
                 }
             }
-            backgroundMediaExport = await deps.beginBackgroundMediaExport?.({ targetDuration: clipPeriod?.targetDuration || backgroundLoopDuration, playbackMode: ctx.app.backgroundClipPlaybackMode, signal });
-            if (backgroundMediaExport?.plan?.mode === 'alignLoop') {
+            backgroundMediaExport = await deps.beginBackgroundMediaExport?.({ targetDuration: encodedLoopDuration, playbackMode: getSceneClipPlaybackMode(ctx.app.backgroundClipPlaybackMode), signal });
+            if (backgroundMediaExport?.plan) {
                 const plan = backgroundMediaExport.plan;
-                progress.status(`Background clip: ${plan.rate.toFixed(3)}× (+${((plan.rate - 1) * 100).toFixed(1)}%), ${plan.repetitions} repetitions per ${plan.targetDuration.toFixed(3)}s loop`);
+                progress.status(`Background clip at ${plan.rate.toFixed(3)}× with ${plan.repetitions} repetitions per ${plan.targetDuration.toFixed(3)}s loop`);
             }
             // --- Resize renderer for export ---
             ctx.renderer.value.setPixelRatio(1); // Exact pixel output
@@ -948,21 +920,22 @@ export function useSceneExport(ctx, deps = {}) {
 
                 const t = frame * deltaSec;
                 const animationDelta = frame === 0 ? 0 : deltaSec;
+                const artworkTime = t * artworkTimeScale;
 
                 // --- Cinematic camera animation ---
                 if (cinematicReady) {
-                    ctx.cinematicCamera.getInstance().updateAtTime(t);
+                    ctx.cinematicCamera.getInstance().updateAtTime(artworkTime * cameraRate);
                 } else if (recordedMotionReady) {
-                    ctx.cameraMotion.applyAtTime(t);
+                    ctx.cameraMotion.applyAtTime(artworkTime * cameraRate);
                 }
 
                 if (circularTiltReady) {
-                    const motionProgress = t / artworkMotionDuration;
+                    const motionProgress = artworkTime / artworkMotionDuration;
                     circularTiltController.apply(getEllipticalTiltAnglesAtProgress(motionProgress, ctx.app));
                 }
 
                 if (circularOrbitReady) {
-                    const motionProgress = t / artworkMotionDuration;
+                    const motionProgress = artworkTime / artworkMotionDuration;
                     const orbitAngle = motionProgress * EXPORT_CIRCULAR_TURN_RADIANS * circularOrbitDirection;
 
                     circularOrbitRotation.setFromAxisAngle(EXPORT_WORLD_UP, orbitAngle);
@@ -976,7 +949,7 @@ export function useSceneExport(ctx, deps = {}) {
                 }
 
                 if (tumbleOrbitRoot && tumbleOrbitBasePosition && tumbleOrbitBaseQuaternion) {
-                    const motionProgress = t / artworkMotionDuration;
+                    const motionProgress = artworkTime / artworkMotionDuration;
                     getTumbleOrbitQuaternionAtProgress(
                         motionProgress,
                         tumbleOrbitRotation,
@@ -991,11 +964,9 @@ export function useSceneExport(ctx, deps = {}) {
 
                 const frameOptions = {
                     backgroundLoopDuration,
+                    backgroundLoopPlan: loopPlan,
+                    backgroundTimeSeconds: t * backgroundTimeScale,
                     backgroundImageMotionDuration: encodedLoopDuration,
-                    ...(duration == null && ctx.app.isTubeJoinOffsetAnimating ? {
-                        tubeJoinOffsetLoopDuration: backgroundLoopDuration,
-                        tubeJoinOffsetPlaybackDuration: encodedLoopDuration,
-                    } : {}),
                     blurMode: 'export',
                     width,
                     height,
@@ -1007,7 +978,7 @@ export function useSceneExport(ctx, deps = {}) {
                 const backgroundFrame = await backgroundInterpolator?.prepareFrame(frameOptions);
                 if (signal?.aborted) return null;
                 // Render only after the generated pixels match this synthetic timestamp.
-                renderFrameAtTime(t, animationDelta, { ...frameOptions, backgroundFrame });
+                renderFrameAtTime(artworkTime, animationDelta * artworkTimeScale, { ...frameOptions, backgroundFrame });
                 logoPass?.render();
 
                 await videoExport.add(t, deltaSec);
@@ -1103,6 +1074,8 @@ export function useSceneExport(ctx, deps = {}) {
             flowCyclePeriod: cycleInfo.flowCyclePeriod,
             filmstripCyclePeriod: cycleInfo.filmstripCyclePeriod,
             cycleDetails: cycleInfo.cycleDetails,
+            loopPlans: Object.fromEntries(['none', 'circularTilt', 'cinematic', 'recordedOrbit']
+                .map(mode => [mode, getSceneLoopPlan(ctx, { mode })])),
             layerCount: tm?.getLayerCount?.() ?? 0,
             fps: tm?.getFps?.() ?? 30,
             flowEnabled: tm?.isFlowEnabled?.() ?? false,

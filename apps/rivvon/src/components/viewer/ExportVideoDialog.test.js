@@ -5,6 +5,7 @@ import PrimeVue from 'primevue/config';
 import { createPinia } from 'pinia';
 import ExportVideoDialog from './ExportVideoDialog.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
+import { getSceneLoopPlan } from '../../modules/viewer/backgroundAnimation.js';
 
 // Exercise the actual setup/watchers without requiring browser encoder or DOM APIs.
 const renderer = createRenderer({
@@ -18,7 +19,7 @@ const renderer = createRenderer({
 let app;
 afterEach(() => app?.unmount());
 
-async function mountWorkflow(initialSettings = null, audioState = null) {
+async function mountWorkflow(initialSettings = null, audioState = null, ribbonInfo = { seamlessLoopDuration: 5 }) {
     let form;
     let rememberedSettings;
     const visible = ref(true);
@@ -27,7 +28,7 @@ async function mountWorkflow(initialSettings = null, audioState = null) {
         setup: () => () => visible.value ? h(component, {
             visible: true,
             initialSettings: { ...rememberedSettings, ...initialSettings },
-            exportInfo: { hasWebCodecs: true, modes: { ribbons: { seamlessLoopDuration: 5 } } },
+            exportInfo: { hasWebCodecs: true, modes: { ribbons: ribbonInfo } },
             onSettingsChange: settings => { rememberedSettings = settings; },
             'onUpdate:visible': value => { visible.value = value; },
             onRequestCancel: () => { visible.value = false; },
@@ -45,6 +46,25 @@ async function mountWorkflow(initialSettings = null, audioState = null) {
 }
 
 describe('video export settings', () => {
+    it('reports the applied background rates for automatic and custom durations', async () => {
+        const plan = getSceneLoopPlan({
+            app: { backgroundFlowEnabled: true, backgroundFlowSpeed: 2, backgroundWaterEnabled: true },
+            tileManager: { value: { getSeamlessLoopDuration: () => 6, getEffectiveTileCount: () => 8 } },
+        });
+        const { form } = await mountWorkflow(null, null, { seamlessLoopDuration: 6, loopPlans: { none: plan } });
+        expect(form.videoDuration).toBe(12);
+        expect(form.loopDetailsSummary).toContain('extends the 6.00s base loop to 12.0s');
+        expect(form.exportLoopDetails.cycleDetails).toEqual(expect.arrayContaining([
+            expect.objectContaining({ label: 'Background Flow', detail: expect.stringContaining('Applied 2.00 tiles/s') }),
+            expect.objectContaining({ label: 'Procedural Water', duration: 12 }),
+        ]));
+        Object.assign(form, { durationMode: 'custom', customDuration: 5 });
+        expect(form.exportLoopDetails.cycleDetails).toContainEqual(expect.objectContaining({
+            label: 'Background Flow', duration: 5, detail: expect.stringContaining('Applied 1.60 tiles/s'),
+        }));
+        form.customDuration = null;
+        expect(form.canEncode).toBe(false);
+    });
     it.each([true, false])('shows the live encoder indicator with preflight set to %s', async isPreflighting => {
         const instance = createSSRApp(ExportVideoDialog, {
             visible: true, isEncoding: true, isPreflighting,

@@ -22,7 +22,7 @@ import InputNumber from 'primevue/inputnumber';
     import TransparencyMaskingControls from './TransparencyMaskingControls.vue';
     import ViewerSettingsControls from './ViewerSettingsControls.vue';
     import { EXPORT_LOGO_CORNER_OPTIONS } from '../../modules/viewer/exportLogoOverlay.js';
-    import { describeAutoLoop, getAutoLoopDuration } from '../../modules/viewer/loopReport.js';
+    import { describeAutoLoop, getAutoLoopDuration, getLoopDetails } from '../../modules/viewer/loopReport.js';
     import {
         EXPORT_ASPECT_RATIO_OPTIONS,
         getExportResolutionOptions,
@@ -944,6 +944,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     const animationLoopSummary = computed(() => describeAutoLoop(
         props.animationLoopInfo, app.artworkMotionMode, animationLoopDuration.value,
     ));
+    const animationLoopDetails = computed(() => getLoopDetails(props.animationLoopInfo, app.artworkMotionMode));
     const geometry2dAvailable = computed(() => app.proceduralPathMode !== 'mobius'
         && (app.svgNodesAvailable || !app.proceduralPathMode));
     const toolSections = computed(() => [
@@ -1304,9 +1305,9 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                             <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>
                             <span>Reset {{ compactSettingsSection }}</span>
                         </Button>
-                        <footer v-if="compactSettingsSection === 'Animation' && animationLoopInfo" class="animation-loop-footer">
+                        <footer v-if="['Animation', 'Background'].includes(compactSettingsSection) && animationLoopInfo" class="animation-loop-footer">
                             <LoopDetails
-                                :info="animationLoopInfo"
+                                :info="animationLoopDetails"
                                 :summary="animationLoopSummary"
                                 :expected-duration="animationLoopDuration"
                             />

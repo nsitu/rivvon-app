@@ -23,9 +23,10 @@ import {
   getBackgroundImageMotionAngle,
   getBackgroundLayerFrame,
   getBackgroundNaturalCycleDuration,
-  getBackgroundSceneLoopDuration,
-  resolveBackgroundCycleDuration,
+  getBackgroundWaterTiming,
+  getSceneLoopPlan,
 } from "../../modules/viewer/backgroundAnimation.js";
+import { getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
 import {
   createBackgroundSurfaceGeometry,
   deformBackgroundSurface,
@@ -219,8 +220,9 @@ function getBackgroundOpacity(options = {}) {
 }
 
 function getBackgroundTimeSeconds(renderOptions = {}) {
-  if (Number.isFinite(Number(renderOptions.timeSeconds))) {
-    return Math.max(0, Number(renderOptions.timeSeconds));
+  const time = renderOptions.backgroundTimeSeconds ?? renderOptions.timeSeconds;
+  if (Number.isFinite(Number(time))) {
+    return Math.max(0, Number(time));
   }
 
   return Math.max(
@@ -229,6 +231,11 @@ function getBackgroundTimeSeconds(renderOptions = {}) {
       BACKGROUND_FLOW_TIME_ORIGIN) /
       1000,
   );
+}
+
+function getWaterTiming(ctx, renderOptions) {
+  const duration = renderOptions.backgroundLoopPlan?.duration ?? getSceneLoopPlan(ctx).duration;
+  return getBackgroundWaterTiming(getBackgroundTimeSeconds(renderOptions), duration);
 }
 
 async function loadBackgroundTexture(ctx) {
@@ -308,7 +315,7 @@ function createWebGLBackgroundDisplayMaterial(
       uWaterScale: { value: 8 },
       uWaterSpeed: { value: 1 },
       uWaterStrength: { value: 0.28 },
-      uTime: { value: 0 },
+      uWaterTiming: { value: new THREE.Vector3() },
       uOverlayColor: { value: new THREE.Color(0xffffff) },
       uOverlayOpacity: { value: 0 },
     },
@@ -331,7 +338,7 @@ function createWebGLBackgroundDisplayMaterial(
             uniform float uWaterStrength;
             uniform vec3 uWaterColor;
             uniform float uWaterFlow;
-            uniform float uTime;
+            uniform vec3 uWaterTiming;
             uniform vec3 uOverlayColor;
             uniform float uOverlayOpacity;
             varying vec2 vUv;
@@ -395,7 +402,7 @@ function createWebGLBackgroundDisplayMaterial(
                     color = mix(color, rivvonBlend(color, staticColor, uStaticTextureBlendMode, uStaticTextureBlendStrength), staticSample.a);
                 }
                 if (uWaterEnabled == 1) {
-                    color = softLightBlend(color, proceduralWater(vUv, uTime));
+                    color = softLightBlend(color, mix(proceduralWater(vUv, uWaterTiming.x), proceduralWater(vUv, uWaterTiming.y), uWaterTiming.z));
                 }
                 gl_FragColor = vec4(color, background.a);
             }
@@ -412,7 +419,7 @@ function updateWebGLBackgroundDisplayMaterial(
   ctx,
   texture,
   textureOverlay = null,
-  timeSeconds = 0,
+  waterTiming = [0, 0, 0],
 ) {
   if (!material) {
     return;
@@ -432,7 +439,7 @@ function updateWebGLBackgroundDisplayMaterial(
   material.uniforms.uWaterScale.value = layerState.waterScale;
   material.uniforms.uWaterSpeed.value = layerState.waterSpeed;
   material.uniforms.uWaterStrength.value = layerState.waterStrength;
-  material.uniforms.uTime.value = timeSeconds;
+  material.uniforms.uWaterTiming.value.set(...waterTiming);
   material.uniforms.uOverlayColor.value.copy(overlayState.color);
   material.uniforms.uOverlayOpacity.value = overlayState.enabled
     ? overlayState.opacity
@@ -547,14 +554,16 @@ export function useSceneBackground(ctx) {
       const disposeRuntime = runtime.dispose;
       const updateRuntime = runtime.update;
       runtime.update = (renderOptions = {}) => {
-        const sceneLoopDuration = renderOptions.backgroundLoopDuration || getBackgroundSceneLoopDuration(ctx);
-        const clipPeriod = ctx.app.backgroundClipPreviewDuration || sceneLoopDuration;
+        const plan = renderOptions.backgroundLoopPlan ?? getSceneLoopPlan(ctx, { duration: renderOptions.backgroundLoopDuration });
+        const sceneLoopDuration = plan.duration;
         const timeSeconds = renderOptions.timeSeconds ?? ctx.getBackgroundTime?.() ?? getBackgroundTimeSeconds();
-        if (textureLease?.duration && ctx.getBackgroundTime) ctx.app.backgroundClipLiveDuration = clipPeriod;
+        if (textureLease?.duration && ctx.getBackgroundTime && !renderOptions.deterministicBackground) {
+          ctx.app.backgroundClipLiveDuration = sceneLoopDuration;
+        }
         textureLease?.update?.({
           timeSeconds: Math.max(0, timeSeconds - (clipTimeOrigin || 0)),
-          targetDuration: clipPeriod,
-          playbackMode: ctx.app.backgroundClipPlaybackMode,
+          targetDuration: sceneLoopDuration,
+          playbackMode: getSceneClipPlaybackMode(ctx.app.backgroundClipPlaybackMode),
           paused: ctx.app.backgroundClipPaused,
           scrubbing: !renderOptions.deterministicBackground && ctx.playbackPaused?.value,
         });
@@ -570,7 +579,7 @@ export function useSceneBackground(ctx) {
             aspect, renderOptions.width ?? canvas?.width, renderOptions.height ?? canvas?.height,
             getBackgroundImageMotionAngle(timeSeconds, renderOptions.backgroundImageMotionDuration ?? sceneLoopDuration),
           );
-        updateRuntime(renderOptions);
+        updateRuntime({ ...renderOptions, timeSeconds, backgroundLoopPlan: plan });
         if (renderOptions.blurMode !== 'export') ctx.onBackgroundImageCoverZoom?.(coverZoom);
       };
       runtime.dispose = () => { disposeRuntime(); gradientCache?.dispose(); textureAdjustments.dispose(); textureLease?.release(); };
@@ -663,11 +672,8 @@ export function useSceneBackground(ctx) {
   }
 
   function restoreLayerProgress(progress, timeSeconds) {
-    const tileManager = ctx.tileManager.value;
-    const naturalDuration = getBackgroundNaturalCycleDuration(
-      getTextureAt(tileManager, 0)?.image?.depth, tileManager?.variant, tileManager?.getFps?.(),
-    );
-    const duration = resolveBackgroundCycleDuration(ctx.app, naturalDuration, getBackgroundSceneLoopDuration(ctx));
+    const plan = getSceneLoopPlan(ctx);
+    const duration = plan.duration / (plan.layerRepeats || 1);
     ctx.backgroundLayerTimeline.restore(progress, timeSeconds, duration,
       !!ctx.app.animatedBackgroundEnabled && ctx.app.textureAnimationEnabled !== false);
     updateBackground({ timeSeconds });
@@ -780,12 +786,12 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
     timeSeconds: ctx.getBackgroundTime?.(),
     ...renderOptions,
   });
-  const sceneLoopDuration = Math.max(0.1, Number(renderOptions.backgroundLoopDuration)
-    || getBackgroundSceneLoopDuration(ctx));
-  ctx.app.backgroundSceneLoopDuration = sceneLoopDuration;
+  const plan = renderOptions.backgroundLoopPlan ?? getSceneLoopPlan(ctx, { duration: renderOptions.backgroundLoopDuration });
+  const sceneLoopDuration = plan.duration;
+  if (!renderOptions.deterministicBackground) ctx.app.backgroundSceneLoopDuration = sceneLoopDuration;
   const naturalDuration = getBackgroundNaturalCycleDuration(layerCount, tileManager?.variant, tileManager?.getFps?.());
   ctx.app.backgroundNaturalCycleDuration = naturalDuration;
-  const duration = resolveBackgroundCycleDuration(ctx.app, naturalDuration, sceneLoopDuration);
+  const duration = sceneLoopDuration / (plan.layerRepeats || 1);
   const animationEnabled = !!ctx.app.animatedBackgroundEnabled && ctx.app.textureAnimationEnabled !== false;
   const progress = ctx.backgroundLayerTimeline.getProgress(timeSeconds, duration, {
     deterministic: renderOptions.deterministicBackground === true,
@@ -797,9 +803,7 @@ function resolveBackgroundFrame(ctx, renderOptions = {}) {
     ? getBackgroundLayerFrame({ layerCount,
         variant: tileManager?.variant, reversed: !!ctx.app.textureAnimationReversed, progress })
     : { currentLayer: fixedLayer, nextLayer: fixedLayer, layerBlend: 0 };
-  const flowSpeed = ctx.app.backgroundFlowEnabled
-    ? Math.max(0, Number(ctx.app.backgroundFlowSpeed) || 0)
-    : 0;
+  const flowSpeed = plan.flowSpeed;
   const flowActive = flowSpeed > 0;
   const flowStep = flowActive && ctx.app.backgroundFlowReversed ? -1 : 1;
   const flowPosition = ctx.backgroundFlowTimeline.getPosition(timeSeconds, flowSpeed * flowStep, {
@@ -874,7 +878,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
       uWaterScale: { value: initialLayerState.waterScale },
       uWaterSpeed: { value: initialLayerState.waterSpeed },
       uWaterStrength: { value: initialLayerState.waterStrength },
-      uTime: { value: 0 },
+      uWaterTiming: { value: new THREE.Vector3() },
       uOverlayColor: { value: new THREE.Color(0xffffff) },
       uOverlayOpacity: { value: 0 },
       uOpacity: { value: getBackgroundOpacity(options) },
@@ -913,7 +917,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
             uniform float uWaterScale;
             uniform float uWaterSpeed;
             uniform float uWaterStrength;
-            uniform float uTime;
+            uniform vec3 uWaterTiming;
             uniform vec3 uOverlayColor;
             uniform float uOverlayOpacity;
             uniform float uOpacity;
@@ -1049,7 +1053,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
                     compositedColor = mix(compositedColor, rivvonBlend(compositedColor, staticColor, uStaticTextureBlendMode, uStaticTextureBlendStrength), staticSample.a);
                 }
                 if (uWaterEnabled == 1) {
-                    compositedColor = softLightBlend(compositedColor, proceduralWater(vUv, uTime));
+                    compositedColor = softLightBlend(compositedColor, mix(proceduralWater(vUv, uWaterTiming.x), proceduralWater(vUv, uWaterTiming.y), uWaterTiming.z));
                 }
                 float alpha = uBaseEnabled == 1 ? color.a * uOpacity : 1.0;
                 outColor = vec4(compositedColor, alpha);
@@ -1100,7 +1104,7 @@ function createTileBackgroundRuntimeWebGL(ctx, options = {}) {
       ctx,
       true,
       options.textureOverlay,
-      getBackgroundTimeSeconds(renderOptions),
+      getWaterTiming(ctx, renderOptions),
     );
   }
 
@@ -1116,7 +1120,7 @@ function updateWebGLTileBackgroundMaterial(
   ctx,
   includeOverlay,
   textureOverlay = null,
-  timeSeconds = 0,
+  waterTiming = [0, 0, 0],
 ) {
   material.uniforms.uTexArrayCurrent.value = frame.currentTexture;
   material.uniforms.uTexArrayNext.value =
@@ -1144,7 +1148,7 @@ function updateWebGLTileBackgroundMaterial(
   material.uniforms.uWaterScale.value = layerState.waterScale;
   material.uniforms.uWaterSpeed.value = layerState.waterSpeed;
   material.uniforms.uWaterStrength.value = layerState.waterStrength;
-  material.uniforms.uTime.value = timeSeconds;
+  material.uniforms.uWaterTiming.value.set(...waterTiming);
   const overlayState = getBackgroundOverlayState(ctx);
   material.uniforms.uOverlayColor.value.copy(overlayState.color);
   material.uniforms.uOverlayOpacity.value =
@@ -1377,7 +1381,7 @@ function createProcessedTileBackgroundRuntimeWebGL(
         ctx,
         outputTexture,
         options.textureOverlay,
-        getBackgroundTimeSeconds(renderOptions),
+        getWaterTiming(ctx, renderOptions),
       );
       displayMaterial.needsUpdate = true;
       ctx.backgroundTexture.value = outputTexture;
@@ -1388,7 +1392,7 @@ function createProcessedTileBackgroundRuntimeWebGL(
       ctx,
       outputTarget.texture,
       options.textureOverlay,
-      getBackgroundTimeSeconds(renderOptions),
+      getWaterTiming(ctx, renderOptions),
     );
   }
 
@@ -1461,7 +1465,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     const flipVerticalUniform = uniform(nextFrame.flipVertical);
     const flipHorizontalUniform = uniform(nextFrame.flipHorizontal);
     const blurUniform = uniform(float(nextFrame.blurRadius));
-    const waterTimeUniform = uniform(float(getBackgroundTimeSeconds()));
+    const waterTimingUniform = uniform(new THREE.Vector3(...getWaterTiming(ctx, {})));
     const baseColorUniform = uniform(getBackgroundBaseColor(ctx));
     const baseEnabledUniform = uniform(
       getBackgroundLayerState(ctx).baseEnabled ? 1 : 0,
@@ -1691,7 +1695,11 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
             )
         : colorWithOverlay;
     const waterColor = includeOverlay && layerState.waterEnabled
-      ? proceduralWater(baseUv, waterTimeUniform)
+      ? mix(
+          proceduralWater(baseUv, waterTimingUniform.x),
+          proceduralWater(baseUv, waterTimingUniform.y),
+          waterTimingUniform.z,
+        )
       : vec3(0.5);
     const texturedColor = includeOverlay
       ? waterEnabledUniform
@@ -1716,7 +1724,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     material._flipVerticalUniform = flipVerticalUniform;
     material._flipHorizontalUniform = flipHorizontalUniform;
     material._blurUniform = blurUniform;
-    material._waterTimeUniform = waterTimeUniform;
+    material._waterTimingUniform = waterTimingUniform;
     material._baseEnabledUniform = baseEnabledUniform;
     material._baseColorUniform = baseColorUniform;
     material._staticTextureEnabledUniform = staticTextureEnabledUniform;
@@ -1786,8 +1794,8 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     if (material._waterStrengthUniform) {
       material._waterStrengthUniform.value = layerState.waterStrength;
     }
-    if (material._waterTimeUniform) {
-      material._waterTimeUniform.value = getBackgroundTimeSeconds(renderOptions);
+    if (material._waterTimingUniform) {
+      material._waterTimingUniform.value.set(...getWaterTiming(ctx, renderOptions));
     }
   }
 
@@ -1839,7 +1847,7 @@ async function createTileBackgroundRuntimeWebGPU(ctx, options = {}) {
     material._flipVerticalUniform.value = frame.flipVertical;
     material._flipHorizontalUniform.value = frame.flipHorizontal;
     material._blurUniform.value = frame.blurRadius;
-    material._waterTimeUniform.value = getBackgroundTimeSeconds(renderOptions);
+    material._waterTimingUniform.value.set(...getWaterTiming(ctx, renderOptions));
     syncOverlayMaterial(material, true, renderOptions);
   }
 
@@ -1892,8 +1900,8 @@ function syncWebGPUTileBackgroundMaterial(
   material._overlayBlueUniform.value = overlayState.color.b;
   material._overlayOpacityUniform.value =
     includeOverlay && overlayState.enabled ? overlayState.opacity : 0;
-  if (material._waterTimeUniform) {
-    material._waterTimeUniform.value = getBackgroundTimeSeconds(renderOptions);
+  if (material._waterTimingUniform) {
+    material._waterTimingUniform.value.set(...getWaterTiming(ctx, renderOptions));
   }
 }
 
@@ -1969,7 +1977,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     const overlayGreenUniform = uniform(float(overlayState.color.g));
     const overlayBlueUniform = uniform(float(overlayState.color.b));
     const overlayOpacityUniform = uniform(float(0));
-    const waterTimeUniform = uniform(float(getBackgroundTimeSeconds()));
+    const waterTimingUniform = uniform(new THREE.Vector3(...getWaterTiming(ctx, {})));
     const layerState = getBackgroundLayerState(ctx);
     const staticTextureEnabledUniform = uniform(
       layerState.staticEnabled && options.textureOverlay ? 1 : 0,
@@ -2079,7 +2087,11 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
           )
       : colorWithOverlay;
     const waterColor = layerState.waterEnabled
-      ? proceduralWater(uv(), waterTimeUniform)
+      ? mix(
+          proceduralWater(uv(), waterTimingUniform.x),
+          proceduralWater(uv(), waterTimingUniform.y),
+          waterTimingUniform.z,
+        )
       : vec3(0.5);
     const texturedColor = waterEnabledUniform
       .equal(1)
@@ -2097,7 +2109,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     material._overlayGreenUniform = overlayGreenUniform;
     material._overlayBlueUniform = overlayBlueUniform;
     material._overlayOpacityUniform = overlayOpacityUniform;
-    material._waterTimeUniform = waterTimeUniform;
+    material._waterTimingUniform = waterTimingUniform;
     material._staticTextureEnabledUniform = staticTextureEnabledUniform;
     material._waterEnabledUniform = waterEnabledUniform;
     material._waterColorUniform = waterColorUniform;
@@ -2146,7 +2158,7 @@ async function createProcessedTileBackgroundRuntimeWebGPU(
     displayMaterial._waterScaleUniform.value = layerState.waterScale;
     displayMaterial._waterSpeedUniform.value = layerState.waterSpeed;
     displayMaterial._waterStrengthUniform.value = layerState.waterStrength;
-    displayMaterial._waterTimeUniform.value = getBackgroundTimeSeconds(renderOptions);
+    displayMaterial._waterTimingUniform.value.set(...getWaterTiming(ctx, renderOptions));
   }
 
   function createGaussianBlurMaterial(inputTexture, width, height, direction) {

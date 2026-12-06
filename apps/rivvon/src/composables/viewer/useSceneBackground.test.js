@@ -18,6 +18,33 @@ function fixture(rendererType) {
 }
 
 describe('background replacement transactions', () => {
+    it.each(['webgl', 'webgpu'])('returns %s background flow and water to the same state each loop', async rendererType => {
+        const { runtime, ctx, camera, app } = fixture(rendererType);
+        const tileManager = ctx.tileManager.value;
+        tileManager.arrayTextures.push(tileManager.arrayTextures[0].clone());
+        tileManager.getEffectiveTileCount = () => 2;
+        app.backgroundFlowEnabled = true;
+        app.backgroundFlowSpeed = 0.2;
+        app.backgroundFlowReversed = true;
+        app.backgroundWaterEnabled = true;
+        await runtime.setBackgroundFromTileManager();
+
+        function sample(timeSeconds) {
+            runtime.updateBackground({ timeSeconds, deterministicBackground: true });
+            const material = camera.children[0].material;
+            return rendererType === 'webgl'
+                ? [material.uniforms.uFlowOffset.value, ...material.uniforms.uWaterTiming.value.toArray()]
+                : [material._flowOffsetUniform.value, ...material._waterTimingUniform.value.toArray()];
+        }
+
+        const start = sample(0);
+        expect(app.backgroundSceneLoopDuration).toBe(12);
+        expect(sample(3)).toEqual([-0.5, 3, -9, 0.15625]);
+        expect(sample(12)).toEqual(start);
+        expect(sample(15)).toEqual(sample(3));
+        runtime.disposeBackground();
+    });
+
     it.each(['webgl', 'webgpu'])('rotates a %s background once per export loop while covering every view corner', async rendererType => {
         const loader = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation((_url, onLoad) => {
             const texture = new Texture({ width: 1600, height: 800 });

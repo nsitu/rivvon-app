@@ -845,7 +845,6 @@ function getToolbarSettingsDefaults() {
       state: {
         backgroundClipPlaybackError: '',
         backgroundClipPaused: false,
-        backgroundClipPreviewDuration: 0,
       },
     },
     Texture: {
@@ -1176,7 +1175,6 @@ export const useViewerStore = defineStore("viewer", {
       backgroundClipPlaybackMode: readViewerPreferences().backgroundClipPlaybackMode === 'alignLoop' ? 'alignLoop' : 'native',
       backgroundClipDuration: 0,
       backgroundClipPaused: false,
-      backgroundClipPreviewDuration: 0,
       backgroundClipLiveDuration: 0,
       backgroundClipPlaybackError: '',
       isApplyingBackgroundImage: false,

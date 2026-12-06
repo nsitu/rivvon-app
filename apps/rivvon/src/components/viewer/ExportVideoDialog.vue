@@ -1,9 +1,10 @@
 <script setup>
-import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
+import { createClipTimingPlan, getClipExportPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
+import { fitBackgroundRates } from '../../modules/viewer/backgroundAnimation.js';
     import { isVideoPreflightReady } from '../../modules/viewer/videoBitrateEstimate.js';
     import { getSdrBitrate } from '../../modules/viewer/exportColour.js';
     import { getBasicVideoQuality, getVideoCodecLabel, getVideoQuantizerMax, resolveVideoRateControl, resolveFfmpegVideoRateControl, VIDEO_QUALITY_LEVELS, VIDEO_QUALITY_OPTIONS, X264_ENCODER_PRESETS } from '../../modules/viewer/videoRateControl.js';
-    import { ref, computed, watch, inject, onBeforeUnmount } from 'vue';
+    import { ref, computed, watch, inject } from 'vue';
     import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
     import { describeSoundtrackPlayback, EXPORT_AUDIO_BITRATE, formatExportDuration } from '../../modules/viewer/videoExportAudio.js';
     import LoopDetails from './LoopDetails.vue';
@@ -27,7 +28,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         DEFAULT_SEAMLESS_LOOP_COUNT,
         SEAMLESS_LOOP_COUNT_OPTIONS,
     } from '../../modules/viewer/seamlessLoop.js';
-    import { describeAutoLoop, formatLoopDuration as formatDuration, getAutoLoopDuration } from '../../modules/viewer/loopReport.js';
+    import { describeAutoLoop, formatLoopDuration as formatDuration, getAutoLoopDuration, getLoopDetails, getReportedSceneLoopPlan } from '../../modules/viewer/loopReport.js';
 
     const app = useViewerStore();
     const viewerAudio = inject(VIEWER_AUDIO_KEY, null);
@@ -138,14 +139,6 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         const duration = Number(viewerAudio?.state.duration || soundtrackTrack.value?.duration);
         return Number.isFinite(duration) && duration > 0 ? duration : 0;
     });
-
-    function isCircularOrbitMovement(value) {
-        return value === 'circularOrbit' || value === 'circularOrbitReverse';
-    }
-
-    function getCircularOrbitDirectionLabel(value) {
-        return value === 'circularOrbitReverse' ? 'clockwise' : 'counterclockwise';
-    }
 
     // --- Preset options ---
     const aspectRatioOptions = EXPORT_ASPECT_RATIO_OPTIONS;
@@ -328,71 +321,45 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
         return activeModeInfo.value?.seamlessLoopDuration ?? 3.0;
     });
 
-    const cinematicAutoDuration = computed(() => {
-        return activeModeInfo.value?.cinematicAutoDuration ?? seamlessLoopDuration.value;
-    });
-
-    const recordedCameraDuration = computed(() => {
-        return activeModeInfo.value?.recordedCameraMotionDuration || seamlessLoopDuration.value;
-    });
-
     const resolvedDuration = computed(() => durationMode.value === 'loop'
         ? getAutoLoopDuration(activeModeInfo.value, textureOnlyMode.value ? 'none' : artworkMotionMode.value, app.viewerMotionLoopCount) * cycleCount.value
         : customDuration.value);
-
-    const durationSummaryLabel = computed(() => {
-        if (durationMode.value === 'custom') {
-            return textureOnlyMode.value
-                ? `Custom export length overrides the ${formatDuration(seamlessLoopDuration.value)} texture-loop target.`
-                : `Custom export length overrides the ${formatDuration(seamlessLoopDuration.value)} seamless-loop target.`;
-        }
-        if (textureOnlyMode.value) {
-            return `Texture overview returns to its starting tile, layer, and flow state after ${formatDuration(seamlessLoopDuration.value)}.`;
-        }
-        if (artworkMotionMode.value === 'cinematic') {
-            if (activeModeInfo.value?.hasROIs) {
-                return `Camera path auto-aligns from ${formatDuration(activeModeInfo.value?.cinematicDuration || 0)} to ${formatDuration(cinematicAutoDuration.value)} for a cleaner seam.`;
-            }
-            return `No saved cinematic views yet, so auto mode falls back to the ${formatDuration(seamlessLoopDuration.value)} material loop.`;
-        }
-        if (artworkMotionMode.value === 'recordedOrbit') {
-            return `Captured camera movement returns to its starting view after ${formatDuration(recordedCameraDuration.value)}.`;
-        }
-        if (artworkMotionMode.value === 'circularTilt') {
-            return `Artwork tilt follows the selected motion rate over ${formatDuration(resolvedDuration.value)}.`;
-        }
-        if (isCircularOrbitMovement(artworkMotionMode.value)) {
-            return `A ${getCircularOrbitDirectionLabel(artworkMotionMode.value)} orbit follows the selected motion rate over ${formatDuration(resolvedDuration.value)}.`;
-        }
-        if (artworkMotionMode.value === 'tumbleOrbit') {
-            return `A seamless three-axis artwork tumble over ${formatDuration(resolvedDuration.value)}.`;
-        }
-        return `Seamless loop — enabled cycles return to start after ${formatDuration(seamlessLoopDuration.value)}.`;
-    });
 
     const loopDetailsSummary = computed(() => {
         if (durationMode.value === 'custom') {
             return textureOnlyMode.value
                 ? `Base texture-only loop is ${formatDuration(seamlessLoopDuration.value)}, but the export will run for ${formatDuration(resolvedDuration.value)}. Active cycles may be cut mid-loop.`
-                : `Base seamless loop is ${formatDuration(seamlessLoopDuration.value)}, but the export will run for ${formatDuration(resolvedDuration.value)}. Active cycles may be cut mid-loop.`;
+                : `Background cycles fit the chosen export length. Artwork and material cycles can end partway through.`;
         }
 
         return describeAutoLoop(activeModeInfo.value, artworkMotionMode.value, resolvedDuration.value, textureOnlyMode.value);
     });
 
-    const clipExportPeriod = computed(() => {
-        if (!app.backgroundTextureEnabled || app.backgroundTextureSource?.kind !== 'clip') return null;
+    const framePeriod = computed(() => {
         const manual = durationMode.value === 'custom';
         const loops = manual ? 1 : cycleCount.value;
-        return getClipExportPeriod(manual ? resolvedDuration.value : resolvedDuration.value / loops, fps.value, loops, manual);
+        const duration = resolvedDuration.value / loops;
+        return duration > 0 ? getClipExportPeriod(duration, fps.value, loops, manual) : null;
     });
-    const clipTiming = computed(() => app.backgroundClipDuration > 0 && clipExportPeriod.value
-        ? createClipTimingPlan(app.backgroundClipDuration, clipExportPeriod.value.targetDuration, app.backgroundClipPlaybackMode) : null);
-    watch(() => [props.visible, clipExportPeriod.value?.targetDuration], () => {
-        app.backgroundClipPreviewDuration = props.visible ? clipExportPeriod.value?.targetDuration || 0 : 0;
-    }, { immediate: true });
-    onBeforeUnmount(() => { app.backgroundClipPreviewDuration = 0; });
-    const totalFrames = computed(() => clipExportPeriod.value?.totalFrames ?? Math.ceil(resolvedDuration.value * fps.value));
+    const reportMotionMode = computed(() => textureOnlyMode.value ? 'none' : artworkMotionMode.value);
+    const reportedPlan = computed(() => getReportedSceneLoopPlan(activeModeInfo.value, reportMotionMode.value));
+    const clipTiming = computed(() => app.backgroundTextureEnabled && app.backgroundTextureSource?.kind === 'clip'
+        && app.backgroundClipDuration > 0 && framePeriod.value && (!textureOnlyMode.value || reportedPlan.value?.clip)
+        ? createClipTimingPlan(app.backgroundClipDuration, framePeriod.value.targetDuration, getSceneClipPlaybackMode(app.backgroundClipPlaybackMode)) : null);
+    const totalFrames = computed(() => framePeriod.value?.totalFrames ?? 0);
+    const exportLoopDetails = computed(() => {
+        const plan = reportedPlan.value;
+        if (!plan || !framePeriod.value) return activeModeInfo.value;
+        const encodedDuration = framePeriod.value.targetDuration;
+        if (durationMode.value === 'custom') {
+            const duration = resolvedDuration.value;
+            const background = { ...plan, ...fitBackgroundRates(plan, duration), duration,
+                cameraRepeats: 0, joinTargetSpeed: 0, clip: clipTiming.value };
+            const details = getLoopDetails({}, reportMotionMode.value, background, encodedDuration);
+            return { ...details, loopLabel: 'Export Duration' };
+        }
+        return getLoopDetails(activeModeInfo.value, reportMotionMode.value, { ...plan, clip: clipTiming.value }, encodedDuration);
+    });
     const videoDuration = computed(() => totalFrames.value / fps.value);
     const soundtrackPlaybackDetails = computed(() =>
         describeSoundtrackPlayback(soundtrackDuration.value, videoDuration.value, soundtrackLoops.value));
@@ -409,7 +376,7 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
     const encodingAvailable = computed(() => {
         return usesWebCodecs.value ? (props.exportInfo?.hasWebCodecs ?? false) : typeof WebAssembly !== 'undefined';
     });
-    const canEncode = computed(() => encodingAvailable.value && Boolean(rateControlState.value.control));
+    const canEncode = computed(() => encodingAvailable.value && Boolean(rateControlState.value.control && framePeriod.value));
     const preflightReady = computed(() => canEncode.value && isVideoPreflightReady(props.preflight, getExportSettings()));
     const encoderIndicator = computed(() => props.isEncoding || props.isPreflighting
         ? props.activeEncoder : preflightReady.value ? props.preflight.encoder : null);
@@ -1092,13 +1059,12 @@ import { createClipTimingPlan, getClipExportPeriod } from '../../modules/viewer/
                         </div>
 
                         <div v-if="clipTiming" class="form-field clip-timing-note" role="status">
-                            <span>Background clip: {{ clipTiming.rate.toFixed(3) }}× (+{{ ((clipTiming.rate - 1) * 100).toFixed(1) }}%)</span>
-                            <small v-if="clipTiming.mode === 'alignLoop'">{{ clipTiming.repetitions }} full repetitions per {{ clipTiming.targetDuration.toFixed(3) }} s loop. The source clip's end-to-start cut remains visible if it is not seamless.</small>
-                            <small v-else>Original speed repeats independently. The exported file may end partway through the clip. Enable “Speed up to align with loop” under Background Video to align it.</small>
+                            <span>Background video at {{ clipTiming.rate.toFixed(3) }}×</span>
+                            <small>{{ clipTiming.repetitions }} full repetitions per {{ clipTiming.targetDuration.toFixed(3) }} s loop. The source clip’s own cut can still be visible.</small>
                         </div>
                         <LoopDetails
                             class="export-loop-details"
-                            :info="activeModeInfo"
+                            :info="exportLoopDetails"
                             :summary="loopDetailsSummary"
                         />
                         <ExportEncodingGlossary class="export-encoding-glossary" />

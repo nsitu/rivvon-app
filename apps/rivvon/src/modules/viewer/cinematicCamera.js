@@ -58,7 +58,6 @@ export class CinematicCamera {
         this._playing = false;
         this._playbackTime = 0;        // normalized [0, 1]
         this._totalDuration = 0;       // seconds
-        this._wallClock = 0;           // seconds, for micro-motion
 
         // Splines (closed CatmullRomCurve3)
         this._positionSpline = null;
@@ -696,10 +695,9 @@ export class CinematicCamera {
      * ensures visually uniform speed between control points.
      *
      * @param {number} normalizedT - Time in [0, 1]
-     * @param {number} wallClock   - Wall-clock seconds (for micro-motion)
      * @private
      */
-    _applyCamera(normalizedT, wallClock) {
+    _applyCamera(normalizedT) {
         const n = this._rois.length;
         if (n === 0 || !this._positionSpline || !this._targetSpline) return;
 
@@ -752,8 +750,11 @@ export class CinematicCamera {
             this._tmpRight.crossVectors(this._tmpForward, worldUp).normalize();
             this._tmpUp.crossVectors(this._tmpRight, this._tmpForward).normalize();
 
-            pos.addScaledVector(this._tmpRight, amplitude * Math.sin(wallClock * MICRO_FREQ_RIGHT));
-            pos.addScaledVector(this._tmpUp, amplitude * Math.sin(wallClock * MICRO_FREQ_UP + MICRO_PHASE_UP));
+            const turn = 2 * Math.PI;
+            const rightCycles = Math.max(1, Math.round(this._totalDuration * MICRO_FREQ_RIGHT / turn));
+            const upCycles = Math.max(1, Math.round(this._totalDuration * MICRO_FREQ_UP / turn));
+            pos.addScaledVector(this._tmpRight, amplitude * Math.sin(t * turn * rightCycles));
+            pos.addScaledVector(this._tmpUp, amplitude * Math.sin(t * turn * upCycles + MICRO_PHASE_UP));
         }
 
         // Apply to camera
@@ -878,7 +879,6 @@ export class CinematicCamera {
         this._buildSplines();
         this._buildSpeedProfile();
         this._playbackTime = 0;
-        this._wallClock = 0;
         this._playing = true;
 
         console.log(
@@ -934,14 +934,13 @@ export class CinematicCamera {
     update(deltaSeconds) {
         if (!this._playing || this._totalDuration <= 0) return;
 
-        this._wallClock += deltaSeconds;
         this._playbackTime += deltaSeconds / this._totalDuration;
 
         // Wrap for seamless loop
         this._playbackTime = this._playbackTime % 1;
         if (this._playbackTime < 0) this._playbackTime += 1;
 
-        this._applyCamera(this._playbackTime, this._wallClock);
+        this._applyCamera(this._playbackTime);
     }
 
     // ─── Per-frame update (deterministic, for export) ─────────────
@@ -955,7 +954,7 @@ export class CinematicCamera {
         if (this._totalDuration <= 0) return;
 
         const normalizedT = (absoluteSeconds % this._totalDuration) / this._totalDuration;
-        this._applyCamera(normalizedT, absoluteSeconds);
+        this._applyCamera(normalizedT);
     }
 
     // ─── Export helper ────────────────────────────────────────────

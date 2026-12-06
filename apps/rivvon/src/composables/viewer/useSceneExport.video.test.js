@@ -156,7 +156,7 @@ describe('scene video export timing and restoration', () => {
         await exporter.exportVideo({ fps: 2, loopCount: 2 });
 
         const angles = update.mock.calls.map(([, angle]) => angle);
-        const expected = [0, 144, 288, 72, 216];
+        const expected = [0, 120, 240, 0, 120, 240];
         expect(angles).toHaveLength(expected.length);
         expected.forEach((angle, index) => expect(angles[index]).toBeCloseTo(angle));
     });
@@ -293,8 +293,26 @@ describe('scene video export timing and restoration', () => {
         expect(deps.renderScene.mock.calls.at(-1)[0].timeSeconds).toBeCloseTo(11 / 30);
     });
 
+    it('extends the export for background flow and retimes the simulation after frame rounding', async () => {
+        const { ctx, deps, writer, exporter } = fixture();
+        Object.assign(ctx.app, { backgroundFlowEnabled: true, backgroundFlowSpeed: 2 });
+        ctx.tileManager.value.getSeamlessLoopDuration = () => 2.01;
+        ctx.tileManager.value.getEffectiveTileCount = () => 8;
+        await exporter.exportVideo({ fps: 2, loopCount: 2 });
+
+        const frames = deps.renderScene.mock.calls.map(([frame]) => frame);
+        expect(frames).toHaveLength(18);
+        expect(frames[9]).toMatchObject({
+            timeSeconds: 4.5, backgroundTimeSeconds: 4.02, backgroundLoopDuration: 4.02,
+            backgroundLoopPlan: { flowRepeats: 1 },
+        });
+        const deltas = ctx.tileManager.value.tickDeterministic.mock.calls.slice(0, 10);
+        expect(deltas.reduce((total, [delta]) => total + delta, 0)).toBeCloseTo(4.02);
+        expect(writer.add.mock.calls[9][0]).toBe(4.5);
+    });
+
     it.each([
-        [{ loopCount: 2 }, 13, 2],
+        [{ loopCount: 2 }, 14, 2],
         [{ duration: 0.21 }, 7, 1],
     ])('fits image pan and zoom to the encoded frames for %j', async (options, frames, loops) => {
         const { ctx, deps, exporter } = fixture();

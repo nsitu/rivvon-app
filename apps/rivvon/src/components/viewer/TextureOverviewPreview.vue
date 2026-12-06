@@ -1,5 +1,6 @@
 <script setup>
-import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
+import { getClipExportPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
+import { getSceneLoopPlan } from '../../modules/viewer/backgroundAnimation.js';
     import * as THREE from 'three';
     import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
     import LoadingIndicator from '../shared/LoadingIndicator.vue';
@@ -1132,7 +1133,18 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
             return null;
         }
 
-        return buildTextureOverviewModeInfoFromTileManager(tileManager);
+        return {
+            ...buildTextureOverviewModeInfoFromTileManager(tileManager),
+            loopPlans: { none: getOverviewLoopPlan() },
+        };
+    }
+
+    function getOverviewLoopPlan(duration) {
+        return getSceneLoopPlan({
+            app: needsSceneBackground.value ? app : {},
+            tileManager: tileManagerRef,
+            getBackgroundLoopDuration: () => getSeamlessLoopDuration(tileManager, false, 1),
+        }, { duration });
     }
 
     async function exportVideoWithLiveScene(options = {}) {
@@ -1173,17 +1185,14 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
             updateViewport(width, height, 1);
             tileManager.resetAnimationState?.();
             syncCellMaterials(true);
-            const seamlessLoopDuration = getSeamlessLoopDuration(tileManager, false, 1);
-            const normalizedLoopCount = normalizeSeamlessLoopCount(loopCount);
-            const exportDuration = duration != null
-                ? duration
-                : seamlessLoopDuration * normalizedLoopCount;
-            const clipPeriod = app.backgroundTextureEnabled && app.backgroundTextureSource?.kind === 'clip'
-                ? getClipExportPeriod(duration ?? seamlessLoopDuration, fps, normalizedLoopCount, duration != null) : null;
-            const totalFrames = clipPeriod?.totalFrames ?? Math.ceil(exportDuration * fps);
-            const backgroundImageMotionDuration = totalFrames / fps / (duration == null ? normalizedLoopCount : 1);
+            const plan = getOverviewLoopPlan(duration);
+            const { totalFrames, targetDuration } = getClipExportPeriod(
+                plan.duration, fps, normalizeSeamlessLoopCount(loopCount), duration != null,
+            );
+            const backgroundTimeScale = plan.duration / targetDuration;
+            const textureTimeScale = duration == null ? backgroundTimeScale : 1;
             const renderedFrames = getVideoRenderFrameCount(totalFrames, fps, options.measurementOnly);
-            backgroundMediaExport = await sceneBackground.beginMediaExport({ targetDuration: clipPeriod?.targetDuration || exportDuration, playbackMode: app.backgroundClipPlaybackMode, signal });
+            backgroundMediaExport = await sceneBackground.beginMediaExport({ targetDuration, playbackMode: getSceneClipPlaybackMode(app.backgroundClipPlaybackMode), signal });
             const deltaSec = 1 / fps;
             const progress = createVideoExportProgress({ totalFrames: renderedFrames, onProgress, onStatus });
 
@@ -1204,14 +1213,15 @@ import { getClipExportPeriod } from '../../modules/viewer/clipTiming.js';
                 }
 
                 const time = frame * deltaSec;
-                const animationDelta = frame === 0 ? 0 : deltaSec;
+                const animationDelta = frame === 0 ? 0 : deltaSec * textureTimeScale;
 
                 tileManager.tickDeterministic?.(animationDelta);
                 syncCellMaterials();
                 await backgroundMediaExport?.prepareFrame(time);
                 renderCurrentScene({ timeSeconds: time, deterministicBackground: true,
-                    backgroundLoopDuration: duration != null ? duration : seamlessLoopDuration,
-                    backgroundImageMotionDuration,
+                    backgroundLoopPlan: plan,
+                    backgroundTimeSeconds: time * backgroundTimeScale,
+                    backgroundImageMotionDuration: targetDuration,
                     blurMode: 'export', width, height });
                 logoPass?.render();
 

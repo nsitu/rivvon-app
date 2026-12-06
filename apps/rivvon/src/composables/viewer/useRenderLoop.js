@@ -2,7 +2,7 @@
 // Render loop lifecycle: start/stop, pause/resume, tab visibility & GPU recovery
 
 import { ref, watch } from 'vue';
-import { getBackgroundSceneLoopDuration } from '../../modules/viewer/backgroundAnimation.js';
+import { getSceneLoopPlan } from '../../modules/viewer/backgroundAnimation.js';
 import { getLoopAlignedJoinOffsetDegrees } from '../../modules/viewer/seamlessLoop.js';
 
 const PLAYBACK_FRAMES_PER_SECOND = 30;
@@ -544,6 +544,7 @@ export function useRenderLoop(ctx, deps = {}) {
                 ctx.cameraMotion?.isPlaying?.value
                 || ctx.cameraMotion?.isPreviewing?.value
             );
+            const loopPlan = getSceneLoopPlan(ctx);
             
             // Advance KTX2 layer cycling and tile flow (for texture animation)
             // Tick all TileManagers (multi-texture mode)
@@ -575,7 +576,7 @@ export function useRenderLoop(ctx, deps = {}) {
                 ctx.ribbonSeries.value.updateProcedural?.(elapsedTime);
             }
             const tubeJoinOffsetDegrees = ctx.app.isTubeJoinOffsetAnimating
-                ? getLoopAlignedJoinOffsetDegrees(elapsedTime, ctx.app.tubeJoinOffsetSpeed, getBackgroundSceneLoopDuration(ctx))
+                ? getLoopAlignedJoinOffsetDegrees(elapsedTime, ctx.app.tubeJoinOffsetSpeed, loopPlan.duration)
                 : null;
             ctx.ribbonSeries.value?.update(scrollTiltDrivesUndulation ? null : elapsedTime, tubeJoinOffsetDegrees);
             ribbonUpdateMs = performance.now() - ribbonUpdateStartMs;
@@ -583,9 +584,9 @@ export function useRenderLoop(ctx, deps = {}) {
             // Cinematic camera tick (when playing, controls are disabled)
             if (animationDelta !== 0) {
                 if (ctx.cinematicCamera.isPlaying.value) {
-                    ctx.cinematicCamera.tick(animationDelta);
+                    ctx.cinematicCamera.tick(animationDelta * (ctx.app.artworkMotionMode === 'cinematic' ? loopPlan.cameraRate : 1));
                 } else if (cameraMotionActive) {
-                    ctx.cameraMotion.tick(animationDelta);
+                    ctx.cameraMotion.tick(animationDelta * (ctx.app.artworkMotionMode === 'recordedOrbit' ? loopPlan.cameraRate : 1));
                 }
             }
 
@@ -601,7 +602,7 @@ export function useRenderLoop(ctx, deps = {}) {
                 ctx.scrollTilt?.tick?.(deltaSec, now);
             }
 
-            ctx.viewerMotion?.tick?.(motionTimeMs);
+            ctx.viewerMotion?.tick?.(motionTimeMs, loopPlan.artworkMotionDuration);
             
             // Call custom render callback if provided
             if (renderCallback) {
@@ -628,7 +629,7 @@ export function useRenderLoop(ctx, deps = {}) {
             const renderStartMs = performance.now();
             if (ctx.renderer.value && ctx.scene.value && ctx.camera.value) {
                 if (deps.renderScene) {
-                    deps.renderScene({ timeSeconds: elapsedTime, audioZoomAmplitude: playbackAmplitude });
+                    deps.renderScene({ timeSeconds: elapsedTime, audioZoomAmplitude: playbackAmplitude, backgroundLoopPlan: loopPlan });
                 } else {
                     ctx.renderer.value.render(ctx.scene.value, ctx.camera.value);
                 }

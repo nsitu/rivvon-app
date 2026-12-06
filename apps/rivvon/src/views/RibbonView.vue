@@ -4222,14 +4222,14 @@
     const loadingStatusText = ref('');
 
     const animationLoopInfo = shallowRef(null);
-    const animationSettingsOpen = computed(() =>
-        compactMenuPath.value?.[0] === 'Settings' && compactMenuPath.value[1] === 'Animation',
+    const loopSettingsOpen = computed(() =>
+        compactMenuPath.value?.[0] === 'Settings' && ['Animation', 'Background'].includes(compactMenuPath.value[1]),
     );
 
     // TileManager is a shallow ref. Read its timing after the canvas has applied the
     // settings, and refresh again when asynchronous scene changes finish.
     watch(() => {
-        if (!animationSettingsOpen.value) return null;
+        if (!loopSettingsOpen.value) return null;
         const canvas = threeCanvasRef.value;
         return [
             canvas?.tileManager, canvas?.isInitialized, isReady.value, isLoadingTexture.value,
@@ -4238,6 +4238,12 @@
             app.textureRepeatMode, app.textureAnimationEnabled, app.undulationEnabled, app.proceduralPathMode,
             app.filmstripStyleEnabled, app.filmstripMotionEnabled, app.filmstripMotionSpeed,
             app.filmstripGapLength, app.filmstripHoleLength,
+            app.artworkMotionMode, app.viewerMotionLoopCount, app.isTubeJoinOffsetAnimating, app.tubeJoinOffsetSpeed,
+            app.backgroundBaseEnabled, app.animatedBackgroundEnabled, app.backgroundCycleDurationMode,
+            app.backgroundAnimationSyncEnabled, app.backgroundCycleDuration, app.backgroundLayerCount,
+            app.backgroundFlowEnabled, app.backgroundFlowSpeed, app.backgroundWaterEnabled, app.backgroundWaterSpeed,
+            app.backgroundTextureEnabled, app.backgroundTextureSource, app.backgroundClipDuration,
+            app.backgroundClipPlaybackMode, app.backgroundImageMotion,
         ];
     }, (dependencies) => {
         if (!dependencies || !isReady.value || !threeCanvasRef.value?.isInitialized) {

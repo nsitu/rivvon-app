@@ -160,13 +160,13 @@ export function useViewerMotion(ctx) {
       .premultiply(tumbleQuaternion);
   }
 
-  function tick(now) {
+  function tick(now, alignedMotionDuration) {
     syncMode(now);
     if (activeMode === "none" || motionStartTime == null || !baseline) {
       return;
     }
 
-    const motionDuration = getSeamlessLoopDurationForMotionRate(
+    const motionDuration = alignedMotionDuration ?? getSeamlessLoopDurationForMotionRate(
       ctx.tileManager.value,
       ctx.app.viewerMotionLoopCount,
       ctx.app.undulationEnabled,

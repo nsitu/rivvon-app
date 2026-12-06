@@ -9,15 +9,15 @@ import ImageAssetPreview from './ImageAssetPreview.vue';
 import ClipAssetPreview from './ClipAssetPreview.vue';
 import Select from 'primevue/select';
 import { CLIP_LIBRARY_KEY, fetchClip, clipMetadataRevision } from '../../services/clipService.js';
-import { createClipTimingPlan } from '../../modules/viewer/clipTiming.js';
+import { createClipTimingPlan, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
 import { resumeBackgroundClips } from '../../services/backgroundClip.js';
 defineProps({ disabled: Boolean });
 const app = useViewerStore(), auth = useAuthStore(), library = inject(IMAGE_LIBRARY_KEY, null);
 const clips = inject(CLIP_LIBRARY_KEY, null);
-const playbackModes = [{ label: 'Original speed', value: 'native' }, { label: 'Speed up to align with loop', value: 'alignLoop' }];
+const playbackModes = [{ label: 'Stay close to original speed', value: 'native' }, { label: 'Align without slowing down', value: 'alignLoop' }];
 const name = ref(''), unavailable = ref(false);
-const timing = computed(() => app.backgroundClipDuration > 0 && (app.backgroundClipPreviewDuration || app.backgroundClipLiveDuration) > 0
-    ? createClipTimingPlan(app.backgroundClipDuration, app.backgroundClipPreviewDuration || app.backgroundClipLiveDuration, app.backgroundClipPlaybackMode) : null);
+const timing = computed(() => app.backgroundClipDuration > 0 && app.backgroundClipLiveDuration > 0
+    ? createClipTimingPlan(app.backgroundClipDuration, app.backgroundClipLiveDuration, getSceneClipPlaybackMode(app.backgroundClipPlaybackMode)) : null);
 const source = computed(() => app.backgroundTextureSource || { kind: 'builtin', id: app.backgroundTexture });
 let generation = 0;
 watch(() => [source.value, app.backgroundImagePresetId, auth.user?.id, imageMetadataRevision.value, clipMetadataRevision.value], async () => {
@@ -38,8 +38,8 @@ watch(() => [source.value, app.backgroundImagePresetId, auth.user?.id, imageMeta
             <Button v-else type="button" variant="outlined" label="Change image" :disabled="disabled" @click="library?.open()" />
             <template v-if="source.kind === 'clip'">
                 <Select :model-value="app.backgroundClipPlaybackMode" :options="playbackModes" option-label="label" option-value="value" aria-label="Background clip playback" :disabled="disabled" @update:model-value="app.setBackgroundClipPlaybackMode" />
-                <small v-if="timing?.mode === 'alignLoop'">{{ timing.rate.toFixed(3) }}× (+{{ ((timing.rate - 1) * 100).toFixed(1) }}%) · {{ timing.repetitions }} repetitions per {{ timing.targetDuration.toFixed(3) }} s loop.</small>
-                <small>Muted · {{ Number(app.backgroundClipDuration).toFixed(1) }} s. Speed alignment repeats the full clip and never slows it down.</small>
+                <small v-if="timing">{{ timing.rate.toFixed(3) }}× · {{ timing.repetitions }} repetitions per {{ timing.targetDuration.toFixed(3) }} s loop.</small>
+                <small>Muted · {{ Number(app.backgroundClipDuration).toFixed(1) }} s source. Staying close to original speed can lengthen the scene loop.</small>
                 <small v-if="app.backgroundClipPlaybackError" role="status">{{ app.backgroundClipPlaybackError }}</small>
                 <Button v-if="app.backgroundClipPaused || app.backgroundClipPlaybackError" type="button" variant="link" :disabled="disabled" @click="app.backgroundClipPaused = false; resumeBackgroundClips()">Play background clip</Button>
                 <Button v-else type="button" variant="link" :disabled="disabled" @click="app.backgroundClipPaused = true">Pause background clip</Button>
