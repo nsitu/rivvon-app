@@ -15,6 +15,7 @@ import InputNumber from 'primevue/inputnumber';
     import AnimationSettingsControls from './AnimationSettingsControls.vue';
     import AudioSettingsControls from './AudioSettingsControls.vue';
     import AboutPanel from './AboutPanel.vue';
+    import HowItWorksPanel from './HowItWorksPanel.vue';
     import GeometrySettingsControls from './GeometrySettingsControls.vue';
     import LightingSettingsControls from './LightingSettingsControls.vue';
     import TextureSettingsControls from './TextureSettingsControls.vue';
@@ -55,6 +56,13 @@ import InputNumber from 'primevue/inputnumber';
         closeCompactMenu();
         app.hideToolsPanel();
         app.showAboutPanel();
+    }
+
+    function handleHowItWorks() {
+        closeCompactMenu();
+        app.hideToolsPanel();
+        app.hideAboutPanel();
+        app.showHowItWorksPanel();
     }
 
     function handleLoginClick() {
@@ -267,7 +275,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     ));
 
     const viewerToolbarContextMap = computed(() => Object.fromEntries(createViewerContexts(app, {
-        order: ['walk', 'draw', 'drawings', 'presets', 'textureCreator', 'audioCreator', 'textureBrowser', 'text', 'emoji', 'logo', 'contour', 'sineWave', 'clock', 'mobius', 'tools', 'about', 'realtimeSampler'],
+        order: ['walk', 'draw', 'drawings', 'presets', 'textureCreator', 'audioCreator', 'textureBrowser', 'text', 'emoji', 'logo', 'contour', 'sineWave', 'clock', 'mobius', 'tools', 'about', 'howItWorks', 'realtimeSampler'],
         onCloseRealtimeMode: (payload) => emit('request-close-realtime-mode', payload),
         onResetSlyceProcessing: () => slyce.resetProcessing(),
         isSlyceProcessing: isSlyceProcessing.value,
@@ -318,6 +326,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         viewerToolbarContextMap.value.mobius,
         viewerToolbarContextMap.value.realtimeSampler,
         viewerToolbarContextMap.value.about,
+        viewerToolbarContextMap.value.howItWorks,
     ].filter(Boolean)));
 
     const toolbarCloseAllContexts = computed(() => ([
@@ -346,6 +355,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         viewerToolbarContextMap.value.clock,
         viewerToolbarContextMap.value.mobius,
         viewerToolbarContextMap.value.about,
+        viewerToolbarContextMap.value.howItWorks,
         viewerToolbarContextMap.value.realtimeSampler,
     ]));
 
@@ -1052,6 +1062,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
             case 'Account':
                 return [
                     { label: 'About Rivvon', icon: 'info', command: handleAbout },
+                    { label: 'How It Works', icon: 'dictionary', command: handleHowItWorks },
                     ...(isAuthenticated.value ? [
                         { label: user.value?.name || user.value?.email || 'User', icon: 'account_circle', disabled: true },
                         { label: 'Sign Out', icon: 'logout', command: handleLogout },
@@ -1366,7 +1377,9 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
     <AboutPanel
         :active="isToolbarContextActive('about')"
         :build-timestamp-display="buildTimestampDisplay"
+        @open-how-it-works="handleHowItWorks"
     />
+    <HowItWorksPanel v-if="isToolbarContextActive('howItWorks')" />
 </template>
 
 <style scoped>

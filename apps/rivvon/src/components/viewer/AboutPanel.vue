@@ -1,16 +1,19 @@
 <script setup>
     import ScrollPanel from 'primevue/scrollpanel';
+    import Button from 'primevue/button';
 
     defineProps({
         active: { type: Boolean, default: false },
         buildTimestampDisplay: { type: String, default: 'Unavailable' },
     });
+    defineEmits(['open-how-it-works']);
 </script>
 
 <template>
     <div
         class="about-panel"
         :class="{ active }"
+        :inert="!active"
     >
         <div class="about-panel-container viewer-chrome-panel-container">
             <ScrollPanel class="rivvon-scroll-panel about-panel-scroll">
@@ -184,6 +187,7 @@
                                     a
                                     continuous loop without jarring jumps.
                                 </p>
+                                <Button label="See how dynamic sampling works" variant="link" @click="$emit('open-how-it-works')" />
                                 <h3>Contact</h3>
                                 <p>
                                     You can get in touch via email: harold@nsitu.ca or via <a

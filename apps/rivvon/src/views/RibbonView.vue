@@ -5057,6 +5057,7 @@
     .ribbon-view :deep(.export-video-panel.active),
     .ribbon-view :deep(.tools-panel.active),
     .ribbon-view :deep(.about-panel.active),
+    .ribbon-view :deep(.how-it-works-panel),
     .ribbon-view :deep(.text-input-panel.active),
     .ribbon-view :deep(.beta-modal),
     .ribbon-view :deep(.texture-browser.active),

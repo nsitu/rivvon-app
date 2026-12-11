@@ -2547,6 +2547,14 @@ this.sphericalProjectionVerticalWrapAuto !==
       hideViewerFlag(this, VIEWER_PANEL_KEYS.about);
     },
 
+    showHowItWorksPanel() {
+      showViewerFlag(this, VIEWER_PANEL_KEYS.howItWorks);
+    },
+
+    hideHowItWorksPanel() {
+      hideViewerFlag(this, VIEWER_PANEL_KEYS.howItWorks);
+    },
+
     showTextureCreator() {
       showViewerFlag(this, VIEWER_PANEL_KEYS.textureCreator);
     },

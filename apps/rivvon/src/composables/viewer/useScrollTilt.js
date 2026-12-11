@@ -174,6 +174,7 @@ export function useScrollTilt(ctx) {
             || ctx.app.realtimeSamplerVisible
             || ctx.app.toolsPanelVisible
             || ctx.app.aboutPanelVisible
+            || ctx.app.howItWorksPanelVisible
         ) {
             return true;
         }

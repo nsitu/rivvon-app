@@ -21,6 +21,7 @@ const DEFAULT_VIEWER_CONTEXT_ORDER = [
     'mobius',
     'tools',
     'about',
+    'howItWorks',
 ];
 
 function confirmSlyceExit(message) {
@@ -179,6 +180,14 @@ const VIEWER_CONTEXT_DEFINITIONS = {
         isActive: (app) => isViewerPanelVisible(app, 'about'),
         close: (app) => {
             app.hideAboutPanel();
+            return true;
+        },
+    },
+    howItWorks: {
+        title: 'How It Works',
+        isActive: (app) => isViewerPanelVisible(app, 'howItWorks'),
+        close: (app) => {
+            app.hideHowItWorksPanel();
             return true;
         },
     },

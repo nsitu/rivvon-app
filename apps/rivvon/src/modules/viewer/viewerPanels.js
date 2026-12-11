@@ -15,6 +15,7 @@ export const VIEWER_PANEL_KEYS = Object.freeze({
     clock: 'clockPanelVisible',
     mobius: 'mobiusPanelVisible',
     about: 'aboutPanelVisible',
+    howItWorks: 'howItWorksPanelVisible',
 });
 
 export function createViewerPanelVisibilityState() {
