@@ -20,11 +20,10 @@ export const DEMO_FRAMES = Array.from({ length: FRAME_COUNT }, (_, frame) => {
 export function demoSampleRows(dynamic, degrees) {
     const phase = (degrees % 360) * Math.PI / 180;
     return DEMO_FRAMES.map((_, frame) => {
-        // Match the texture builder's wave and bounds. Show one whole pixel per sample
-        // in this diagram, where the source frames are only eight pixels tall.
+        // Match the texture builder's wave and bounds and retain subpixel positions.
         const location = dynamic
             ? FRAME_SIZE / 2 * (1 + Math.sin(2 * Math.PI * frame / FRAME_COUNT + phase))
             : (FRAME_SIZE - 1) * degrees / 360;
-        return Math.max(0, Math.min(FRAME_SIZE - 1, Math.round(location)));
+        return Math.max(0, Math.min(FRAME_SIZE - 1, location));
     });
 }

@@ -1503,7 +1503,8 @@
         }
     });
 
-    watch(isTextureOverviewActive, (active) => {
+    // The texture overview and sampling explainer both cover the scene completely.
+    watch(() => isTextureOverviewActive.value || app.howItWorksPanelVisible, (active) => {
         if (!threeCanvasRef.value) {
             return;
         }

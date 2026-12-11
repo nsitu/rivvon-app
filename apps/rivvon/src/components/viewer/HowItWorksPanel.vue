@@ -15,7 +15,8 @@
     const heading = ref(null);
     const dynamic = computed(() => mode.value === modes[0]);
     const rows = computed(() => demoSampleRows(dynamic.value, phase.value));
-    const phaseLabel = computed(() => dynamic.value ? `${phase.value}°` : `${Math.round(phase.value / 3.6)}%`);
+    const sliderPhase = computed(() => Math.floor(phase.value));
+    const phaseLabel = computed(() => dynamic.value ? `${sliderPhase.value}°` : `${Math.round(sliderPhase.value / 3.6)}%`);
 
     const CYCLE_MS = 8000;
     let animationFrame;
@@ -38,7 +39,7 @@
         const startedAt = performance.now() - (phase.value / 360) * CYCLE_MS;
         function tick(now) {
             const elapsed = (now - startedAt) % CYCLE_MS;
-            phase.value = Math.floor(360 * elapsed / CYCLE_MS);
+            phase.value = 360 * elapsed / CYCLE_MS;
             animationFrame = requestAnimationFrame(tick);
         }
         playing.value = true;
@@ -73,7 +74,7 @@
                             <span aria-hidden="true">{{ phaseLabel }}</span>
                         </div>
                         <Slider
-                            :model-value="phase"
+                            :model-value="sliderPhase"
                             :min="0"
                             :max="360"
                             :aria-labelledby="`${id}-phase`"
@@ -100,8 +101,8 @@
                             With <strong>Use dynamic sampling</strong> enabled, the slit follows a sine wave through
                             source time. Each texture layer shifts that wave a little. At 360°, every frame samples
                             the same row it did at 0°, so the texture returns to its starting pattern even when the
-                            source clip ends on a different image. The demo snaps to whole rows so you can see
-                            which pixels are selected.
+                            source clip ends on a different image. When the slit falls between two rows, the demo
+                            blends their colors in proportion to how much each row contributes.
                         </p>
                     </section>
                 </div>
@@ -110,6 +111,23 @@
                     heights. That warp is the trade-off for a repeating texture. Try comparing 0° and 360° with
                     Dynamic wave selected, then compare the two ends of the slider with Fixed slit selected.
                 </p>
+                <section class="related-work">
+                    <h3>Related work</h3>
+                    <ul>
+                        <li>
+                            Fels, Lee, and Mase (2000) explore planar and curved cuts through a video cube.
+                            <a href="https://people.ece.ubc.ca/ssfels/publications/ACMMM00-1.pdf">Techniques for Interactive Video Cubism</a>
+                        </li>
+                        <li>
+                            Cai and Zheng (2011) sweep a sampling line through video frames to create a curved slice for video summaries.
+                            <a href="https://web.ics.purdue.edu/~jyzheng/IUPUI/msp007-cai.pdf">Video Anatomy: Cutting Video Volume for Profile</a>
+                        </li>
+                        <li>
+                            Krieger (2026) uses a sinusoidally moving slit to make a still image in SlitScanGenerator.
+                            <a href="https://github.com/jkriege2/SlitScanGenerator#wave-through-stack">Wave Through Stack</a>
+                        </li>
+                    </ul>
+                </section>
             </article>
         </ScrollPanel>
     </div>
@@ -198,9 +216,21 @@
         font-size: 0.92rem;
     }
 
-    .takeaway {
+    .takeaway, .related-work {
         border-block-start: 1px solid var(--border-primary);
         padding-block-start: 1rem;
         font-size: 0.92rem;
+    }
+
+    .related-work ul {
+        display: grid;
+        gap: 0.45rem;
+        list-style: disc;
+        padding-inline-start: 1.25rem;
+    }
+
+    .related-work a {
+        color: var(--text-primary);
+        text-decoration: underline;
     }
 </style>

@@ -1,14 +1,18 @@
 <script setup>
-    import { onMounted, ref, watch } from 'vue';
+    import { computed, onMounted, ref, watch } from 'vue';
     import { DEMO_FRAMES, FRAME_COUNT, FRAME_SIZE, PIXEL_COLORS } from '../../modules/viewer/samplingDemo.js';
 
     const props = defineProps({ rows: { type: Array, required: true } });
     const volume = ref(null);
     const selection = ref(null);
     const tile = ref(null);
+    const nearestRows = computed(() => props.rows.map(row => Math.round(row) + 1).join(', '));
 
     const WIDTH = 520;
     const HEIGHT = 340;
+    const CUBE_SIZE = 0.8;
+    const ATLAS_COLUMNS = 4;
+    const RGB_COLORS = PIXEL_COLORS.map(color => color.slice(1).match(/../g).map(channel => parseInt(channel, 16)));
 
     function project(x, y, frame) {
         return [42 + 21 * x + 20 * frame, 143 + 4.4 * x + 16.5 * y - 9.4 * frame];
@@ -22,8 +26,8 @@
         return path;
     }
 
-    function makeCube(x, y, frame, col) {
-        const size = 0.8;
+    function makeCube(x, y, frame) {
+        const size = CUBE_SIZE;
         const a = project(x, y, frame);
         const b = project(x + size, y, frame);
         const c = project(x + size, y + size, frame);
@@ -31,12 +35,12 @@
         const e = project(x, y, frame + size);
         const f = project(x + size, y, frame + size);
         const g = project(x + size, y + size, frame + size);
-        return { y, frame, col, top: polygon([a, b, f, e]), front: polygon([a, b, c, d]), side: polygon([b, f, g, c]) };
+        return { top: polygon([a, b, f, e]), front: polygon([a, b, c, d]), side: polygon([b, f, g, c]) };
     }
 
-    function drawCube(context, cube, dimmed) {
+    function drawCube(context, cube, color, dimmed) {
         context.globalAlpha = dimmed ? 0.26 : 1;
-        context.fillStyle = PIXEL_COLORS[cube.col];
+        context.fillStyle = color;
         context.fill(cube.top);
         context.fill(cube.front);
         context.fill(cube.side);
@@ -76,52 +80,104 @@
         }
     }
 
-    const cubes = [];
+    function buildRowAtlas(scale) {
+        // All rows have the same shape in this projection. Rasterize each colored row
+        // once with a pixel of padding, then blend it as a unit during playback.
+        const [left, baseY] = project(0, 0, 0);
+        const top = project(0, 0, CUBE_SIZE)[1];
+        const right = project(FRAME_SIZE - 1 + CUBE_SIZE, 0, CUBE_SIZE)[0];
+        const bottom = project(FRAME_SIZE - 1 + CUBE_SIZE, CUBE_SIZE, 0)[1];
+        const width = Math.ceil(right - left) + 2;
+        const height = Math.ceil(bottom - top) + 2;
+        const atlas = document.createElement('canvas');
+        atlas.width = ATLAS_COLUMNS * width * scale;
+        atlas.height = Math.ceil(FRAME_COUNT * FRAME_SIZE / ATLAS_COLUMNS) * height * scale;
+        const context = atlas.getContext('2d');
+        if (!context) return;
+        const cubes = Array.from({ length: FRAME_SIZE }, (_, x) => makeCube(x, 0, 0));
+        context.scale(scale, scale);
+
+        return DEMO_FRAMES.map((pixels, frame) => Array.from({ length: FRAME_SIZE }, (_, row) => {
+            const index = frame * FRAME_SIZE + row;
+            const atlasX = (index % ATLAS_COLUMNS) * width;
+            const atlasY = Math.floor(index / ATLAS_COLUMNS) * height;
+            context.save();
+            context.translate(atlasX - left + 1, atlasY - top + 1);
+            for (let x = 0; x < FRAME_SIZE; x++) {
+                drawCube(context, cubes[x], PIXEL_COLORS[pixels[row * FRAME_SIZE + x]], false);
+            }
+            context.restore();
+
+            const [x, y] = project(0, row, frame);
+            return [atlas, atlasX * scale, atlasY * scale, width * scale, height * scale,
+                x - 1, y + top - baseY - 1, width, height];
+        }));
+    }
+
     let highlightContext;
     let tileContext;
+    let rowAtlas;
+    let tilePixels;
 
     function drawSamples() {
-        if (highlightContext) {
-            highlightContext.clearRect(0, 0, WIDTH, HEIGHT);
-            for (const cube of cubes) {
-                if (props.rows[cube.frame] === cube.y) drawCube(highlightContext, cube, false);
+        if (rowAtlas) highlightContext.clearRect(0, 0, WIDTH, HEIGHT);
+        for (let frame = FRAME_COUNT - 1; frame >= 0; frame--) {
+            const position = props.rows[frame];
+            const upper = Math.floor(position);
+            const lower = Math.min(upper + 1, FRAME_SIZE - 1);
+            const mix = position - upper;
+
+            if (rowAtlas) {
+                if (mix > 0) {
+                    highlightContext.globalAlpha = mix;
+                    highlightContext.drawImage(...rowAtlas[frame][lower]);
+                }
+                highlightContext.globalAlpha = 1 - mix;
+                highlightContext.drawImage(...rowAtlas[frame][upper]);
             }
-        }
-        if (tileContext) {
-            for (const [frame, row] of props.rows.entries()) {
+
+            if (tilePixels) {
+                const pixels = DEMO_FRAMES[frame];
                 for (let x = 0; x < FRAME_SIZE; x++) {
-                    tileContext.fillStyle = PIXEL_COLORS[DEMO_FRAMES[frame][row * FRAME_SIZE + x]];
-                    tileContext.fillRect(x, frame, 1, 1);
+                    const from = RGB_COLORS[pixels[upper * FRAME_SIZE + x]];
+                    const to = RGB_COLORS[pixels[lower * FRAME_SIZE + x]];
+                    const index = (frame * FRAME_SIZE + x) * 4;
+                    for (let channel = 0; channel < 3; channel++) {
+                        tilePixels.data[index + channel] = from[channel] + mix * (to[channel] - from[channel]);
+                    }
+                    tilePixels.data[index + 3] = 255;
                 }
             }
         }
+        if (tilePixels) tileContext.putImageData(tilePixels, 0, 0);
     }
 
     onMounted(() => {
         const context = volume.value.getContext('2d');
         highlightContext = selection.value.getContext('2d');
         tileContext = tile.value.getContext('2d');
+        tilePixels = tileContext?.createImageData(FRAME_SIZE, FRAME_COUNT);
         if (context && highlightContext) {
-            const scale = Math.min(window.devicePixelRatio || 1, 2);
+            const scale = Math.min(Math.ceil(window.devicePixelRatio || 1), 2);
             for (const layer of [context, highlightContext]) {
                 layer.canvas.width = WIDTH * scale;
                 layer.canvas.height = HEIGHT * scale;
-                layer.scale(layer.canvas.width / WIDTH, layer.canvas.height / HEIGHT);
+                layer.scale(scale, scale);
             }
             for (let frame = FRAME_COUNT - 1; frame >= 0; frame--) {
                 for (let x = 0; x < FRAME_SIZE; x++) {
                     for (let y = FRAME_SIZE - 1; y >= 0; y--) {
-                        const cube = makeCube(x, y, frame, DEMO_FRAMES[frame][y * FRAME_SIZE + x]);
-                        cubes.push(cube);
-                        drawCube(context, cube, true);
+                        const color = PIXEL_COLORS[DEMO_FRAMES[frame][y * FRAME_SIZE + x]];
+                        drawCube(context, makeCube(x, y, frame), color, true);
                     }
                 }
             }
             drawAxes(context);
+            rowAtlas = buildRowAtlas(scale);
         }
         drawSamples();
     });
-    watch(() => props.rows.join(','), drawSamples);
+    watch(() => props.rows, drawSamples);
 </script>
 
 <template>
@@ -135,7 +191,7 @@
                 <canvas ref="volume" />
                 <canvas ref="selection" />
             </div>
-            <p>Bright cubes show the sampled row in each frame.</p>
+            <p>Brighter cubes contribute more to the texture.</p>
         </figure>
         <figure class="tile-figure">
             <figcaption>
@@ -147,7 +203,7 @@
                 <canvas ref="tile" :width="FRAME_SIZE" :height="FRAME_COUNT" />
                 <span>Frame {{ FRAME_COUNT }}</span>
             </div>
-            <p class="sr-only">Sampled row for each frame, in order: {{ rows.map(row => row + 1).join(', ') }}.</p>
+            <p class="sr-only">Nearest sampled row for each frame, in order: {{ nearestRows }}.</p>
         </figure>
     </div>
 </template>
