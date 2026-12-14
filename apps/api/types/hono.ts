@@ -18,6 +18,7 @@ export interface AppBindings {
     API_URL: string;
     APP_URL: string;
     CORS_ORIGINS?: string;
+    VIDEO_GALLERY_CORS_ORIGINS?: string;
     ADMIN_USERS?: string;
     R2_ACCOUNT_ID?: string;
     R2_BUCKET_NAME?: string;

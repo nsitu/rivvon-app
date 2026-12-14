@@ -36,6 +36,18 @@ app.use('*', async (c, next) => {
     ];
 
     const origin = c.req.header('Origin');
+    const isGalleryRead = ['GET', 'HEAD'].includes(c.req.method);
+    const isGalleryPreflight = c.req.method === 'OPTIONS'
+        && ['GET', 'HEAD'].includes(c.req.header('Access-Control-Request-Method') || '');
+    const isGalleryMetadata = /^\/videos(?:\/[^/]+)?$/.test(c.req.path);
+    const isPortfolioOrigin = origin && c.env.VIDEO_GALLERY_CORS_ORIGINS?.split(',').includes(origin);
+    if (isGalleryMetadata && isGalleryPreflight && isPortfolioOrigin) {
+        return c.body(null, 204, {
+            'Access-Control-Allow-Origin': origin,
+            'Access-Control-Allow-Methods': 'GET, HEAD',
+            'Vary': 'Origin, Access-Control-Request-Method',
+        });
+    }
 
     const preflightResponse = handleCorsPreflightRequest(c.req.raw, allowedOrigins);
     if (preflightResponse) {
@@ -43,6 +55,11 @@ app.use('*', async (c, next) => {
     }
 
     await next();
+
+    if (isGalleryMetadata && isGalleryRead) {
+        c.res.headers.append('Vary', 'Origin');
+        if (isPortfolioOrigin) c.res.headers.set('Access-Control-Allow-Origin', origin);
+    }
 
     // Add CORS headers to all responses
     if (origin && allowedOrigins.includes(origin)) {
