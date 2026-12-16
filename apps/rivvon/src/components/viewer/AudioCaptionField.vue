@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import Button from 'primevue/button';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
-import { formatAudioCaptions, LETTER_REVEAL_MARKER, PHRASE_MARKER } from '../../modules/viewer/audioCaptions.js';
+import { formatAudioCaptions } from '../../modules/viewer/audioCaptions.js';
 import { isTimedTranscript, MAX_ALIGNMENT_DURATION } from '../../modules/viewer/englishCaptionAlignment.js';
 
 const props = defineProps({
@@ -52,7 +52,7 @@ async function generateTimestamps() {
             onStatus: message => { if (!request.signal.aborted) status.value = message; },
         });
         if (request.signal.aborted) return;
-        transcript.value = formatAudioCaptions(cues, { numbered: true, includeEditorMarkers: true });
+        transcript.value = formatAudioCaptions(cues);
         const reviewList = review.slice(0, 8).join(', ');
         status.value = review.length
             ? `Timestamps added. Check captions ${reviewList}${review.length > 8 ? ', and later captions' : ''} against the audio.`
@@ -77,8 +77,8 @@ onBeforeUnmount(cancelTiming);
     <div class="caption-field" :class="{ 'caption-field--fill-height': fillHeight }">
         <label :for="id">Caption transcript</label>
         <small :id="`${id}-help`">
-            <template v-if="isTimed">Leave a blank line between caption blocks. Put {{ PHRASE_MARKER }} or {{ LETTER_REVEAL_MARKER }} on its own line at the top of a block to start a phrase or reveal its letters in order.</template>
-            <template v-else>Paste an English transcript with one phrase per line, or enter captions timed to {{ timeline }}. You can paste SRT directly.</template>
+            <template v-if="isTimed">Leave a blank line between cues. In WebVTT, inline timestamps set when the following text appears.</template>
+            <template v-else>Paste an English transcript with one phrase per line, or paste WebVTT or SRT captions timed to {{ timeline }}.</template>
         </small>
         <Textarea :id="id" v-model="transcript" rows="5" :invalid="Boolean(alignmentError || error)" :disabled="disabled || aligning"
             :aria-describedby="alignmentError || error ? `${id}-help ${id}-error` : `${id}-help`"

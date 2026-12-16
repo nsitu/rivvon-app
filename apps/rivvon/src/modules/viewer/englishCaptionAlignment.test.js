@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CTC_VOCABULARY_SIZE, alignEnglishTranscript, prepareEnglishTranscript } from './englishCaptionAlignment.js';
 import { formatAudioCaptions, parseAudioCaptions } from './audioCaptions.js';
+import { createAudioCaptionTrack } from './audioCaptionTrack.js';
 
 function makeEmissions(ids) {
     const emissions = new Float32Array(ids.length * CTC_VOCABULARY_SIZE).fill(-15);
@@ -19,7 +20,7 @@ describe('English caption alignment', () => {
             { start: 0.02, end: 0.10500000000000001, text: 'See!', phraseStart: true },
             { start: 0.32, end: 0.36500000000000005, text: 'Me?', phraseStart: true },
         ]);
-        expect(parseAudioCaptions(formatAudioCaptions(cues, { numbered: true }), 0.4).map(cue => cue.text)).toEqual(['See!', 'Me?']);
+        expect(parseAudioCaptions(formatAudioCaptions(cues), 0.4).map(cue => cue.text)).toEqual(['See!', 'Me?']);
     });
 
     it('normalizes numbers and punctuation for the acoustic model and preserves them in the caption', () => {
@@ -42,13 +43,30 @@ describe('English caption alignment', () => {
         expect(cues[1].start).toBeCloseTo(0.10);
         expect(cues[2].start).toBeCloseTo(0.26);
         expect(cues[2].end).toBeCloseTo(0.925, 3);
-        const editorText = formatAudioCaptions(cues, { numbered: true, includeEditorMarkers: true });
+        const editorText = formatAudioCaptions(cues);
         expect(parseAudioCaptions(editorText, duration).map(cue => cue.phraseStart)).toEqual([true, undefined, true]);
+    });
 
-        const letters = prepareEnglishTranscript('I — see\r\n\r\n12.5!', 'letter');
-        expect(letters.tokens).toEqual(transcript.tokens);
-        expect(alignEnglishTranscript(letters, makeEmissions(frames), duration).cues)
-            .toEqual(cues.map(cue => ({ ...cue, revealLetters: true })));
+    it('uses the irregular CTC token starts for repeated and accented letters in WebVTT', () => {
+        const transcript = prepareEnglishTranscript('«See\u0301!»', 'letter');
+        const [s, e] = transcript.tokens;
+        const frames = [0, s, s, e, e, 0, 0, 0, e, 0];
+        const { cues } = alignEnglishTranscript(transcript, makeEmissions(frames), 0.2);
+        expect(cues[0]).toMatchObject({ text: '«See\u0301!»', letterTimings: [[2, 0.06], [3, 0.16]] });
+        const imported = parseAudioCaptions(formatAudioCaptions(cues), 0.2);
+        expect(imported[0].letterTimings).toEqual(cues[0].letterTimings);
+        const sample = createAudioCaptionTrack(imported, 300, () => 60);
+        expect(sample(0.05).cues[0].visibleEnd).toBe(2);
+        expect(sample(0.09).cues[0].visibleEnd).toBe(3);
+        expect(sample(0.15).cues[0].visibleEnd).toBe(3);
+        expect(sample(0.16).cues[0].visibleEnd).toBeUndefined();
+    });
+
+    it('projects letters after a spoken number to their own token frames', () => {
+        const transcript = prepareEnglishTranscript('A12BC!', 'letter');
+        const frames = transcript.tokens.flatMap(id => [0, id]);
+        const { cues } = alignEnglishTranscript(transcript, makeEmissions(frames), 1);
+        expect(cues[0].letterTimings).toEqual([[1, 0.1], [3, 0.38], [4, 0.42]]);
     });
 
     it('identifies weak individual cues and rejects a transcript with no matching speech', () => {

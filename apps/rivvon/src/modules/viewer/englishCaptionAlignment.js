@@ -1,4 +1,4 @@
-import { MAX_CAPTIONS } from './audioCaptions.js';
+import { captionGraphemes, MAX_CAPTIONS } from './audioCaptions.js';
 
 export const ALIGNMENT_SAMPLE_RATE = 16000;
 export const MAX_ALIGNMENT_DURATION = 5 * 60;
@@ -21,7 +21,7 @@ function usesWordTiming(timing) {
 }
 
 export function isTimedTranscript(text) {
-    return /^\s*\d[\d:.,]*[ \t]*-->/m.test(text);
+    return /^\s*WEBVTT(?:\s|$)/.test(text) || /^\s*\d[\d:.,]*[ \t]*-->/m.test(text);
 }
 
 function readCardinal(value) {
@@ -43,10 +43,43 @@ function readSpokenNumber(text) {
     return fraction ? `${spoken} point ${byDigit(fraction)}` : spoken;
 }
 
+function normalizeSpokenCharacters(text) {
+    return text.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toUpperCase();
+}
+
+function spokenParts(normalized) {
+    return normalized.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?|[A-Z]+(?:'[A-Z]+)*/g);
+}
+
+function spokenPart(part) {
+    return /^\d/.test(part) ? readSpokenNumber(part).toUpperCase().replaceAll(' ', '|') : part;
+}
+
 function normalizeSpokenText(text) {
-    return text.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'")
-        .replace(/\d+(?:,\d{3})*(?:\.\d+)?/g, match => ` ${readSpokenNumber(match)} `).toUpperCase()
-        .match(/[A-Z]+(?:'[A-Z]+)*/g)?.join('|');
+    return Array.from(spokenParts(normalizeSpokenCharacters(text)), ([part]) => spokenPart(part)).join('|');
+}
+
+function getLetterTokenOffsets(word, displayOffset, tokenStart) {
+    const offsets = [];
+    let normalized = '';
+    for (const { segment, index } of captionGraphemes(word)) {
+        const characters = normalizeSpokenCharacters(segment);
+        normalized += characters;
+        for (let i = 0; i < characters.length; i++) offsets.push(displayOffset + index);
+    }
+    const boundaries = [];
+    let token = tokenStart;
+    for (const { 0: part, index } of spokenParts(normalized)) {
+        // A displayed numeral represents several spoken letters, and sometimes several words.
+        const number = /^\d/.test(part);
+        const count = number ? 1 : part.length;
+        for (let character = 0; character < count; character++) {
+            const offset = offsets[index + character];
+            if (boundaries.at(-1)?.[0] !== offset) boundaries.push([offset, token + character]);
+        }
+        token += spokenPart(part).length + 1;
+    }
+    return boundaries.slice(1);
 }
 
 export function prepareEnglishTranscript(text, timing = 'phrase') {
@@ -70,8 +103,12 @@ export function prepareEnglishTranscript(text, timing = 'phrase') {
             for (const word of lineWords) {
                 const spoken = normalizeSpokenText(word);
                 if (spoken) {
-                    addCaption([...prefix, word].join(' '), spoken, !lastCue);
+                    const display = [...prefix, word].join(' ');
+                    addCaption(display, spoken, !lastCue);
                     lastCue = captions.at(-1);
+                    if (timing === 'letter') {
+                        lastCue.letterTokens = getLetterTokenOffsets(word, display.length - word.length, lastCue.start);
+                    }
                     prefix = [];
                 } else if (lastCue) {
                     lastCue.text += ` ${word}`;
@@ -186,10 +223,12 @@ export function alignEnglishTranscript({ tokens, captions, timing }, emissions, 
         const next = captions[index + 1];
         const nextStart = next && !usesWordTiming(timing) ? starts[next.start] * FRAME_SECONDS : Infinity;
         const end = Math.min(duration, audioEnd, nextStart);
+        const letterTimings = caption.letterTokens?.map(([offset, token]) => [offset, starts[token] * FRAME_SECONDS])
+            .filter(([, time]) => time > start && time < end);
         return {
             start, end, text: caption.text,
             ...(caption.phraseStart && { phraseStart: true }),
-            ...(timing === 'letter' && { revealLetters: true }),
+            ...(letterTimings?.length && { letterTimings }),
         };
     });
     if (weakTokens > spokenTokens * 0.6) {

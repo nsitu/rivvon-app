@@ -106,7 +106,8 @@ describe('encoder selection and final reports', () => {
         });
         const writer = await createCanvasVideoExport({}, {
             ...options,
-            captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', revealLetters: true }, { start: 0.5, end: 1, text: 'world' }],
+            captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', letterTimings: [[1, 0.08], [2, 0.2], [3, 0.3], [4, 0.42]] },
+                { start: 0.5, end: 1, text: 'world' }],
                 duration: 2, loop: true },
             captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundColor: '#112233' },
         });

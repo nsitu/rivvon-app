@@ -1,7 +1,8 @@
 import { getCaptionFontFamily, normalizeCaptionAppearance } from './captionAppearance.js';
+import { captionLines } from './audioCaptions.js';
 import {
     CAPTION_FONT_WEIGHT, CAPTION_LINE_HEIGHT, CAPTION_VERTICAL_PADDING_EM, CAPTION_WORD_PADDING_EM,
-    captionLines, createMeasuredAudioCaptionTrack,
+    createMeasuredAudioCaptionTrack,
 } from './audioCaptionTrack.js';
 
 function wrapCaption(context, text, maxWidth) {
@@ -92,8 +93,9 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
             const lines = wrapped.get(cue.index);
             const center = cue.x + cue.width / 2;
             const top = stripHeight - verticalPadding - lines.length * lineHeight;
+            const visibleEnd = cue.visibleEnd === undefined ? Infinity : captionLines(cue.text.slice(0, cue.visibleEnd)).join('\n').length;
             lines.forEach((line, index) => {
-                const text = cue.visibleEnd === undefined ? line.text : line.text.slice(0, Math.max(0, cue.visibleEnd - line.start));
+                const text = line.text.slice(0, Math.max(0, visibleEnd - line.start));
                 if (text) stripContext.fillText(text, center - line.width / 2, top + (index + 0.5) * lineHeight + baseline / 2);
             });
         }
