@@ -23,13 +23,15 @@ describe('viewer preferences', () => {
     it('restores caption choices and resets them with the Audio settings', () => {
         const store = useViewerStore();
         expect(store.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
+        preferences.set('rivvon.viewer.preferences', JSON.stringify({ captionAppearance: { font: 'Poppins' } }));
+        expect(useViewerStore(createPinia()).captionAppearance).toMatchObject({ font: 'Poppins', fontSizePercent: 100 });
         store.setCaptionAppearance({ font: 'Poppins', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
-        store.setCaptionAppearance({ backgroundEnabled: false });
-        store.setCaptionAppearance({ textColor: 'invalid' });
+        store.setCaptionAppearance({ backgroundEnabled: false, fontSizePercent: 150, immersive: true });
+        store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1 });
 
         const restored = useViewerStore(createPinia());
         expect(restored.captionAppearance).toEqual({
-            font: 'Poppins', backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
+            font: 'Poppins', fontSizePercent: 150, immersive: true, backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
         });
         restored.resetToolbarSettingsToDefaults('Audio');
         expect(restored.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);

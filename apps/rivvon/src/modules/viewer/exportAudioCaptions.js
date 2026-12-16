@@ -1,5 +1,6 @@
 import { getCaptionFontFamily, normalizeCaptionAppearance } from './captionAppearance.js';
 import { captionGraphemes, captionLines } from './audioCaptions.js';
+import { createImmersiveCaptionLayout, paintImmersiveCaptions } from './immersiveAudioCaptions.js';
 import {
     CAPTION_FONT_WEIGHT, CAPTION_LINE_HEIGHT, CAPTION_VERTICAL_PADDING_EM, CAPTION_WORD_PADDING_EM,
     createMeasuredAudioCaptionTrack,
@@ -32,8 +33,9 @@ function wrapCaption(context, text, maxWidth) {
 
 export async function createExportCaptionPainter({ cues, duration, loop }, width, height, captionAppearance, lastFrameTime) {
     const appearance = normalizeCaptionAppearance(captionAppearance);
-    const fontSize = Math.max(1, Math.min(width, height) * 0.032);
-    const viewportWidth = Math.max(1, Math.floor(Math.min(width - 2 * fontSize, 52 * fontSize)));
+    const baseFontSize = Math.max(1, Math.min(width, height) * 0.032);
+    const fontSize = baseFontSize * appearance.fontSizePercent / 100;
+    const viewportWidth = Math.max(1, Math.floor(Math.min(width - 2 * baseFontSize, 52 * baseFontSize)));
     const font = `${CAPTION_FONT_WEIGHT} ${fontSize}px ${getCaptionFontFamily(appearance.font)}`;
     const lineHeight = fontSize * CAPTION_LINE_HEIGHT;
     const horizontalPadding = fontSize * CAPTION_WORD_PADDING_EM;
@@ -49,6 +51,13 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
     const metrics = stripContext.measureText('Mg');
     const baseline = (metrics.fontBoundingBoxAscent ?? fontSize * 0.8)
         - (metrics.fontBoundingBoxDescent ?? fontSize * 0.2);
+    if (appearance.immersive) {
+        const sample = createImmersiveCaptionLayout(cues, width, height, fontSize, text => stripContext.measureText(text).width);
+        return (context, time) => {
+            const captionTime = loop && duration > 0 ? time % duration : time;
+            paintImmersiveCaptions(context, sample(captionTime), font, appearance);
+        };
+    }
     const sample = createMeasuredAudioCaptionTrack(cues, viewportWidth, fontSize, stripContext);
     const wrapped = new Map();
 

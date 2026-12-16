@@ -20,6 +20,7 @@ const props = defineProps({
 
 const viewer = useViewerStore();
 const fontFamily = computed(() => getCaptionFontFamily(viewer.captionAppearance.font));
+const fontSize = computed(() => `${viewer.captionAppearance.fontSizePercent / 100}rem`);
 const captionColor = computed(() => viewer.captionAppearance.textColor);
 const captionBackground = computed(() => viewer.captionAppearance.backgroundEnabled
     ? viewer.captionAppearance.backgroundColor : 'transparent');
@@ -40,14 +41,22 @@ const captionTrack = computed(() => {
 });
 const phrase = computed(() => captionTrack.value?.(time.value));
 
-useResizeObserver(viewport, ([entry]) => {
-    const width = entry.contentRect.width;
-    const { fontWeight: weight, fontSize } = getComputedStyle(entry.target);
-    const em = parseFloat(fontSize);
+function updateMetrics(element, width) {
+    const style = getComputedStyle(element);
+    const weight = style.fontWeight;
+    const em = parseFloat(style.fontSize);
     if (width > 0 && (width !== metrics.value?.width || weight !== metrics.value?.weight || em !== metrics.value?.em)) {
         metrics.value = { width, weight, em };
     }
+}
+
+useResizeObserver(viewport, ([entry]) => {
+    updateMetrics(entry.target, entry.contentRect.width);
 });
+
+watch(fontSize, () => {
+    if (viewport.value && metrics.value) updateMetrics(viewport.value, metrics.value.width);
+}, { flush: 'post' });
 
 watch(canvasFont, (font, _old, onCleanup) => {
     if (!font) return;
@@ -107,12 +116,13 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
     margin: .5rem auto;
     padding: .35rem .6rem;
     font-family: v-bind(fontFamily);
+    font-size: v-bind(fontSize);
 }
 .caption-viewport {
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    font: v-bind(CAPTION_FONT_WEIGHT) 1rem / v-bind(CAPTION_LINE_HEIGHT) v-bind(fontFamily);
+    font: v-bind(CAPTION_FONT_WEIGHT) v-bind(fontSize) / v-bind(CAPTION_LINE_HEIGHT) v-bind(fontFamily);
 }
 .caption-phrase {
     display: grid;

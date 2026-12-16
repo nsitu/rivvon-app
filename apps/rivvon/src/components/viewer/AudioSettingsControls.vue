@@ -6,11 +6,12 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import AudioReactiveSettings from './AudioReactiveSettings.vue';
 import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
-import { CAPTION_FONTS } from '../../modules/viewer/captionAppearance.js';
+import { CAPTION_FONTS, CAPTION_FONT_SIZES } from '../../modules/viewer/captionAppearance.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
 
 const viewer = useViewerStore();
 const prefix = useId();
+const fontSizeOptions = CAPTION_FONT_SIZES.map(value => ({ label: `${value}%`, value }));
 const audio = inject(VIEWER_AUDIO_KEY, null);
 const state = computed(() => audio?.state);
 const microphoneSelected = computed(() => state.value?.microphoneActive || state.value?.microphonePending);
@@ -46,6 +47,17 @@ const microphoneSelected = computed(() => state.value?.microphoneActive || state
                     <label :for="`${prefix}-font`">Font</label>
                     <Select :input-id="`${prefix}-font`" :model-value="viewer.captionAppearance.font"
                         :options="CAPTION_FONTS" size="small" @update:model-value="font => viewer.setCaptionAppearance({ font })" />
+                </div>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-font-size`">Font size</label>
+                    <Select :input-id="`${prefix}-font-size`" :model-value="viewer.captionAppearance.fontSizePercent"
+                        :options="fontSizeOptions" option-label="label" option-value="value" size="small"
+                        @update:model-value="fontSizePercent => viewer.setCaptionAppearance({ fontSizePercent })" />
+                </div>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-immersive`">Immersive captions</label>
+                    <ToggleSwitch :input-id="`${prefix}-immersive`" :model-value="viewer.captionAppearance.immersive"
+                        @update:model-value="immersive => viewer.setCaptionAppearance({ immersive })" />
                 </div>
                 <div class="caption-setting">
                     <label :for="`${prefix}-text-color`">Text colour</label>

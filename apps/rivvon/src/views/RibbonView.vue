@@ -17,6 +17,7 @@
     import { useViewerAudio } from '../composables/viewer/useViewerAudio.js';
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
     import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
+    import ImmersiveAudioCaptions from '../components/viewer/ImmersiveAudioCaptions.vue';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
     import ViewerLoopOverlay from '../components/viewer/ViewerLoopOverlay.vue';
     import ViewerOverlayStack from '../components/viewer/ViewerOverlayStack.vue';
@@ -4757,8 +4758,9 @@
             />
         </ViewerOverlayStack>
 
-        <div v-if="viewerCaptions?.length" class="viewer-captions">
-            <AudioCaptionText :captions="viewerCaptions" :time="viewerAudio.state.currentTime" />
+        <div v-if="viewerCaptions?.length" class="viewer-captions" :class="{ 'viewer-captions--immersive': app.captionAppearance.immersive }">
+            <ImmersiveAudioCaptions v-if="app.captionAppearance.immersive" :captions="viewerCaptions" :time="viewerAudio.state.currentTime" />
+            <AudioCaptionText v-else :captions="viewerCaptions" :time="viewerAudio.state.currentTime" />
         </div>
 
         <!-- Hidden file input -->
@@ -5050,6 +5052,11 @@
         margin-inline: auto;
         z-index: 4;
         pointer-events: none;
+    }
+
+    .viewer-captions--immersive {
+        inset: 0;
+        max-inline-size: none;
     }
 
     /* Re-enable pointer events only on specific interactive containers */

@@ -5,8 +5,11 @@ const FONT_FAMILIES = Object.freeze({
 });
 
 export const CAPTION_FONTS = Object.keys(FONT_FAMILIES);
+export const CAPTION_FONT_SIZES = [75, 100, 125, 150, 175, 200];
 export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     font: 'System',
+    fontSizePercent: 100,
+    immersive: false,
     backgroundEnabled: true,
     backgroundColor: '#111111',
     textColor: '#ffffff',
@@ -26,6 +29,8 @@ function normalizeColor(value, fallback) {
 export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTION_APPEARANCE) {
     return {
         font: CAPTION_FONTS.includes(appearance?.font) ? appearance.font : fallback.font,
+        fontSizePercent: CAPTION_FONT_SIZES.includes(appearance?.fontSizePercent) ? appearance.fontSizePercent : fallback.fontSizePercent,
+        immersive: typeof appearance?.immersive === 'boolean' ? appearance.immersive : fallback.immersive,
         backgroundEnabled: typeof appearance?.backgroundEnabled === 'boolean'
             ? appearance.backgroundEnabled : fallback.backgroundEnabled,
         backgroundColor: normalizeColor(appearance?.backgroundColor, fallback.backgroundColor),

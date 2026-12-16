@@ -10,6 +10,11 @@ export const CAPTION_LINE_HEIGHT = 1.35;
 export const CAPTION_WORD_PADDING_EM = 0.3;
 export const CAPTION_VERTICAL_PADDING_EM = 0.35;
 
+export function startsCaptionPhrase(cue, previousStart, phraseEnd) {
+    return phraseEnd === undefined
+        || (cue.start !== previousStart && (cue.phraseStart || cue.start >= phraseEnd + HOLD_SECONDS + FADE_SECONDS));
+}
+
 export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context) {
     const padding = fontSize * CAPTION_WORD_PADDING_EM;
     return createAudioCaptionTrack(captions, viewportWidth, text => {
@@ -30,7 +35,7 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
         const width = measureCue(cue.text);
         const previous = arrivals.at(-1);
         const sameStart = previous?.start === cue.start;
-        if (!phrase || (!sameStart && (cue.phraseStart || cue.start >= phrase.end + HOLD_SECONDS + FADE_SECONDS))) {
+        if (startsCaptionPhrase(cue, previous?.start, phrase?.end)) {
             phrase = { first: index, end: cue.end, width: 0 };
         }
         phrase.end = Math.max(phrase.end, cue.end);
