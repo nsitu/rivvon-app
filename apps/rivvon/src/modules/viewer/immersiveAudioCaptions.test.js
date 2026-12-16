@@ -22,13 +22,24 @@ describe('immersive audio captions', () => {
         expect(context.textAlign).toBe('center');
     });
 
-    it('paints the visible portion of a large glyph at the reveal point on a narrow screen', () => {
-        const sample = createImmersiveCaptionLayout([
+    it('fits an oversized glyph at the reveal point in both layers', () => {
+        const cues = [
             { start: 1, end: 2, text: 'AB', letterTimings: [[1, 1.5]] },
-        ], 320, 600, 512, text => text === ' ' ? 128 : text.length * 300);
+        ];
+        const measureWide = text => text === ' ' ? 128 : text.length * 300;
+        const frame = createImmersiveCaptionLayout(cues, 320, 600, 512, measureWide)(1);
+        const highlight = { text: 'A', x: 40, width: 120, opacity: 1, scaleX: 0.4 };
+        expect(frame.foreground.rows[0].runs).toContainEqual(highlight);
+        expect(frame.backdrop.rows[0].runs).toContainEqual({ ...highlight, opacity: 0.5 });
 
-        const center = sample(1).foreground.rows.find(row => row.y === 300);
-        expect(center.runs).toContainEqual({ text: 'A', x: -140, width: 300, opacity: 1 });
+        const context = { save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(), fillText: vi.fn() };
+        paintImmersiveCaptions(context, frame, '500 512px sans-serif', { textColor: '#ffffff' }, 0, 'foreground');
+        expect(context.translate).toHaveBeenCalledExactlyOnceWith(40, 0);
+        expect(context.scale).toHaveBeenCalledExactlyOnceWith(0.4, 1);
+        expect(context.fillText).toHaveBeenCalledExactlyOnceWith('A', 0, 300);
+
+        const wholeWords = createImmersiveCaptionLayout(cues, 320, 600, 512, measureWide, { keepWordsTogether: true })(1);
+        expect(wholeWords.foreground.rows[0].runs).toContainEqual({ text: 'A', x: -140, width: 300, opacity: 1 });
     });
 
     it('moves the revealed letters through the center and fills both sides with dim transcript copies', () => {
@@ -70,6 +81,35 @@ describe('immersive audio captions', () => {
         expect(centerRow(frame, 'backdrop').runs).toContainEqual({ ...highlight, opacity: 0.5 });
         expect(split.backdrop.rows.filter(row => row.y !== 40)
             .some(row => row.runs.some(run => !words.includes(run.text)))).toBe(true);
+    });
+
+    it('shifts every row by one character through reveals with different glyph widths', () => {
+        const text = 'Abcdef Wghij Klmnop Qrstuv Xyz';
+        const timings = [...text.matchAll(/\S/g)].map(({ index }, order) => [index, 1 + order / 10]);
+        const measureVariable = text => [...text].reduce((width, char) => width + (/[A-Z]/.test(char) ? 15 : 5), 0);
+        const sample = createImmersiveCaptionLayout([{ start: 1, end: 5, text, letterTimings: timings }],
+            100, 160, 10, measureVariable);
+        const transcript = text.replaceAll(' ', '');
+        const repeated = transcript.repeat(3);
+        const rowText = row => row.runs.map(run => run.text).join('');
+        for (const [index, [, time]] of timings.slice(1).entries()) {
+            const previous = sample(timings[index][1]).backdrop.rows;
+            const current = sample(time).backdrop.rows;
+            expect(previous.length).toBeGreaterThan(10);
+            for (const [rowIndex, oldRow] of previous.entries()) {
+                const before = rowText(oldRow);
+                const start = repeated.indexOf(before);
+                expect(start).toBeGreaterThanOrEqual(0);
+                expect(rowText(current[rowIndex])).toBe(repeated.slice(start + 1, start + 1 + before.length));
+                const { y, runs } = current[rowIndex];
+                expect(runs[0].x).toBeCloseTo(6);
+                expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(94);
+                if (y === 80) {
+                    const lastRevealed = runs.filter(run => run.opacity === 0.5).at(-1);
+                    expect(lastRevealed.x + lastRevealed.width).toBeCloseTo(50);
+                }
+            }
+        }
     });
 
     it('places the reveal at the selected percentages and fills the rows above and below it', () => {

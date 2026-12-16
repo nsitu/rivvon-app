@@ -50,7 +50,7 @@ function measureTranscript(captions, measure) {
                 glyphs.push({ text: segment, x: position, width: advance, time, phrase, wordId, order: phrase.glyphCount++ });
                 position += advance;
                 prefixWidth = width;
-                events.push({ time, edge: position });
+                events.push({ time, pivot: glyphs.length });
             }
             phrase.right = position;
             position += space;
@@ -58,17 +58,17 @@ function measureTranscript(captions, measure) {
         }
     }
     events.sort((a, b) => a.time - b.time);
-    let edge = 0;
+    let pivot = 0;
     for (const event of events) {
         // Overlapping cues can reveal text out of transcript order.
-        edge = Math.max(edge, event.edge);
-        event.edge = edge;
+        pivot = Math.max(pivot, event.pivot);
+        event.pivot = pivot;
     }
     phrases.forEach((entry, index) => {
         entry.text = entry.parts.join(' ');
         entry.highlightEnd = Math.min(entry.end, phrases[index + 1]?.start ?? Infinity);
     });
-    return { glyphs, phrases, events, cycleWidth: position };
+    return { glyphs, phrases, events, cycleWidth: position, space };
 }
 
 function getHighlightOpacity(glyph, time, reducedMotion) {
@@ -80,13 +80,15 @@ function getHighlightOpacity(glyph, time, reducedMotion) {
     return 1 - progress * progress * (3 - 2 * progress);
 }
 
-function appendGlyph(runs, glyph, x, opacity, join) {
+function appendGlyph(runs, { glyph, x, width, scaleX }, opacity, join) {
     const run = runs.at(-1);
-    if (join && run?.opacity === opacity) {
+    if (join && run?.opacity === opacity && (run.scaleX ?? 1) === scaleX) {
         run.text += glyph.text;
-        run.width = x + glyph.width - run.x;
+        run.width = x + width - run.x;
     } else {
-        runs.push({ x, width: glyph.width, text: glyph.text, opacity });
+        const run = { x, width, text: glyph.text, opacity };
+        if (scaleX !== 1) run.scaleX = scaleX;
+        runs.push(run);
     }
 }
 
@@ -94,7 +96,7 @@ function sameWord(first, second) {
     return first.cycle === second.cycle && first.glyph.wordId === second.glyph.wordId;
 }
 
-function justifyLine(entries, left, right, alignEnd) {
+function justifyLine(entries, left, right, alignEnd, wordSpace) {
     if (!entries.length) return [];
     const first = entries[0];
     const last = entries.at(-1);
@@ -102,13 +104,26 @@ function justifyLine(entries, left, right, alignEnd) {
     const wordGaps = entries.slice(1).filter((entry, index) => !sameWord(entries[index], entry)).length;
     // A single word can still fill the row by expanding its letter spacing.
     const stretchLetters = !wordGaps && entries.length > 1;
-    const gap = Math.max(0, right - left - advance) / (wordGaps || Math.max(1, entries.length - 1));
-    const origin = entries.length === 1 && alignEnd ? right - advance : left;
+    const available = right - left;
+    const extra = available - advance;
+    // Keep some word spacing as the line tightens, then scale any remaining overflow.
+    const gap = wordSpace !== undefined && wordGaps && extra < 0
+        ? Math.max(-wordSpace / 2, extra / wordGaps)
+        : Math.max(0, extra) / (wordGaps || Math.max(1, entries.length - 1));
+    const advanceWithGaps = advance + gap * wordGaps;
+    const scaleX = wordSpace !== undefined && advanceWithGaps - available > 1e-6 ? available / advanceWithGaps : 1;
+    const origin = entries.length === 1 && alignEnd ? right - advance * scaleX : left;
     let added = 0;
     return entries.map((entry, index) => {
         const continuesWord = index > 0 && sameWord(entries[index - 1], entry);
         if (index > 0 && (!continuesWord || stretchLetters)) added += gap;
-        return { ...entry, x: origin + entry.position - first.position + added, join: continuesWord && !stretchLetters };
+        return {
+            ...entry,
+            x: origin + (entry.position - first.position + added) * scaleX,
+            width: entry.glyph.width * scaleX,
+            scaleX,
+            join: continuesWord && !stretchLetters,
+        };
     });
 }
 
@@ -120,7 +135,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
 } = {}) {
-    const { glyphs, phrases, events, cycleWidth } = measureTranscript(captions, measure);
+    const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(captions, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
     const inset = Math.min(fontSize * 0.6, width / 8);
@@ -131,6 +146,15 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     const futureOpacity = futureOpacityPercent / 100;
     const revealRowLeft = Math.min(inset, revealX);
     const revealRowRight = Math.max(rightEdge, revealX);
+    // Use the transcript's average advance once so every full row shifts by the same count.
+    const averageAdvance = Math.max(1, cycleWidth / glyphs.length);
+    const rowCapacity = available => available > 0 ? Math.max(1, Math.floor(available / averageAdvance)) : 0;
+    const fullCount = rowCapacity(rightEdge - inset);
+    const leftCount = rowCapacity(revealX - revealRowLeft);
+    const rightCount = rowCapacity(revealRowRight - revealX);
+    const fitWordSpace = keepWordsTogether ? undefined : space;
+    const leftInset = keepWordsTogether ? 0 : Math.min(space, (revealX - revealRowLeft) / 2);
+    const rightInset = keepWordsTogether ? 0 : Math.min(space, (revealRowRight - revealX) / 2);
     const checkpoints = [...new Set([
         ...events.map(event => event.time),
         ...phrases.flatMap(phrase => [phrase.start, phrase.highlightEnd, phrase.highlightEnd + IMMERSIVE_CAPTION_FADE_SECONDS]),
@@ -149,7 +173,10 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         return { glyph, cycle, position: glyph.x + cycle * cycleWidth };
     }
 
-    function takeLine(firstIndex, direction, available) {
+    function takeLine(firstIndex, direction, available, count) {
+        if (!keepWordsTogether) {
+            return Array.from({ length: count }, (_, offset) => glyphAt(firstIndex + direction * offset));
+        }
         if (available <= 0) return [];
         const first = glyphAt(firstIndex);
         const entries = [first];
@@ -162,7 +189,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
                 : first.position + first.glyph.width - entry.position;
             if (width > available) {
                 // Carry a partial word to the next row when this one already has a complete word.
-                if (keepWordsTogether && continuesWord && wordStart > 0) entries.length = wordStart;
+                if (continuesWord && wordStart > 0) entries.length = wordStart;
                 break;
             }
             if (!continuesWord) wordStart = entries.length;
@@ -171,50 +198,50 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         return entries;
     }
 
-    function arrangeTranscript(cursor, time, reducedMotion) {
+    function arrangeTranscript(pivot, cursor, time, reducedMotion) {
         backdrop = { rows: [], lineHeight };
         revealedRows = [];
-        const pivot = findBoundary(glyphs, glyph => glyph.x >= cursor);
         let before = pivot - 1;
         let after = pivot;
         const previous = glyphAt(before);
         const next = glyphAt(after);
-        const leftLimit = Math.max(revealRowLeft, Math.min(revealRowRight, revealX - cursor + previous.position + previous.glyph.width));
-        const rightLimit = Math.max(revealRowLeft, Math.min(revealRowRight, revealX - cursor + next.position));
+        const leftLimit = Math.max(revealRowLeft + leftInset, Math.min(revealRowRight, revealX - cursor + previous.position + previous.glyph.width));
+        const rightLimit = Math.max(revealRowLeft, Math.min(revealRowRight - rightInset, revealX - cursor + next.position));
 
         // Justify each side independently to keep the reveal at its chosen position.
-        const left = takeLine(before, -1, leftLimit - revealRowLeft).reverse();
-        const right = takeLine(after, 1, revealRowRight - rightLimit);
+        const left = takeLine(before, -1, leftLimit - revealRowLeft, leftCount).reverse();
+        const right = takeLine(after, 1, revealRowRight - rightLimit, rightCount);
         before -= left.length;
         after += right.length;
         const above = [];
         const below = [];
         for (let y = revealY - lineHeight; y + lineHeight / 2 > 0; y -= lineHeight) {
-            const previousLine = takeLine(before, -1, rightEdge - inset).reverse();
+            const previousLine = takeLine(before, -1, rightEdge - inset, fullCount).reverse();
             before -= previousLine.length;
-            above.push({ y, entries: justifyLine(previousLine, inset, rightEdge, true) });
+            above.push({ y, entries: justifyLine(previousLine, inset, rightEdge, true, fitWordSpace) });
         }
         for (let y = revealY + lineHeight; y - lineHeight / 2 < height; y += lineHeight) {
-            const nextLine = takeLine(after, 1, rightEdge - inset);
+            const nextLine = takeLine(after, 1, rightEdge - inset, fullCount);
             after += nextLine.length;
-            below.push({ y, entries: justifyLine(nextLine, inset, rightEdge, false) });
+            below.push({ y, entries: justifyLine(nextLine, inset, rightEdge, false, fitWordSpace) });
         }
-        const leftEntries = justifyLine(left, revealRowLeft, leftLimit, true);
-        const rightEntries = justifyLine(right, rightLimit, revealRowRight, false);
+        const leftEntries = justifyLine(left, revealRowLeft, leftLimit, true, fitWordSpace);
+        const rightEntries = justifyLine(right, rightLimit, revealRowRight, false, fitWordSpace);
         const lastLeft = leftEntries.at(-1);
         const firstRight = rightEntries[0];
         if (lastLeft && firstRight && sameWord(lastLeft, firstRight)
-            && Math.abs(lastLeft.x + lastLeft.glyph.width - firstRight.x) < 1e-6) {
+            && Math.abs(lastLeft.x + lastLeft.width - firstRight.x) < 1e-6) {
             firstRight.join = true;
         }
         const middle = { y: revealY, entries: [...leftEntries, ...rightEntries] };
         for (const { y, entries } of [...above.reverse(), middle, ...below]) {
             const runs = [];
             const revealed = [];
-            for (const [slot, { glyph, x, cycle, join }] of entries.entries()) {
+            for (const [slot, entry] of entries.entries()) {
+                const { glyph, cycle, join } = entry;
                 const isRevealed = cycle === 0 && time >= (reducedMotion ? glyph.phrase.start : glyph.time);
-                appendGlyph(runs, glyph, x, cycle < 0 || isRevealed ? pastOpacity : futureOpacity, join);
-                if (isRevealed) revealed.push({ glyph, x, slot, join });
+                appendGlyph(runs, entry, cycle < 0 || isRevealed ? pastOpacity : futureOpacity, join);
+                if (isRevealed) revealed.push({ ...entry, slot });
             }
             backdrop.rows.push({ y, runs });
             if (revealed.length) revealedRows.push({ y, revealed });
@@ -233,17 +260,22 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         const eventIndex = findBoundary(events, event => event.time > time) - 1;
         const layoutKey = reducedMotion ? phraseIndex : eventIndex;
         if (layoutKey !== previousLayoutKey || reducedMotion !== previousReducedMotion) {
-            const cursor = reducedMotion && latestPhrase ? (latestPhrase.left + latestPhrase.right) / 2 : events[eventIndex]?.edge ?? 0;
-            arrangeTranscript(cursor, time, reducedMotion);
+            const eventPivot = events[eventIndex]?.pivot ?? 0;
+            const previous = eventPivot > 0 ? glyphs[eventPivot - 1] : null;
+            const cursor = reducedMotion && latestPhrase ? (latestPhrase.left + latestPhrase.right) / 2
+                : previous ? previous.x + previous.width : 0;
+            const pivot = reducedMotion || keepWordsTogether ? findBoundary(glyphs, glyph => glyph.x >= cursor) : eventPivot;
+            arrangeTranscript(pivot, cursor, time, reducedMotion);
             previousLayoutKey = layoutKey;
         }
         const rows = revealedRows.map(({ y, revealed }) => {
             const runs = [];
             let previousSlot = -2;
-            for (const { glyph, x, slot, join } of revealed) {
+            for (const entry of revealed) {
+                const { glyph, slot, join } = entry;
                 const opacity = getHighlightOpacity(glyph, time, reducedMotion);
                 if (opacity > 0) {
-                    appendGlyph(runs, glyph, x, opacity, join && slot === previousSlot + 1);
+                    appendGlyph(runs, entry, opacity, join && slot === previousSlot + 1);
                     previousSlot = slot;
                 }
             }
@@ -275,11 +307,18 @@ function paintLayer(context, layer, font, appearance, letterSpacing, foreground)
             }
         }
         context.fillStyle = appearance.textColor;
-        for (const { text, x, opacity } of runs) {
+        for (const { text, x, opacity, scaleX } of runs) {
             if (opacity === 0) continue;
             context.globalAlpha = opacity;
-            if (!foreground && appearance.backgroundEnabled) paint(text, x, y, true);
-            paint(text, x, y);
+            if (scaleX !== undefined) {
+                context.save();
+                context.translate(x, 0);
+                context.scale(scaleX, 1);
+            }
+            const paintX = scaleX === undefined ? x : 0;
+            if (!foreground && appearance.backgroundEnabled) paint(text, paintX, y, true);
+            paint(text, paintX, y);
+            if (scaleX !== undefined) context.restore();
         }
     }
     context.restore();
