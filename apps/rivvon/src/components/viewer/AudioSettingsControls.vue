@@ -90,6 +90,12 @@ function setFontSize(size) {
                         @update:model-value="immersive => viewer.setCaptionAppearance({ immersive })" />
                 </div>
                 <div v-if="viewer.captionAppearance.immersive" class="caption-setting">
+                    <label :for="`${prefix}-keep-words-together`">Keep words together</label>
+                    <ToggleSwitch :input-id="`${prefix}-keep-words-together`"
+                        :model-value="viewer.captionAppearance.keepWordsTogether"
+                        @update:model-value="keepWordsTogether => viewer.setCaptionAppearance({ keepWordsTogether })" />
+                </div>
+                <div v-if="viewer.captionAppearance.immersive" class="caption-setting">
                     <label :for="`${prefix}-scene-blend-mode`">Scene blend mode</label>
                     <Select :input-id="`${prefix}-scene-blend-mode`" :model-value="viewer.captionAppearance.sceneBlendMode"
                         :options="BLEND_MODE_OPTIONS" option-label="label" option-value="value" size="small"

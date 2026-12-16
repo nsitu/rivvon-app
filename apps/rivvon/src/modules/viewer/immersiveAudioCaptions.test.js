@@ -53,12 +53,13 @@ describe('immersive audio captions', () => {
         expect(sample(1.2)).toEqual(second);
     });
 
-    it('justifies both edges with whole words and preserves the centered reveal', () => {
+    it('justifies both edges with optional whole-word wrapping and preserves the centered reveal', () => {
         const words = ['Alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
-        const sample = createImmersiveCaptionLayout([
+        const captions = [
             { start: 1, end: 2, text: words.join(' '), letterTimings: [[1, 1.2]] },
-        ], 140, 80, 10, measure);
-        const frame = sample(1);
+        ];
+        const frame = createImmersiveCaptionLayout(captions, 140, 80, 10, measure, { keepWordsTogether: true })(1);
+        const split = createImmersiveCaptionLayout(captions, 140, 80, 10, measure)(1);
         for (const { y, runs } of frame.backdrop.rows) {
             expect(runs[0].x).toBeCloseTo(6);
             expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(134);
@@ -67,6 +68,8 @@ describe('immersive audio captions', () => {
         const [highlight] = centerRow(frame).runs;
         expect(highlight.x + highlight.width).toBe(70);
         expect(centerRow(frame, 'backdrop').runs).toContainEqual({ ...highlight, opacity: 0.5 });
+        expect(split.backdrop.rows.filter(row => row.y !== 40)
+            .some(row => row.runs.some(run => !words.includes(run.text)))).toBe(true);
     });
 
     it('places the reveal at the selected percentages and fills the rows above and below it', () => {
@@ -213,7 +216,7 @@ describe('immersive audio captions', () => {
             expect(highlights).toEqual([]);
             paint(context, 1.25);
             paint(context, 5.25);
-            expect(highlights).toEqual(['A', 'B', 'A', 'B']);
+            expect(highlights).toEqual(['AB', 'AB']);
         } finally {
             vi.unstubAllGlobals();
         }

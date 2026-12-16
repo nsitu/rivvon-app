@@ -118,6 +118,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     revealYPercent = DEFAULT_CAPTION_APPEARANCE.revealYPercent,
     pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
+    keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
 } = {}) {
     const { glyphs, phrases, events, cycleWidth } = measureTranscript(captions, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
@@ -161,7 +162,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
                 : first.position + first.glyph.width - entry.position;
             if (width > available) {
                 // Carry a partial word to the next row when this one already has a complete word.
-                if (continuesWord && wordStart > 0) entries.length = wordStart;
+                if (keepWordsTogether && continuesWord && wordStart > 0) entries.length = wordStart;
                 break;
             }
             if (!continuesWord) wordStart = entries.length;
