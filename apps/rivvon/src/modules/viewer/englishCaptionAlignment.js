@@ -16,10 +16,6 @@ const SMALL_NUMBERS = 'zero one two three four five six seven eight nine ten ele
 const TENS = 'zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
 const SCALES = [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [100, 'hundred']];
 
-function usesWordTiming(timing) {
-    return timing === 'word' || timing === 'letter';
-}
-
 export function isTimedTranscript(text) {
     return /^\s*WEBVTT(?:\s|$)/.test(text) || /^\s*\d[\d:.,]*[ \t]*-->/m.test(text);
 }
@@ -82,64 +78,41 @@ function getLetterTokenOffsets(word, displayOffset, tokenStart) {
     return boundaries.slice(1);
 }
 
-export function prepareEnglishTranscript(text, timing = 'phrase') {
+export function prepareEnglishTranscript(text) {
     if (isTimedTranscript(text)) throw new Error('Paste an untimed transcript to generate timestamps.');
     const tokens = [];
     const captions = [];
-    const addCaption = (display, spoken, phraseStart) => {
-        if (!spoken) throw new Error('Each transcript line needs spoken English words.');
-        if (tokens.length) tokens.push(SPACE);
-        const start = tokens.length;
-        for (const character of spoken) tokens.push(character === '|' ? SPACE : TOKEN_IDS.get(character));
-        captions.push({ text: display, start, end: tokens.length, ...(phraseStart && { phraseStart }) });
-    };
     for (const line of text.split(/\r\n?|\n/)) {
         const lineWords = line.match(/\S+/g) ?? [];
-        const firstCueIndex = captions.length;
         if (lineWords.some(word => word.length > 500)) throw new Error('Break up unusually long words before generating timestamps.');
-        if (usesWordTiming(timing)) {
-            let prefix = [];
-            let lastCue;
-            for (const word of lineWords) {
-                const spoken = normalizeSpokenText(word);
-                if (spoken) {
-                    const display = [...prefix, word].join(' ');
-                    addCaption(display, spoken, !lastCue);
-                    lastCue = captions.at(-1);
-                    if (timing === 'letter') {
-                        lastCue.letterTokens = getLetterTokenOffsets(word, display.length - word.length, lastCue.start);
-                    }
-                    prefix = [];
-                } else if (lastCue) {
-                    lastCue.text += ` ${word}`;
-                } else {
-                    prefix.push(word);
-                }
-            }
-            if (prefix.length) throw new Error('Each transcript line needs spoken English words.');
-            continue;
-        }
-        let words = [];
-        let length = 0;
-        const addPhrase = () => {
-            if (!words.length) return;
-            const display = words.join(' ');
-            addCaption(display, normalizeSpokenText(display), captions.length === firstCueIndex);
-            words = [];
-            length = 0;
-        };
+        let prefix = [];
+        let lastCue;
         for (const word of lineWords) {
-            if (length && (words.length >= 12 || length + 1 + word.length > 78)) addPhrase();
-            length += word.length + (words.length ? 1 : 0);
-            words.push(word);
-            if (words.length >= 4 && /[.!?]["'”’)]*$/.test(word)) addPhrase();
+            const spoken = normalizeSpokenText(word);
+            if (spoken) {
+                if (tokens.length) tokens.push(SPACE);
+                const start = tokens.length;
+                for (const character of spoken) tokens.push(character === '|' ? SPACE : TOKEN_IDS.get(character));
+                const display = [...prefix, word].join(' ');
+                lastCue = {
+                    text: display, start, end: tokens.length,
+                    ...(!lastCue && { phraseStart: true }),
+                    letterTokens: getLetterTokenOffsets(word, display.length - word.length, start),
+                };
+                captions.push(lastCue);
+                prefix = [];
+            } else if (lastCue) {
+                lastCue.text += ` ${word}`;
+            } else {
+                prefix.push(word);
+            }
         }
-        addPhrase();
+        if (prefix.length) throw new Error('Each transcript line needs spoken English words.');
     }
     if (!tokens.length) throw new Error('Paste an English transcript before generating timestamps.');
     if (captions.length > MAX_CAPTIONS) throw new Error(`Use at most ${MAX_CAPTIONS} captions.`);
     if (captions.some(caption => caption.text.length > 500)) throw new Error('Keep each caption within 500 characters.');
-    return { tokens, captions, timing };
+    return { tokens, captions };
 }
 
 export function checkAlignmentSize(tokens, frames) {
@@ -152,7 +125,7 @@ export function checkAlignmentSize(tokens, frames) {
 
 // CTC Viterbi alignment. Keep only two score rows and pack each traceback
 // choice into two bits so memory stays bounded for long clips.
-export function alignEnglishTranscript({ tokens, captions, timing }, emissions, duration) {
+export function alignEnglishTranscript({ tokens, captions }, emissions, duration) {
     const frames = emissions.length / CTC_VOCABULARY_SIZE;
     checkAlignmentSize(tokens, frames);
     const states = tokens.length * 2 + 1;
@@ -220,15 +193,13 @@ export function alignEnglishTranscript({ tokens, captions, timing }, emissions, 
         if (weak > count * 0.3) review.push(index + 1);
         const start = starts[caption.start] * FRAME_SECONDS;
         const audioEnd = ends[caption.end - 1] * FRAME_SECONDS + FRAME_END_SECONDS;
-        const next = captions[index + 1];
-        const nextStart = next && !usesWordTiming(timing) ? starts[next.start] * FRAME_SECONDS : Infinity;
-        const end = Math.min(duration, audioEnd, nextStart);
-        const letterTimings = caption.letterTokens?.map(([offset, token]) => [offset, starts[token] * FRAME_SECONDS])
+        const end = Math.min(duration, audioEnd);
+        const letterTimings = caption.letterTokens.map(([offset, token]) => [offset, starts[token] * FRAME_SECONDS])
             .filter(([, time]) => time > start && time < end);
         return {
             start, end, text: caption.text,
             ...(caption.phraseStart && { phraseStart: true }),
-            ...(letterTimings?.length && { letterTimings }),
+            ...(letterTimings.length && { letterTimings }),
         };
     });
     if (weakTokens > spokenTokens * 0.6) {

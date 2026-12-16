@@ -107,7 +107,7 @@ describe('encoder selection and final reports', () => {
         const writer = await createCanvasVideoExport({}, {
             ...options,
             captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', letterTimings: [[1, 0.08], [2, 0.2], [3, 0.3], [4, 0.42]] },
-                { start: 0.5, end: 1, text: 'world' }],
+                { start: 0.5, end: 1, text: 'world', letterTimings: [[1, 0.6], [2, 0.7], [3, 0.8], [4, 0.9]] }],
                 duration: 2, loop: true },
             captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundColor: '#112233' },
         });
@@ -122,14 +122,16 @@ describe('encoder selection and final reports', () => {
         expect(initial).toBe('H');
         expect(stripContext.fillStyle).toBe('#ffeeaa');
         await writer.add(0.12, 1 / 30);
-        expect(stripContext.fillText).toHaveBeenLastCalledWith('He', landing, expect.any(Number));
+        const [prefix, prefixCenter] = stripContext.fillText.mock.calls.at(-1);
+        expect(prefix).toBe('He');
+        expect(landing - prefixCenter).toBeCloseTo(4);
         await writer.add(0.45, 1 / 30);
         expect(stripContext.fillText.mock.calls.at(-1)[1]).toBeLessThan(landing);
 
         await writer.add(0.5, 1 / 30);
         const [first, second] = stripContext.fillText.mock.calls.slice(-2);
         expect(first[0]).toBe('Hello');
-        expect(second[0]).toBe('world');
+        expect(second[0]).toBe('w');
         expect(second[1]).toBeCloseTo(landing);
         expect(stripContext.fillRect.mock.calls.at(-1)[2]).toBeGreaterThan(stripContext.fillRect.mock.calls[0][2]);
 

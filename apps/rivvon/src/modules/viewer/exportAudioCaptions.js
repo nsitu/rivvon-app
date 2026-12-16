@@ -1,5 +1,5 @@
 import { getCaptionFontFamily, normalizeCaptionAppearance } from './captionAppearance.js';
-import { captionLines } from './audioCaptions.js';
+import { captionGraphemes, captionLines } from './audioCaptions.js';
 import {
     CAPTION_FONT_WEIGHT, CAPTION_LINE_HEIGHT, CAPTION_VERTICAL_PADDING_EM, CAPTION_WORD_PADDING_EM,
     createMeasuredAudioCaptionTrack,
@@ -17,12 +17,12 @@ function wrapCaption(context, text, maxWidth) {
             }
             if (line) lines.push(line);
             line = '';
-            for (const character of word) {
-                if (line && context.measureText(line + character).width > maxWidth) {
+            for (const { segment } of captionGraphemes(word)) {
+                if (line && context.measureText(line + segment).width > maxWidth) {
                     lines.push(line);
                     line = '';
                 }
-                line += character;
+                line += segment;
             }
         }
         lines.push(line);
@@ -65,17 +65,11 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
         stripContext.font = font;
         let maxLines = 1;
         for (const cue of phrase.cues) {
-            if (!wrapped.has(cue.index)) {
-                const text = captionLines(cue.text).join('\n');
-                let offset = 0;
-                const lines = wrapCaption(stripContext, text, cue.width - horizontalPadding * 2).map(line => {
-                    const start = text.indexOf(line, offset);
-                    offset = start + line.length;
-                    return { text: line, start, width: stripContext.measureText(line).width };
-                });
-                wrapped.set(cue.index, lines);
+            if (wrapped.get(cue.index)?.text !== cue.text) {
+                const lines = wrapCaption(stripContext, cue.text, cue.width - horizontalPadding * 2);
+                wrapped.set(cue.index, { text: cue.text, lines });
             }
-            maxLines = Math.max(maxLines, wrapped.get(cue.index).length);
+            maxLines = Math.max(maxLines, wrapped.get(cue.index).lines.length);
         }
         const stripHeight = Math.ceil(maxLines * lineHeight + verticalPadding * 2);
         if (strip.height !== stripHeight) strip.height = stripHeight;
@@ -86,17 +80,15 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
             stripContext.fillRect(phrase.background.x, 0, phrase.background.width, stripHeight);
         }
         stripContext.font = font;
-        stripContext.textAlign = 'left';
+        stripContext.textAlign = 'center';
         stripContext.textBaseline = 'alphabetic';
         stripContext.fillStyle = appearance.textColor;
         for (const cue of phrase.cues) {
-            const lines = wrapped.get(cue.index);
+            const { lines } = wrapped.get(cue.index);
             const center = cue.x + cue.width / 2;
             const top = stripHeight - verticalPadding - lines.length * lineHeight;
-            const visibleEnd = cue.visibleEnd === undefined ? Infinity : captionLines(cue.text.slice(0, cue.visibleEnd)).join('\n').length;
             lines.forEach((line, index) => {
-                const text = line.text.slice(0, Math.max(0, visibleEnd - line.start));
-                if (text) stripContext.fillText(text, center - line.width / 2, top + (index + 0.5) * lineHeight + baseline / 2);
+                if (line) stripContext.fillText(line, center, top + (index + 0.5) * lineHeight + baseline / 2);
             });
         }
 

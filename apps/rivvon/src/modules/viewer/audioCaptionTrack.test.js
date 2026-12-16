@@ -43,21 +43,39 @@ describe('anchored audio captions', () => {
         expect(track(2.9).cues).toEqual(cues);
     });
 
-    it('reveals whole graphemes on the playback clock without resizing the word', () => {
+    it('grows to the measured width of each revealed grapheme and adds the next word one letter at a time', () => {
         const track = createAudioCaptionTrack([
             { start: 1, end: 2, text: 'e\u0301lan', revealLetters: true },
-            { start: 1.5, end: 2.2, text: 'again' },
-        ], 300, () => 50);
+            { start: 1.5, end: 2.2, text: 'again', letterTimings: [[1, 1.6], [2, 1.7], [3, 1.8], [4, 1.9]] },
+        ], 300, text => text.normalize('NFC').length * 10 + 6);
 
         const first = track(1).cues[0];
-        expect(first.text.slice(0, first.visibleEnd)).toBe('e\u0301');
+        expect(first).toMatchObject({ text: 'e\u0301', width: 16 });
         const middle = track(1.18).cues[0];
-        expect(middle.text.slice(0, middle.visibleEnd)).toBe('e\u0301l');
-        expect(middle.width).toBe(first.width);
-        expect(middle.x).toBe(first.x);
-        expect(track(1.44).cues[0].visibleEnd).toBeUndefined();
-        expect(track(1.5).cues[1].visibleEnd).toBeUndefined();
+        expect(middle).toMatchObject({ text: 'e\u0301l', width: 26 });
+        expect(first.x - middle.x).toBeCloseTo(10);
+        expect(track(1.18).background.width - track(1).background.width).toBeCloseTo(10);
+
+        const finished = track(1.44).cues[0];
+        expect(finished.text).toBe('e\u0301lan');
+        expect(track(1.49).cues[0]).toEqual(finished);
+        const [previous, newest] = track(1.5).cues;
+        expect(newest).toMatchObject({ text: 'a', width: 16 });
+        expect(previous.x + previous.width).toBeCloseTo(newest.x);
+        expect(finished.x - previous.x).toBeCloseTo(newest.width);
+        expect(track(1.6).cues[1]).toMatchObject({ text: 'ag', width: 26 });
         expect(track(1).cues[0]).toEqual(first);
+    });
+
+    it('keeps the growing edge fixed when a long reveal needs to wrap', () => {
+        const track = createAudioCaptionTrack([
+            { start: 1, end: 2, text: 'Longword', letterTimings: [[1, 1.1], [4, 1.4]] },
+        ], 80, text => text.length * 10, 4);
+
+        const [starting] = track(1).cues;
+        const [complete] = track(1.4).cues;
+        expect(complete.x).toBeCloseTo(4);
+        expect(complete.x + complete.width).toBeCloseTo(starting.x + starting.width);
     });
 
     it('holds and fades the phrase together, then returns to the anchor after a pause', () => {

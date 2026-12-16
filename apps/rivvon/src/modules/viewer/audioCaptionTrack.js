@@ -21,11 +21,13 @@ export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSiz
 export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0) {
     const inset = Math.min(edgePadding, viewportWidth / 4);
     const maxCueWidth = viewportWidth - 2 * inset;
+    const anchor = viewportWidth * ARRIVAL_FRACTION;
+    const measureCue = text => text ? Math.min(maxCueWidth, measure(text)) : 0;
     const entries = [];
     const arrivals = [];
     let phrase;
     for (const [index, cue] of captions.entries()) {
-        const width = Math.min(maxCueWidth, measure(cue.text));
+        const width = measureCue(cue.text);
         const previous = arrivals.at(-1);
         const sameStart = previous?.start === cue.start;
         if (!phrase || (!sameStart && (cue.phraseStart || cue.start >= phrase.end + HOLD_SECONDS + FADE_SECONDS))) {
@@ -33,9 +35,14 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
         }
         phrase.end = Math.max(phrase.end, cue.end);
         // Shift a wide cue's landing left so its full width remains readable.
-        const left = Math.min(viewportWidth * ARRIVAL_FRACTION, viewportWidth - inset - width) - phrase.width;
+        const left = Math.min(anchor, viewportWidth - inset - width) - phrase.width;
         const letterTimings = getCaptionLetterTimings(cue, captions[index + 1]?.start);
-        entries.push({ text: cue.text, offset: phrase.width, width, letterTimings });
+        const reveals = letterTimings.map(([offset, time]) => {
+            const text = cue.text.slice(0, offset).trimEnd();
+            return { time, text, width: measureCue(text) };
+        });
+        if (reveals.length) phrase.hasLetterTiming = true;
+        entries.push({ text: cue.text, offset: phrase.width, width, reveals });
         phrase.width += width;
         const arrival = { start: cue.start, last: index, phrase, left, right: phrase.width };
         if (sameStart) arrivals[arrivals.length - 1] = arrival;
@@ -56,6 +63,25 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
         const opacity = 1 - Math.max(0, time - arrival.phrase.end - HOLD_SECONDS) / FADE_SECONDS;
         if (opacity <= 0) return null;
 
+        if (arrival.phrase.hasLetterTiming) {
+            // Anchor the growing edge so each reveal moves the line by just the added width.
+            // Wrap a wide cue within the space between the inset and that edge.
+            const cues = [];
+            let right = anchor;
+            for (let index = arrival.last; index >= arrival.phrase.first && right > 0; index--) {
+                const entry = entries[index];
+                const pending = entry.reveals.at(-1)?.time > time && entry.reveals.find(reveal => reveal.time > time);
+                const { text, width: measuredWidth } = pending || entry;
+                const width = Math.min(measuredWidth, anchor - inset);
+                if (!width) continue;
+                right -= width;
+                cues.push({ index, text, x: right, width });
+            }
+            if (!cues.length) return null;
+            const x = Math.max(0, right - inset);
+            return { cues: cues.reverse(), opacity, background: { x, width: anchor + inset - x } };
+        }
+
         let { left, right } = arrival;
         const next = arrivals[low];
         if (next?.phrase === arrival.phrase) {
@@ -69,13 +95,10 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
 
         const cues = [];
         for (let index = arrival.last; index >= arrival.phrase.first; index--) {
-            const { text, offset, width, letterTimings } = entries[index];
+            const { text, offset, width } = entries[index];
             const x = left + offset;
             if (x + width <= 0) break;
-            const cue = { index, text, x, width };
-            const pending = letterTimings.find(([, at]) => at > time);
-            if (pending) cue.visibleEnd = pending[0];
-            cues.push(cue);
+            cues.push({ index, text, x, width });
         }
         const x = Math.max(0, left - inset);
         return {
