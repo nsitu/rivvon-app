@@ -134,27 +134,26 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
+    horizontalPaddingPercent = DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent,
 } = {}) {
     const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(captions, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
-    const inset = Math.min(fontSize * 0.6, width / 8);
+    const inset = width * horizontalPaddingPercent / 100;
     const rightEdge = width - inset;
-    const revealX = width * revealXPercent / 100;
+    const revealX = Math.max(inset, Math.min(rightEdge, width * revealXPercent / 100));
     const revealY = height * revealYPercent / 100;
     const pastOpacity = pastOpacityPercent / 100;
     const futureOpacity = futureOpacityPercent / 100;
-    const revealRowLeft = Math.min(inset, revealX);
-    const revealRowRight = Math.max(rightEdge, revealX);
     // Use the transcript's average advance once so every full row shifts by the same count.
     const averageAdvance = Math.max(1, cycleWidth / glyphs.length);
     const rowCapacity = available => available > 0 ? Math.max(1, Math.floor(available / averageAdvance)) : 0;
     const fullCount = rowCapacity(rightEdge - inset);
-    const leftCount = rowCapacity(revealX - revealRowLeft);
-    const rightCount = rowCapacity(revealRowRight - revealX);
-    const fitWordSpace = keepWordsTogether ? undefined : space;
-    const leftInset = keepWordsTogether ? 0 : Math.min(space, (revealX - revealRowLeft) / 2);
-    const rightInset = keepWordsTogether ? 0 : Math.min(space, (revealRowRight - revealX) / 2);
+    const leftCount = rowCapacity(revealX - inset);
+    const rightCount = rowCapacity(rightEdge - revealX);
+    const fitWordSpace = keepWordsTogether && inset === 0 ? undefined : space;
+    const leftInset = keepWordsTogether ? 0 : Math.min(space, (revealX - inset) / 2);
+    const rightInset = keepWordsTogether ? 0 : Math.min(space, (rightEdge - revealX) / 2);
     const checkpoints = [...new Set([
         ...events.map(event => event.time),
         ...phrases.flatMap(phrase => [phrase.start, phrase.highlightEnd, phrase.highlightEnd + IMMERSIVE_CAPTION_FADE_SECONDS]),
@@ -205,12 +204,12 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         let after = pivot;
         const previous = glyphAt(before);
         const next = glyphAt(after);
-        const leftLimit = Math.max(revealRowLeft + leftInset, Math.min(revealRowRight, revealX - cursor + previous.position + previous.glyph.width));
-        const rightLimit = Math.max(revealRowLeft, Math.min(revealRowRight - rightInset, revealX - cursor + next.position));
+        const leftLimit = Math.max(inset + leftInset, Math.min(rightEdge, revealX - cursor + previous.position + previous.glyph.width));
+        const rightLimit = Math.max(inset, Math.min(rightEdge - rightInset, revealX - cursor + next.position));
 
         // Justify each side independently to keep the reveal at its chosen position.
-        const left = takeLine(before, -1, leftLimit - revealRowLeft, leftCount).reverse();
-        const right = takeLine(after, 1, revealRowRight - rightLimit, rightCount);
+        const left = takeLine(before, -1, leftLimit - inset, leftCount).reverse();
+        const right = takeLine(after, 1, rightEdge - rightLimit, rightCount);
         before -= left.length;
         after += right.length;
         const above = [];
@@ -225,8 +224,8 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
             after += nextLine.length;
             below.push({ y, entries: justifyLine(nextLine, inset, rightEdge, false, fitWordSpace) });
         }
-        const leftEntries = justifyLine(left, revealRowLeft, leftLimit, true, fitWordSpace);
-        const rightEntries = justifyLine(right, rightLimit, revealRowRight, false, fitWordSpace);
+        const leftEntries = justifyLine(left, inset, leftLimit, true, fitWordSpace);
+        const rightEntries = justifyLine(right, rightLimit, rightEdge, false, fitWordSpace);
         const lastLeft = leftEntries.at(-1);
         const firstRight = rightEntries[0];
         if (lastLeft && firstRight && sameWord(lastLeft, firstRight)

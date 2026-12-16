@@ -27,7 +27,7 @@ describe('immersive audio captions', () => {
             { start: 1, end: 2, text: 'AB', letterTimings: [[1, 1.5]] },
         ];
         const measureWide = text => text === ' ' ? 128 : text.length * 300;
-        const frame = createImmersiveCaptionLayout(cues, 320, 600, 512, measureWide)(1);
+        const frame = createImmersiveCaptionLayout(cues, 320, 600, 512, measureWide, { horizontalPaddingPercent: 12.5 })(1);
         const highlight = { text: 'A', x: 40, width: 120, opacity: 1, scaleX: 0.4 };
         expect(frame.foreground.rows[0].runs).toContainEqual(highlight);
         expect(frame.backdrop.rows[0].runs).toContainEqual({ ...highlight, opacity: 0.5 });
@@ -72,8 +72,8 @@ describe('immersive audio captions', () => {
         const frame = createImmersiveCaptionLayout(captions, 140, 80, 10, measure, { keepWordsTogether: true })(1);
         const split = createImmersiveCaptionLayout(captions, 140, 80, 10, measure)(1);
         for (const { y, runs } of frame.backdrop.rows) {
-            expect(runs[0].x).toBeCloseTo(6);
-            expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(134);
+            expect(runs[0].x).toBeCloseTo(0);
+            expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(140);
             if (y !== 40) expect(runs.every(run => words.includes(run.text))).toBe(true);
         }
         const [highlight] = centerRow(frame).runs;
@@ -102,8 +102,8 @@ describe('immersive audio captions', () => {
                 expect(start).toBeGreaterThanOrEqual(0);
                 expect(rowText(current[rowIndex])).toBe(repeated.slice(start + 1, start + 1 + before.length));
                 const { y, runs } = current[rowIndex];
-                expect(runs[0].x).toBeCloseTo(6);
-                expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(94);
+                expect(runs[0].x).toBeCloseTo(0);
+                expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(100);
                 if (y === 80) {
                     const lastRevealed = runs.filter(run => run.opacity === 0.5).at(-1);
                     expect(lastRevealed.x + lastRevealed.width).toBeCloseTo(50);
@@ -134,8 +134,21 @@ describe('immersive audio captions', () => {
         const bottomRow = bottom.backdrop.rows.at(-1);
         expect(bottomRow.y).toBe(80);
         expect(bottomRow.runs[0]).toMatchObject({ x: 0, text: 'C' });
-        expect(bottomRow.runs.at(-1).x + bottomRow.runs.at(-1).width).toBe(94);
+        expect(bottomRow.runs.at(-1).x + bottomRow.runs.at(-1).width).toBe(100);
         expect(bottom.foreground.rows.at(-1).y).toBe(66.5);
+    });
+
+    it('leaves the requested padding on both sides and keeps the reveal inside it', () => {
+        const sample = createImmersiveCaptionLayout(captions, 200, 80, 10, measure, {
+            horizontalPaddingPercent: 10, revealXPercent: 100,
+        });
+        const frame = sample(1.2);
+        for (const { runs } of frame.backdrop.rows) {
+            expect(runs[0].x).toBeCloseTo(20);
+            expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(180);
+        }
+        const highlight = centerRow(frame).runs.at(-1);
+        expect(highlight.x + highlight.width).toBeCloseTo(180);
     });
 
     it('keeps ended phrases visible and highlights only the latest active phrase', () => {
@@ -143,7 +156,8 @@ describe('immersive audio captions', () => {
         const gap = sample(2.2);
         expect(gap.activeText).toBe('');
         expect(centerRow(sample(2.5)).runs.find(run => run.opacity === 1).text).toBe('DEF');
-        expect(centerRow(sample(2.75), 'backdrop').runs.filter(run => run.opacity === 0.5).map(run => run.text)).toEqual(['ABC', 'DEF']);
+        expect(centerRow(sample(2.75), 'backdrop').runs.filter(run => run.opacity === 0.5).map(run => run.text))
+            .toEqual(['F', 'ABC', 'DEF']);
         const finished = sample(5);
         expect(finished.activeText).toBe('');
         expect(new Set(centerRow(finished, 'backdrop').runs.map(run => run.opacity))).toEqual(new Set([0.5, 0.25]));

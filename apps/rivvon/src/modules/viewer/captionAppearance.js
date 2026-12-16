@@ -14,6 +14,7 @@ export const MIN_CAPTION_LINE_HEIGHT = 0.8;
 export const MAX_CAPTION_LINE_HEIGHT = 3;
 export const MIN_CAPTION_LETTER_SPACING = -0.1;
 export const MAX_CAPTION_LETTER_SPACING = 0.5;
+export const MAX_CAPTION_HORIZONTAL_PADDING_PERCENT = 49;
 export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     font: 'System',
     fontSizePercent: 100,
@@ -21,6 +22,7 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     letterSpacing: 0,
     immersive: false,
     keepWordsTogether: false,
+    horizontalPaddingPercent: 0,
     revealXPercent: 50,
     revealYPercent: 50,
     pastOpacityPercent: 50,
@@ -65,6 +67,8 @@ export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTIO
         letterSpacing: normalizeRange(appearance?.letterSpacing, MIN_CAPTION_LETTER_SPACING, MAX_CAPTION_LETTER_SPACING, fallback.letterSpacing),
         immersive: typeof appearance?.immersive === 'boolean' ? appearance.immersive : fallback.immersive,
         keepWordsTogether: typeof appearance?.keepWordsTogether === 'boolean' ? appearance.keepWordsTogether : fallback.keepWordsTogether,
+        horizontalPaddingPercent: normalizeRange(appearance?.horizontalPaddingPercent, 0,
+            MAX_CAPTION_HORIZONTAL_PADDING_PERCENT, fallback.horizontalPaddingPercent),
         revealXPercent: normalizeRange(appearance?.revealXPercent, 0, 100, fallback.revealXPercent),
         revealYPercent: normalizeRange(appearance?.revealYPercent, 0, 100, fallback.revealYPercent),
         pastOpacityPercent: normalizeRange(appearance?.pastOpacityPercent, 0, 100, fallback.pastOpacityPercent),

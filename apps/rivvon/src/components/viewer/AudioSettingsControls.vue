@@ -11,7 +11,7 @@ import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
 import {
     CAPTION_BASE_FONT_SIZE, CAPTION_FONTS, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
-    MAX_CAPTION_FONT_SIZE, MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
+    MAX_CAPTION_FONT_SIZE, MAX_CAPTION_HORIZONTAL_PADDING_PERCENT, MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
     MIN_CAPTION_FONT_SIZE, MIN_CAPTION_LETTER_SPACING, MIN_CAPTION_LINE_HEIGHT,
 } from '../../modules/viewer/captionAppearance.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
@@ -94,6 +94,14 @@ function setFontSize(size) {
                     <ToggleSwitch :input-id="`${prefix}-keep-words-together`"
                         :model-value="viewer.captionAppearance.keepWordsTogether"
                         @update:model-value="keepWordsTogether => viewer.setCaptionAppearance({ keepWordsTogether })" />
+                </div>
+                <div v-if="viewer.captionAppearance.immersive" class="caption-setting">
+                    <label :for="`${prefix}-horizontal-padding`">Horizontal padding per side</label>
+                    <InputNumber :input-id="`${prefix}-horizontal-padding`"
+                        :model-value="viewer.captionAppearance.horizontalPaddingPercent"
+                        :min="0" :max="MAX_CAPTION_HORIZONTAL_PADDING_PERCENT" :step="0.5" :max-fraction-digits="1"
+                        suffix="%" size="small" input-class="caption-number-input"
+                        @update:model-value="value => viewer.setCaptionAppearance({ horizontalPaddingPercent: value ?? DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent })" />
                 </div>
                 <div v-if="viewer.captionAppearance.immersive" class="caption-setting">
                     <label :for="`${prefix}-scene-blend-mode`">Scene blend mode</label>
