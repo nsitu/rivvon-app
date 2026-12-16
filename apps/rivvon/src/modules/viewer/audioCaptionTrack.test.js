@@ -43,6 +43,23 @@ describe('anchored audio captions', () => {
         expect(track(2.9).cues).toEqual(cues);
     });
 
+    it('reveals whole graphemes on the playback clock without resizing the word', () => {
+        const track = createAudioCaptionTrack([
+            { start: 1, end: 2, text: 'e\u0301lan', revealLetters: true },
+            { start: 1.5, end: 2.2, text: 'again' },
+        ], 300, () => 50);
+
+        const first = track(1).cues[0];
+        expect(first.text.slice(0, first.visibleEnd)).toBe('e\u0301');
+        const middle = track(1.18).cues[0];
+        expect(middle.text.slice(0, middle.visibleEnd)).toBe('e\u0301l');
+        expect(middle.width).toBe(first.width);
+        expect(middle.x).toBe(first.x);
+        expect(track(1.44).cues[0].visibleEnd).toBeUndefined();
+        expect(track(1.5).cues[1].visibleEnd).toBeUndefined();
+        expect(track(1).cues[0]).toEqual(first);
+    });
+
     it('holds and fades the phrase together, then returns to the anchor after a pause', () => {
         const track = createAudioCaptionTrack([
             { start: 1, end: 1.2, text: 'One' },

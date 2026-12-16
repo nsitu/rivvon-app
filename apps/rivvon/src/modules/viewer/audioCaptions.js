@@ -2,6 +2,7 @@ const TIMESTAMP = '(?:(\\d{2,}):)?(\\d{1,2}):([0-5]\\d)(?:[.,](\\d{1,3}))?';
 const TIMING_LINE = new RegExp(`^${TIMESTAMP}\\s*-->\\s*${TIMESTAMP}$`);
 export const MAX_CAPTIONS = 2000;
 export const PHRASE_MARKER = '[New phrase]';
+export const LETTER_REVEAL_MARKER = '[Reveal letters]';
 const MAX_CAPTION_LENGTH = 500;
 
 function readTime([hours, minutes, seconds, fraction]) {
@@ -15,8 +16,10 @@ export function parseAudioCaptions(input, duration) {
     if (blocks.length > MAX_CAPTIONS) throw new Error(`Use at most ${MAX_CAPTIONS} captions.`);
     return blocks.map((block, index) => {
         const lines = block.trim().split('\n');
-        const phraseStart = lines[0]?.trim() === PHRASE_MARKER;
-        if (phraseStart) lines.shift();
+        const markers = new Set();
+        while ([PHRASE_MARKER, LETTER_REVEAL_MARKER].includes(lines[0]?.trim())) {
+            markers.add(lines.shift().trim());
+        }
         if (/^\d+$/.test(lines[0]?.trim())) lines.shift();
         const timing = TIMING_LINE.exec(lines.shift()?.trim());
         if (!timing) throw new Error(`Caption ${index + 1} needs a start and end time, for example 00:01.000 --> 00:03.500.`);
@@ -29,7 +32,11 @@ export function parseAudioCaptions(input, duration) {
         if (!text || text.length > MAX_CAPTION_LENGTH) {
             throw new Error(`Caption ${index + 1} needs 1 to ${MAX_CAPTION_LENGTH} characters of text.`);
         }
-        return { start, end: Math.min(end, duration), text, ...(phraseStart && { phraseStart }) };
+        return {
+            start, end: Math.min(end, duration), text,
+            ...(markers.has(PHRASE_MARKER) && { phraseStart: true }),
+            ...(markers.has(LETTER_REVEAL_MARKER) && { revealLetters: true }),
+        };
     }).sort((a, b) => a.start - b.start);
 }
 
@@ -45,6 +52,7 @@ export function trimAudioCaptions(captions, start, end, playbackRate) {
             end: (Math.min(cue.end, end) - start) / playbackRate,
             text: cue.text,
             ...(phraseStart && { phraseStart }),
+            ...(cue.revealLetters && { revealLetters: true }),
         });
         phraseStart = false;
     }
@@ -56,15 +64,16 @@ function formatTime(ms, separator) {
     return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}${separator}${pad(ms % 1000, 3)}`;
 }
 
-export function formatAudioCaptions(captions, { numbered = false, includePhraseMarkers = false } = {}) {
+export function formatAudioCaptions(captions, { numbered = false, includeEditorMarkers = false } = {}) {
     const separator = numbered ? ',' : '.';
     return (captions ?? []).map((cue, index) => {
         // Avoid shifting existing millisecond timestamps due to floating-point error.
         const start = Math.floor(cue.start * 1000 + 1e-7);
         const end = Math.ceil(cue.end * 1000 - 1e-7);
         const number = numbered ? `${index + 1}\n` : '';
-        const marker = includePhraseMarkers && cue.phraseStart ? `${PHRASE_MARKER}\n` : '';
-        return `${marker}${number}${formatTime(start, separator)} --> ${formatTime(end, separator)}\n${cue.text}`;
+        const phraseMarker = includeEditorMarkers && cue.phraseStart ? `${PHRASE_MARKER}\n` : '';
+        const revealMarker = includeEditorMarkers && cue.revealLetters ? `${LETTER_REVEAL_MARKER}\n` : '';
+        return `${phraseMarker}${revealMarker}${number}${formatTime(start, separator)} --> ${formatTime(end, separator)}\n${cue.text}`;
     }).join('\n\n');
 }
 

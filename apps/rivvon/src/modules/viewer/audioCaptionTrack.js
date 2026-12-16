@@ -2,6 +2,8 @@ const ARRIVAL_FRACTION = 0.56;
 const MAX_NUDGE_SECONDS = 0.15;
 const HOLD_SECONDS = 0.45;
 const FADE_SECONDS = 0.45;
+const REVEAL_FRACTION = 0.85;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export const CAPTION_FONT_WEIGHT = 500;
 export const CAPTION_LINE_HEIGHT = 1.35;
@@ -36,7 +38,18 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
         phrase.end = Math.max(phrase.end, cue.end);
         // Shift a wide cue's landing left so its full width remains readable.
         const left = Math.min(viewportWidth * ARRIVAL_FRACTION, viewportWidth - inset - width) - phrase.width;
-        entries.push({ index, text: cue.text, offset: phrase.width, width });
+        const text = cue.revealLetters ? captionLines(cue.text).join('\n') : cue.text;
+        let reveal;
+        if (cue.revealLetters) {
+            const ends = Array.from(graphemes.segment(text))
+                .filter(({ segment }) => /\S/.test(segment))
+                .map(({ segment, index }) => index + segment.length);
+            const nextStart = captions[index + 1]?.start ?? Infinity;
+            // Finish early enough to leave the complete word readable.
+            const end = nextStart > cue.start ? Math.min(cue.end, nextStart) : cue.end;
+            reveal = { start: cue.start, duration: (end - cue.start) * REVEAL_FRACTION, ends };
+        }
+        entries.push({ text, offset: phrase.width, width, reveal });
         phrase.width += width;
         const arrival = { start: cue.start, last: index, phrase, left, right: phrase.width };
         if (sameStart) arrivals[arrivals.length - 1] = arrival;
@@ -70,10 +83,16 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
 
         const cues = [];
         for (let index = arrival.last; index >= arrival.phrase.first; index--) {
-            const { text, offset, width } = entries[index];
+            const { text, offset, width, reveal } = entries[index];
             const x = left + offset;
             if (x + width <= 0) break;
-            cues.push({ index, text, x, width });
+            const cue = { index, text, x, width };
+            if (reveal && time < reveal.start + reveal.duration) {
+                const fraction = (time - reveal.start) / reveal.duration;
+                const visibleEnd = reveal.ends[Math.floor(fraction * (reveal.ends.length - 1))];
+                if (visibleEnd < text.length) cue.visibleEnd = visibleEnd;
+            }
+            cues.push(cue);
         }
         const x = Math.max(0, left - inset);
         return {

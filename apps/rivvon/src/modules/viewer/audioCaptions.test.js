@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { formatAudioCaptions, getActiveCaption, parseAudioCaptions, trimAudioCaptions } from './audioCaptions.js';
 
 describe('audio caption timing', () => {
-    it('round-trips editable phrase markers and exports standard numbered SRT', () => {
-        const captions = [{ start: 1.001, end: 1.125, text: 'Start', phraseStart: true },
+    it('round-trips editable caption markers and exports standard numbered SRT', () => {
+        const captions = [{ start: 1.001, end: 1.125, text: 'Start', phraseStart: true, revealLetters: true },
             { start: 1.125, end: 2.001, text: '[New phrase]' }];
-        const editorText = formatAudioCaptions(captions, { includePhraseMarkers: true });
+        const editorText = formatAudioCaptions(captions, { includeEditorMarkers: true });
         expect(parseAudioCaptions(editorText, 3)).toEqual(captions);
         expect(parseAudioCaptions(editorText.replace('[New phrase]\n', ''), 3)[0].phraseStart).toBeUndefined();
         expect(formatAudioCaptions(captions, { numbered: true })).toBe(
@@ -15,12 +15,12 @@ describe('audio caption timing', () => {
     it('retains a phrase boundary when its first word falls outside the trim', () => {
         const captions = [
             { start: 0, end: 0.5, text: 'One', phraseStart: true },
-            { start: 0.5, end: 1, text: 'phrase' },
+            { start: 0.5, end: 1, text: 'phrase', revealLetters: true },
             { start: 1, end: 1.5, text: 'Another', phraseStart: true },
             { start: 1.5, end: 2, text: 'phrase' },
         ];
         expect(trimAudioCaptions(captions, 0.5, 2, 2)).toEqual([
-            { start: 0, end: 0.25, text: 'phrase', phraseStart: true },
+            { start: 0, end: 0.25, text: 'phrase', phraseStart: true, revealLetters: true },
             { start: 0.25, end: 0.5, text: 'Another', phraseStart: true },
             { start: 0.5, end: 0.75, text: 'phrase' },
         ]);

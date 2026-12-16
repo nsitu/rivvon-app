@@ -149,12 +149,13 @@ describe('stored scene presets and referenced media', () => {
             audioUploadRoutes.request('/audio', { ...json({ captions }, userHeaders), method: 'PATCH' }, env);
         const readAudio = () => audioRoutes.request('/audio', { headers }, env).then(response => response.json());
         const strangerHeaders = { Cookie: `session=${await createSessionToken(other, env.SESSION_SECRET)}` };
-        const captions = [{ start: 0.25, end: 0.75, text: 'Come on in.', phraseStart: true }];
+        const captions = [{ start: 0.25, end: 0.75, text: 'Come on in.', phraseStart: true, revealLetters: true }];
         const id = await save('unlisted', { ...scene(), audio: { assetId: 'audio', loop: true } });
         expect((await readAudio()).audio.captions).toEqual([]);
         expect((await patch(captions, strangerHeaders)).status).toBe(403);
         expect((await patch([{ ...captions[0], end: 1.25 }])).status).toBe(400);
         expect((await patch([{ ...captions[0], phraseStart: 'yes' }])).status).toBe(400);
+        expect((await patch([{ ...captions[0], revealLetters: 'yes' }])).status).toBe(400);
         expect((await patch(captions)).status).toBe(200);
         expect((await readAudio()).audio).toMatchObject({ name: 'Audio', captions });
         const saved = await presetRoutes.request(`/${id}`, {}, env).then(response => response.json());

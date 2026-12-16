@@ -16,6 +16,10 @@ const SMALL_NUMBERS = 'zero one two three four five six seven eight nine ten ele
 const TENS = 'zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
 const SCALES = [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [100, 'hundred']];
 
+function usesWordTiming(timing) {
+    return timing === 'word' || timing === 'letter';
+}
+
 export function isTimedTranscript(text) {
     return /^\s*\d[\d:.,]*[ \t]*-->/m.test(text);
 }
@@ -60,7 +64,7 @@ export function prepareEnglishTranscript(text, timing = 'phrase') {
         const lineWords = line.match(/\S+/g) ?? [];
         const firstCueIndex = captions.length;
         if (lineWords.some(word => word.length > 500)) throw new Error('Break up unusually long words before generating timestamps.');
-        if (timing === 'word') {
+        if (usesWordTiming(timing)) {
             let prefix = [];
             let lastCue;
             for (const word of lineWords) {
@@ -180,9 +184,13 @@ export function alignEnglishTranscript({ tokens, captions, timing }, emissions, 
         const start = starts[caption.start] * FRAME_SECONDS;
         const audioEnd = ends[caption.end - 1] * FRAME_SECONDS + FRAME_END_SECONDS;
         const next = captions[index + 1];
-        const nextStart = next && timing !== 'word' ? starts[next.start] * FRAME_SECONDS : Infinity;
+        const nextStart = next && !usesWordTiming(timing) ? starts[next.start] * FRAME_SECONDS : Infinity;
         const end = Math.min(duration, audioEnd, nextStart);
-        return { start, end, text: caption.text, ...(caption.phraseStart && { phraseStart: true }) };
+        return {
+            start, end, text: caption.text,
+            ...(caption.phraseStart && { phraseStart: true }),
+            ...(timing === 'letter' && { revealLetters: true }),
+        };
     });
     if (weakTokens > spokenTokens * 0.6) {
         throw new Error('Most of the transcript could not be matched to the audio. Check that the words match the recording.');

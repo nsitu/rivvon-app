@@ -42,8 +42,13 @@ describe('English caption alignment', () => {
         expect(cues[1].start).toBeCloseTo(0.10);
         expect(cues[2].start).toBeCloseTo(0.26);
         expect(cues[2].end).toBeCloseTo(0.925, 3);
-        const editorText = formatAudioCaptions(cues, { numbered: true, includePhraseMarkers: true });
+        const editorText = formatAudioCaptions(cues, { numbered: true, includeEditorMarkers: true });
         expect(parseAudioCaptions(editorText, duration).map(cue => cue.phraseStart)).toEqual([true, undefined, true]);
+
+        const letters = prepareEnglishTranscript('I — see\r\n\r\n12.5!', 'letter');
+        expect(letters.tokens).toEqual(transcript.tokens);
+        expect(alignEnglishTranscript(letters, makeEmissions(frames), duration).cues)
+            .toEqual(cues.map(cue => ({ ...cue, revealLetters: true })));
     });
 
     it('identifies weak individual cues and rejects a transcript with no matching speech', () => {

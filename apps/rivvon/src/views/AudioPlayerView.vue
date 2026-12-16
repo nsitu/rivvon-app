@@ -58,7 +58,7 @@ async function loadAudio(id, _previousId, onCleanup) {
 
 function editCaptions() {
     audioElement.value?.pause();
-    transcript.value = formatAudioCaptions(audio.value.captions, { includePhraseMarkers: true });
+    transcript.value = formatAudioCaptions(audio.value.captions, { includeEditorMarkers: true });
     captionError.value = '';
     editingCaptions.value = true;
 }

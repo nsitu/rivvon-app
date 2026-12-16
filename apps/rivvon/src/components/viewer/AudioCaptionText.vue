@@ -83,7 +83,8 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
             <span class="caption-background" aria-hidden="true"
                 :style="{ width: `${phrase.background.width}px`, transform: `translateX(${phrase.background.x}px)` }"></span>
             <span v-for="cue in phrase.cues" :key="cue.index" class="caption-track-cue"
-                :style="{ width: `${cue.width}px`, transform: `translateX(${cue.x}px)` }">{{ cue.text }}</span>
+                :style="{ width: `${cue.width}px`, transform: `translateX(${cue.x}px)` }">{{ cue.text.slice(0, cue.visibleEnd) }}<span
+                    v-if="cue.visibleEnd !== undefined" class="caption-unrevealed">{{ cue.text.slice(cue.visibleEnd) }}</span></span>
         </div>
     </div>
     <div v-else-if="activeText" class="caption-text" aria-live="off">{{ activeText }}</div>
@@ -100,6 +101,9 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
     text-align: center;
     white-space: pre-line;
     overflow-wrap: anywhere;
+}
+.caption-unrevealed {
+    visibility: hidden;
 }
 .caption-text {
     width: fit-content;

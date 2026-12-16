@@ -65,7 +65,14 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
         let maxLines = 1;
         for (const cue of phrase.cues) {
             if (!wrapped.has(cue.index)) {
-                wrapped.set(cue.index, wrapCaption(stripContext, cue.text, cue.width - horizontalPadding * 2));
+                const text = captionLines(cue.text).join('\n');
+                let offset = 0;
+                const lines = wrapCaption(stripContext, text, cue.width - horizontalPadding * 2).map(line => {
+                    const start = text.indexOf(line, offset);
+                    offset = start + line.length;
+                    return { text: line, start, width: stripContext.measureText(line).width };
+                });
+                wrapped.set(cue.index, lines);
             }
             maxLines = Math.max(maxLines, wrapped.get(cue.index).length);
         }
@@ -78,7 +85,7 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
             stripContext.fillRect(phrase.background.x, 0, phrase.background.width, stripHeight);
         }
         stripContext.font = font;
-        stripContext.textAlign = 'center';
+        stripContext.textAlign = 'left';
         stripContext.textBaseline = 'alphabetic';
         stripContext.fillStyle = appearance.textColor;
         for (const cue of phrase.cues) {
@@ -86,7 +93,8 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
             const center = cue.x + cue.width / 2;
             const top = stripHeight - verticalPadding - lines.length * lineHeight;
             lines.forEach((line, index) => {
-                stripContext.fillText(line, center, top + (index + 0.5) * lineHeight + baseline / 2);
+                const text = cue.visibleEnd === undefined ? line.text : line.text.slice(0, Math.max(0, cue.visibleEnd - line.start));
+                if (text) stripContext.fillText(text, center - line.width / 2, top + (index + 0.5) * lineHeight + baseline / 2);
             });
         }
 

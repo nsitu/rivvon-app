@@ -106,7 +106,7 @@ describe('encoder selection and final reports', () => {
         });
         const writer = await createCanvasVideoExport({}, {
             ...options,
-            captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello' }, { start: 0.5, end: 1, text: 'world' }],
+            captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', revealLetters: true }, { start: 0.5, end: 1, text: 'world' }],
                 duration: 2, loop: true },
             captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundColor: '#112233' },
         });
@@ -117,8 +117,11 @@ describe('encoder selection and final reports', () => {
         source.add.mockImplementationOnce(() => expect(context.drawImage).toHaveBeenLastCalledWith(
             strip, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)));
         await writer.add(0, 1 / 30);
-        const [, landing] = stripContext.fillText.mock.calls.at(-1);
+        const [initial, landing] = stripContext.fillText.mock.calls.at(-1);
+        expect(initial).toBe('H');
         expect(stripContext.fillStyle).toBe('#ffeeaa');
+        await writer.add(0.12, 1 / 30);
+        expect(stripContext.fillText).toHaveBeenLastCalledWith('He', landing, expect.any(Number));
         await writer.add(0.45, 1 / 30);
         expect(stripContext.fillText.mock.calls.at(-1)[1]).toBeLessThan(landing);
 
@@ -136,7 +139,7 @@ describe('encoder selection and final reports', () => {
         await writer.add(1.96, 1 / 30);
         expect(stripContext.fillText).not.toHaveBeenCalled();
         await writer.add(2, 1 / 30);
-        expect(stripContext.fillText).toHaveBeenCalledExactlyOnceWith('Hello', landing, expect.any(Number));
+        expect(stripContext.fillText).toHaveBeenCalledExactlyOnceWith('H', landing, expect.any(Number));
         await writer.dispose();
     });
 
