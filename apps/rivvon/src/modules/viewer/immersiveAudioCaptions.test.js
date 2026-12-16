@@ -152,7 +152,7 @@ describe('immersive audio captions', () => {
     });
 
     it('keeps ended phrases visible and highlights only the latest active phrase', () => {
-        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure);
+        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { showSilenceBullets: false });
         const gap = sample(2.2);
         expect(gap.activeText).toBe('');
         expect(centerRow(sample(2.5)).runs.find(run => run.opacity === 1).text).toBe('DEF');
@@ -164,7 +164,7 @@ describe('immersive audio captions', () => {
     });
 
     it('fades the completed phrase gradually in letter order between caption events', () => {
-        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure);
+        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { showSilenceBullets: false });
         expect(centerRow(sample(2)).runs.find(run => run.opacity === 1).text).toBe('ABC');
 
         const letterOpacities = time => centerRow(sample(time)).runs
@@ -182,7 +182,7 @@ describe('immersive audio captions', () => {
     });
 
     it('holds the transcript still within a phrase when reduced motion is enabled', () => {
-        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure);
+        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { showSilenceBullets: false });
         const frame = sample(1, true);
         expect(centerRow(frame).runs.find(run => run.opacity === 1).text).toBe('ABC');
         expect(sample(1.9, true)).toEqual(frame);
@@ -222,7 +222,7 @@ describe('immersive audio captions', () => {
     });
 
     it('keeps the dim copy stable behind the artwork while the foreground fades to transparent', () => {
-        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure);
+        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { showSilenceBullets: false });
         const context = { save: vi.fn(), restore: vi.fn(), fillText: vi.fn() };
         const font = '500 10px sans-serif';
         const appearance = { backgroundEnabled: false, textColor: '#ffffff' };
@@ -242,6 +242,18 @@ describe('immersive audio captions', () => {
         context.fillText.mockClear();
         paintImmersiveCaptions(context, sample(2.75), font, appearance, 0, 'foreground');
         expect(context.fillText).toHaveBeenCalledExactlyOnceWith('DEF', 35, 40);
+    });
+
+    it('advances silence bullets through the reveal with no bullet text for assistive technology', () => {
+        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure);
+        const highlights = time => sample(time).foreground.rows.flatMap(row => row.runs)
+            .filter(run => run.opacity === 1 && run.text === '•');
+        expect(highlights(1.84)).toHaveLength(0);
+        expect(highlights(1.85)).toHaveLength(1);
+        expect(highlights(2.1)).toHaveLength(2);
+        expect(highlights(2.35)).toHaveLength(3);
+        expect(sample(2.35).activeText).toBe('');
+        expect(sample(2.5).activeText).toBe('DEF');
     });
 
     it('paints the surround at the start of a looping video and highlights the same phrase after a loop', async () => {

@@ -1,4 +1,4 @@
-import { startsCaptionPhrase } from './audioCaptionTrack.js';
+import { createCaptionRenderCues, startsCaptionPhrase } from './audioCaptionTrack.js';
 import { captionGraphemes, getCaptionLetterTimings } from './audioCaptions.js';
 import { DEFAULT_CAPTION_APPEARANCE } from './captionAppearance.js';
 import { createCaptionTextSpacing } from './captionTextSpacing.js';
@@ -33,7 +33,7 @@ function measureTranscript(captions, measure) {
             phrases.push(phrase);
         }
         phrase.end = Math.max(phrase.end, cue.end);
-        phrase.parts.push(cue.text.trim());
+        if (!cue.silenceBullet) phrase.parts.push(cue.text.trim());
         const timings = getCaptionLetterTimings(cue, captions[index + 1]?.start);
         let timingIndex = 0;
         let time = cue.start;
@@ -135,8 +135,9 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
     horizontalPaddingPercent = DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent,
+    showSilenceBullets = DEFAULT_CAPTION_APPEARANCE.showSilenceBullets,
 } = {}) {
-    const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(captions, measure);
+    const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(createCaptionRenderCues(captions, showSilenceBullets), measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
     const inset = width * horizontalPaddingPercent / 100;

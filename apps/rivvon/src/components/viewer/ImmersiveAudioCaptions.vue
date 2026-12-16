@@ -54,7 +54,10 @@ const sample = computed(() => {
     context.font = font.value;
     const { width, height } = dimensions.value;
     const { measure } = createCaptionTextSpacing(context, letterSpacingPixels.value);
-    return createImmersiveCaptionLayout(props.captions, width, height, fontPixels.value, measure, viewer.captionAppearance);
+    const appearance = viewer.captionAppearance;
+    return createImmersiveCaptionLayout(props.captions, width, height, fontPixels.value, measure, {
+        ...appearance, showSilenceBullets: appearance.showSilenceBullets && reducedMotion.value !== 'reduce',
+    });
 });
 const frame = computed(() => sample.value?.(props.time + timeAfterEnd.value, reducedMotion.value === 'reduce'));
 const backdropFrame = computed(() => frame.value?.backdrop);

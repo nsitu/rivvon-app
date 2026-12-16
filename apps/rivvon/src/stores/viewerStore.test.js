@@ -27,11 +27,13 @@ describe('viewer preferences', () => {
         expect(useViewerStore(createPinia()).captionAppearance).toMatchObject({
             font: 'Poppins', fontSizePercent: 100, lineHeight: 1.35, letterSpacing: 0, revealXPercent: 50, revealYPercent: 50,
             pastOpacityPercent: 50, futureOpacityPercent: 25, keepWordsTogether: false, horizontalPaddingPercent: 0,
+            showSilenceBullets: true,
         });
         store.setCaptionAppearance({ font: 'Poppins', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
         store.setCaptionAppearance({ backgroundEnabled: false, fontSizePercent: 150, immersive: true,
             lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen', revealXPercent: 0, revealYPercent: 80,
-            pastOpacityPercent: 0, futureOpacityPercent: 65, keepWordsTogether: true, horizontalPaddingPercent: 12.5 });
+            pastOpacityPercent: 0, futureOpacityPercent: 65, keepWordsTogether: true, horizontalPaddingPercent: 12.5,
+            showSilenceBullets: false });
         store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1, lineHeight: 0, letterSpacing: 2,
             sceneBlendMode: 'invalid', revealYPercent: 101, futureOpacityPercent: -1, horizontalPaddingPercent: 50 });
 
@@ -39,7 +41,7 @@ describe('viewer preferences', () => {
         expect(restored.captionAppearance).toEqual({
             font: 'Poppins', fontSizePercent: 150, immersive: true, lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen',
             revealXPercent: 0, revealYPercent: 80, pastOpacityPercent: 0, futureOpacityPercent: 65, keepWordsTogether: true,
-            horizontalPaddingPercent: 12.5,
+            horizontalPaddingPercent: 12.5, showSilenceBullets: false,
             backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
         });
         restored.resetToolbarSettingsToDefaults('Audio');

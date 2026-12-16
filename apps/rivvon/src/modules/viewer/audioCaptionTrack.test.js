@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createAudioCaptionTrack } from './audioCaptionTrack.js';
+import { createAudioCaptionTrack, createCaptionRenderCues } from './audioCaptionTrack.js';
+import { formatAudioCaptions } from './audioCaptions.js';
 
 describe('anchored audio captions', () => {
     it('holds still, then nudges the phrase before the next cue arrives flush at the anchor', () => {
@@ -83,7 +84,7 @@ describe('anchored audio captions', () => {
             { start: 1, end: 1.2, text: 'One' },
             { start: 1.2, end: 2, text: 'Two' },
             { start: 3.5, end: 4, text: 'Restart' },
-        ], 300, () => 40);
+        ], 300, () => 40, 0, false);
 
         const settled = track(2);
         expect(track(2.4)).toEqual(settled);
@@ -96,6 +97,37 @@ describe('anchored audio captions', () => {
         expect(cues.map(cue => cue.text)).toEqual(['Restart']);
         expect(cues[0].x).toBeCloseTo(168);
         expect(background.width).toBeCloseTo(40);
+    });
+
+    it('reveals visual bullets every quarter second between words without changing the source captions', () => {
+        const captions = [
+            { start: 1, end: 2, text: 'Hi all', letterTimings: [[1, 1.125], [3, 1.75], [4, 1.875]] },
+            { start: 2.5, end: 3, text: 'Again', phraseStart: true },
+        ];
+        const vtt = formatAudioCaptions(captions);
+        const track = createAudioCaptionTrack(captions, 300, text => text.length * 8);
+        const textAt = time => track(time).cues.map(cue => cue.text);
+
+        expect(textAt(1.374)).toEqual(['Hi']);
+        expect(textAt(1.375)).toEqual(['Hi', '•']);
+        expect(textAt(1.625)).toEqual(['Hi', '•', '•']);
+        expect(textAt(1.75)).toEqual(['Hi', '•', '•', 'a']);
+        expect(textAt(1.875)).toEqual(['Hi', '•', '•', 'all']);
+        expect(textAt(2.125)).toEqual(['•']);
+        expect(track(2.375).cues).toEqual([expect.objectContaining({ silenceBullet: true }), expect.objectContaining({ silenceBullet: true })]);
+        expect(textAt(2.5)).toEqual(['Again']);
+        expect(formatAudioCaptions(captions)).toBe(vtt);
+        expect(vtt).not.toContain('•');
+        expect(createCaptionRenderCues(captions, false)).toBe(captions);
+    });
+
+    it('leaves overlapping cues and gaps of a quarter second or less as speech only', () => {
+        const captions = [
+            { start: 1, end: 1.75, text: 'One' },
+            { start: 1.5, end: 2, text: 'Two' },
+            { start: 2.25, end: 3, text: 'Three' },
+        ];
+        expect(createCaptionRenderCues(captions)).toEqual(captions);
     });
 
     it('resets at a marked phrase boundary and keeps punctuation inside a phrase', () => {

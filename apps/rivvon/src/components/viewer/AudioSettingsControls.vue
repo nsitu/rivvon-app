@@ -85,6 +85,11 @@ function setFontSize(size) {
                         @update:model-value="letterSpacing => viewer.setCaptionAppearance({ letterSpacing: letterSpacing ?? DEFAULT_CAPTION_APPEARANCE.letterSpacing })" />
                 </div>
                 <div class="caption-setting">
+                    <label :for="`${prefix}-silence-bullets`">Show bullets during silence</label>
+                    <ToggleSwitch :input-id="`${prefix}-silence-bullets`" :model-value="viewer.captionAppearance.showSilenceBullets"
+                        @update:model-value="showSilenceBullets => viewer.setCaptionAppearance({ showSilenceBullets })" />
+                </div>
+                <div class="caption-setting">
                     <label :for="`${prefix}-immersive`">Immersive captions</label>
                     <ToggleSwitch :input-id="`${prefix}-immersive`" :model-value="viewer.captionAppearance.immersive"
                         @update:model-value="immersive => viewer.setCaptionAppearance({ immersive })" />

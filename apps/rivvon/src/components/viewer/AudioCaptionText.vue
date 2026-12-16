@@ -39,7 +39,8 @@ const captionTrack = computed(() => {
     const context = document.createElement('canvas').getContext('2d');
     if (!context) return null;
     context.font = canvasFont.value;
-    return createMeasuredAudioCaptionTrack(props.captions, viewportWidth.value, fontPixels.value, context, letterSpacingPixels.value);
+    return createMeasuredAudioCaptionTrack(props.captions, viewportWidth.value, fontPixels.value, context,
+        letterSpacingPixels.value, viewer.captionAppearance.showSilenceBullets);
 });
 const phrase = computed(() => captionTrack.value?.(time.value));
 
@@ -81,6 +82,7 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
             <span class="caption-background" aria-hidden="true"
                 :style="{ width: `${phrase.background.width}px`, transform: `translateX(${phrase.background.x}px)` }"></span>
             <span v-for="cue in phrase.cues" :key="cue.index" class="caption-track-cue"
+                :aria-hidden="cue.silenceBullet ? 'true' : undefined"
                 :style="{ width: `${cue.width}px`, transform: `translateX(${cue.x}px)` }">{{ cue.text }}</span>
         </div>
     </div>

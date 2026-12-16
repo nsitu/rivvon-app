@@ -1,10 +1,13 @@
 import { captionLines, getCaptionLetterTimings } from './audioCaptions.js';
+import { DEFAULT_CAPTION_APPEARANCE } from './captionAppearance.js';
 import { createCaptionTextSpacing } from './captionTextSpacing.js';
 
 const ARRIVAL_FRACTION = 0.56;
 const MAX_NUDGE_SECONDS = 0.15;
 const HOLD_SECONDS = 0.45;
 const FADE_SECONDS = 0.45;
+const SILENCE_BULLET_INTERVAL = 0.25;
+const TIME_EPSILON = 1e-7;
 
 export const CAPTION_FONT_WEIGHT = 500;
 const CAPTION_WORD_PADDING_EM = 0.3;
@@ -23,16 +26,96 @@ export function startsCaptionPhrase(cue, previousStart, phraseEnd) {
         || (cue.start !== previousStart && (cue.phraseStart || cue.start >= phraseEnd + HOLD_SECONDS + FADE_SECONDS));
 }
 
-export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context, letterSpacing = 0) {
+export function createCaptionRenderCues(captions, showSilenceBullets = DEFAULT_CAPTION_APPEARANCE.showSilenceBullets) {
+    if (!showSilenceBullets) return captions;
+
+    const renderCues = [];
+    let phraseEnd;
+    let coveredUntil = -Infinity;
+    let previousWordEnd;
+
+    function appendBullets(from, to, phraseStart = false) {
+        if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+        let step = 1;
+        for (; from + step * SILENCE_BULLET_INTERVAL < to - TIME_EPSILON; step++) {
+            const start = from + step * SILENCE_BULLET_INTERVAL;
+            renderCues.push({
+                start, end: Math.min(to, start + SILENCE_BULLET_INTERVAL), text: '•', silenceBullet: true,
+                ...(step === 1 && phraseStart && { phraseStart: true }),
+            });
+        }
+        return step > 1;
+    }
+
+    for (const [index, cue] of captions.entries()) {
+        const nextStart = captions[index + 1]?.start;
+        const phraseStart = startsCaptionPhrase(cue, captions[index - 1]?.start, phraseEnd);
+        phraseEnd = phraseStart ? cue.end : Math.max(phraseEnd, cue.end);
+        const timings = getCaptionLetterTimings(cue, nextStart);
+        let timingIndex = 0;
+        let time = cue.start;
+        let lastWordTime;
+        let chunkOffset = 0;
+        let chunkStart = cue.start;
+        let chunkTimingIndex = 0;
+        let afterInsertedPause = false;
+
+        function appendChunk(endOffset, endTimingIndex) {
+            const letterTimings = timings.slice(chunkTimingIndex, endTimingIndex)
+                .map(([offset, timestamp]) => [offset - chunkOffset, timestamp]);
+            renderCues.push({
+                start: chunkStart, end: cue.end, text: cue.text.slice(chunkOffset, endOffset).trimEnd(), letterTimings,
+                phraseStart: chunkOffset === 0 && (cue.phraseStart || afterInsertedPause && phraseStart),
+            });
+        }
+
+        for (const word of cue.text.matchAll(/\S+/gu)) {
+            const wordTimingIndex = timingIndex;
+            while (timingIndex < timings.length && timings[timingIndex][0] <= word.index) {
+                time = timings[timingIndex++][1];
+            }
+            if (lastWordTime === undefined && cue.start >= coveredUntil && time <= (nextStart ?? Infinity)) {
+                afterInsertedPause = appendBullets(previousWordEnd, time, phraseStart);
+                if (afterInsertedPause) {
+                    chunkStart = time;
+                    chunkTimingIndex = timingIndex;
+                }
+            } else if (lastWordTime !== undefined && time <= (nextStart ?? Infinity)) {
+                const silenceStart = Math.max(lastWordTime, coveredUntil);
+                if (silenceStart + SILENCE_BULLET_INTERVAL < time - TIME_EPSILON) {
+                    appendChunk(word.index, wordTimingIndex);
+                    appendBullets(silenceStart, time);
+                    chunkOffset = word.index;
+                    chunkStart = time;
+                    chunkTimingIndex = timingIndex;
+                }
+            }
+            const wordEnd = word.index + word[0].length;
+            while (timingIndex < timings.length && timings[timingIndex][0] < wordEnd) {
+                time = timings[timingIndex++][1];
+            }
+            lastWordTime = time;
+        }
+
+        if (chunkOffset || afterInsertedPause) appendChunk(cue.text.length, timings.length);
+        else renderCues.push(cue.revealLetters ? { ...cue, letterTimings: timings } : cue);
+        if (lastWordTime !== undefined) previousWordEnd = Math.max(coveredUntil, timings.length ? lastWordTime : cue.end);
+        coveredUntil = Math.max(coveredUntil, cue.end);
+    }
+    return renderCues;
+}
+
+export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context, letterSpacing = 0, showSilenceBullets) {
     const padding = getCaptionWordPadding(viewportWidth, fontSize);
     const { measure } = createCaptionTextSpacing(context, letterSpacing);
     return createAudioCaptionTrack(captions, viewportWidth, text => {
         const textWidth = Math.max(...captionLines(text).map(measure));
         return Math.ceil(textWidth + 2 * padding);
-    }, padding);
+    }, padding, showSilenceBullets);
 }
 
-export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0) {
+export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0, showSilenceBullets) {
+    const renderCues = createCaptionRenderCues(captions, showSilenceBullets);
     const inset = Math.min(edgePadding, viewportWidth / 4);
     const maxCueWidth = viewportWidth - 2 * inset;
     const anchor = viewportWidth * ARRIVAL_FRACTION;
@@ -40,7 +123,7 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
     const entries = [];
     const arrivals = [];
     let phrase;
-    for (const [index, cue] of captions.entries()) {
+    for (const [index, cue] of renderCues.entries()) {
         const width = measureCue(cue.text);
         const previous = arrivals.at(-1);
         const sameStart = previous?.start === cue.start;
@@ -50,13 +133,13 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
         phrase.end = Math.max(phrase.end, cue.end);
         // Shift a wide cue's landing left so its full width remains readable.
         const left = Math.min(anchor, viewportWidth - inset - width) - phrase.width;
-        const letterTimings = getCaptionLetterTimings(cue, captions[index + 1]?.start);
+        const letterTimings = getCaptionLetterTimings(cue, renderCues[index + 1]?.start);
         const reveals = letterTimings.map(([offset, time]) => {
             const text = cue.text.slice(0, offset).trimEnd();
             return { time, text, width: measureCue(text) };
         });
-        if (reveals.length) phrase.hasLetterTiming = true;
-        entries.push({ text: cue.text, offset: phrase.width, width, reveals });
+        if (reveals.length || cue.silenceBullet) phrase.hasLetterTiming = true;
+        entries.push({ text: cue.text, offset: phrase.width, width, reveals, silenceBullet: cue.silenceBullet });
         phrase.width += width;
         const arrival = { start: cue.start, last: index, phrase, left, right: phrase.width };
         if (sameStart) arrivals[arrivals.length - 1] = arrival;
@@ -89,7 +172,7 @@ export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePa
                 const width = Math.min(measuredWidth, anchor - inset);
                 if (!width) continue;
                 right -= width;
-                cues.push({ index, text, x: right, width });
+                cues.push({ index, text, x: right, width, ...(entry.silenceBullet && { silenceBullet: true }) });
             }
             if (!cues.length) return null;
             const x = Math.max(0, right - inset);
