@@ -97,6 +97,18 @@ describe('immersive audio captions', () => {
         expect(context.clip).toHaveBeenCalledTimes(2);
     });
 
+    it('starts longer transitions earlier and keeps characters on their timed reveals', () => {
+        const normal = createImmersiveCaptionLayout(captions, 100, 80, 10, measure);
+        const slower = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { characterTransitionMs: 250 });
+        const instant = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { characterTransitionMs: 0 });
+
+        expect(normal(1.1).foreground.clip).toBeUndefined();
+        expect(slower(1.1).foreground.clip).toBeDefined();
+        expect(centerRow(slower(1.1)).runs.map(run => run.text)).toEqual(['A']);
+        expect(centerRow(slower(1.2))).toEqual(centerRow(normal(1.2)));
+        expect(instant(1.155)).toEqual(instant(1.1));
+    });
+
     it('justifies both edges with optional whole-word wrapping and preserves the centered reveal', () => {
         const words = ['Alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
         const captions = [
@@ -314,7 +326,8 @@ describe('immersive audio captions', () => {
         vi.stubGlobal('document', { createElement: () => measurementCanvas });
         try {
             const paint = await createExportCaptionPainter({ cues: captions, duration: 4, loop: true },
-                100, 80, { immersive: true, backgroundEnabled: false, fontSizePercent: 125, lineHeight: 2, letterSpacing: 0.1 }, 8, 1.5);
+                100, 80, { immersive: true, backgroundEnabled: false, fontSizePercent: 125, lineHeight: 2, letterSpacing: 0.1,
+                    characterTransitionMs: 180 }, 8, 1.5);
             const highlights = [];
             const context = {
                 letterSpacing: '0px', save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(),
@@ -330,8 +343,8 @@ describe('immersive audio captions', () => {
             expect(context.letterSpacing).toBe('3px');
             expect([...new Set(draw.mock.calls.map(([, , y]) => y))]).toEqual([-20, 40, 100]);
             expect(highlights).toEqual([]);
-            paint(context, 1.155);
-            paint(context, 5.155);
+            paint(context, 1.05);
+            paint(context, 5.05);
             expect(context.clip).toHaveBeenCalledTimes(4);
             expect(highlights).toEqual(['A', 'A']);
             paint(context, 1.25);

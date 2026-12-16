@@ -11,7 +11,8 @@ import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
 import {
     CAPTION_BASE_FONT_SIZE, CAPTION_FONTS, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
-    MAX_CAPTION_FONT_SIZE, MAX_CAPTION_HORIZONTAL_PADDING_PERCENT, MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
+    MAX_CAPTION_CHARACTER_TRANSITION_MS, MAX_CAPTION_FONT_SIZE, MAX_CAPTION_HORIZONTAL_PADDING_PERCENT,
+    MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
     MIN_CAPTION_FONT_SIZE, MIN_CAPTION_LETTER_SPACING, MIN_CAPTION_LINE_HEIGHT,
     MAX_SILENCE_BULLETS_PER_SECOND, MIN_SILENCE_BULLETS_PER_SECOND,
 } from '../../modules/viewer/captionAppearance.js';
@@ -135,6 +136,17 @@ function setFontSize(size) {
                         @update:model-value="sceneBlendMode => viewer.setCaptionAppearance({ sceneBlendMode })" />
                 </div>
                 <template v-if="viewer.captionAppearance.immersive">
+                    <div v-if="!viewer.captionAppearance.keepWordsTogether" class="tools-slider caption-slider">
+                        <label :id="`${prefix}-character-transition`">
+                            Character transition duration
+                            <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance.characterTransitionMs }} ms</span>
+                        </label>
+                        <Slider :model-value="viewer.captionAppearance.characterTransitionMs"
+                            :min="0" :max="MAX_CAPTION_CHARACTER_TRANSITION_MS" :step="10"
+                            :aria-labelledby="`${prefix}-character-transition`"
+                            :pt="{ handle: { 'aria-valuetext': `${viewer.captionAppearance.characterTransitionMs} milliseconds` } }"
+                            @update:model-value="characterTransitionMs => viewer.setCaptionAppearance({ characterTransitionMs })" />
+                    </div>
                     <div v-for="slider in immersiveCaptionSliders" :key="slider.key" class="tools-slider caption-slider">
                         <label :id="`${prefix}-${slider.key}`">
                             {{ slider.label }}

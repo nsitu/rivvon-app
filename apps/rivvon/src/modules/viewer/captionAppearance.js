@@ -4,6 +4,7 @@ const FONT_FAMILIES = Object.freeze({
     System: 'system-ui, sans-serif',
     Roboto: '"Roboto", sans-serif',
     Poppins: '"Poppins", sans-serif',
+    Inconsolata: '"Inconsolata", monospace',
 });
 
 export const CAPTION_FONTS = Object.keys(FONT_FAMILIES);
@@ -15,6 +16,7 @@ export const MAX_CAPTION_LINE_HEIGHT = 3;
 export const MIN_CAPTION_LETTER_SPACING = -0.1;
 export const MAX_CAPTION_LETTER_SPACING = 0.5;
 export const MAX_CAPTION_HORIZONTAL_PADDING_PERCENT = 49;
+export const MAX_CAPTION_CHARACTER_TRANSITION_MS = 500;
 export const MIN_SILENCE_BULLETS_PER_SECOND = 1;
 export const MAX_SILENCE_BULLETS_PER_SECOND = 30;
 export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
@@ -28,6 +30,7 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     silenceBulletsPerSecond: 4,
     minimumSilencePauseSeconds: 0,
     keepWordsTogether: false,
+    characterTransitionMs: 90,
     horizontalPaddingPercent: 0,
     revealXPercent: 50,
     revealYPercent: 50,
@@ -83,6 +86,8 @@ export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTIO
         silenceBulletsPerSecond: normalizeSilenceBulletsPerSecond(appearance?.silenceBulletsPerSecond, fallback.silenceBulletsPerSecond),
         minimumSilencePauseSeconds: normalizeRange(appearance?.minimumSilencePauseSeconds, 0, Infinity, fallback.minimumSilencePauseSeconds),
         keepWordsTogether: typeof appearance?.keepWordsTogether === 'boolean' ? appearance.keepWordsTogether : fallback.keepWordsTogether,
+        characterTransitionMs: normalizeRange(appearance?.characterTransitionMs, 0,
+            MAX_CAPTION_CHARACTER_TRANSITION_MS, fallback.characterTransitionMs),
         horizontalPaddingPercent: normalizeRange(appearance?.horizontalPaddingPercent, 0,
             MAX_CAPTION_HORIZONTAL_PADDING_PERCENT, fallback.horizontalPaddingPercent),
         revealXPercent: normalizeRange(appearance?.revealXPercent, 0, 100, fallback.revealXPercent),

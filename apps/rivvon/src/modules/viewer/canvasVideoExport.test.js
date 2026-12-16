@@ -110,12 +110,12 @@ describe('encoder selection and final reports', () => {
             captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', letterTimings: [[1, 0.08], [2, 0.2], [3, 0.3], [4, 0.42]] },
                 { start: 0.5, end: 1, text: 'world', letterTimings: [[1, 0.6], [2, 0.7], [3, 0.8], [4, 0.9]] }],
                 duration: 2, loop: true },
-            captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundEnabled: true, backgroundColor: '#112233',
+            captionAppearance: { font: 'Inconsolata', textColor: '#ffeeaa', backgroundEnabled: true, backgroundColor: '#112233',
                 lineHeight: 2, letterSpacing: 0.25 },
         });
         const source = mocks.sources[0];
         expect(source.canvas).toBe(compositor);
-        expect(loadFont).toHaveBeenCalledWith('500 16px "Poppins", sans-serif');
+        expect(loadFont).toHaveBeenCalledWith('500 16px "Inconsolata", monospace');
         stripContext.fillRect.mockImplementation(() => expect(stripContext.fillStyle).toBe('#112233'));
         source.add.mockImplementationOnce(() => expect(context.drawImage).toHaveBeenLastCalledWith(
             strip, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)));

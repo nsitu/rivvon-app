@@ -6,7 +6,6 @@ import { createCaptionTextSpacing } from './captionTextSpacing.js';
 export const CAPTION_BACKDROP_KEY = Symbol('caption-backdrop');
 const GLYPH_FADE_SECONDS = 0.45;
 const PHRASE_STAGGER_SECONDS = 0.3;
-const REVEAL_MOTION_SECONDS = 0.09;
 export const IMMERSIVE_CAPTION_FADE_SECONDS = GLYPH_FADE_SECONDS + PHRASE_STAGGER_SECONDS;
 
 function findBoundary(items, isAfter) {
@@ -180,6 +179,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
+    characterTransitionMs = DEFAULT_CAPTION_APPEARANCE.characterTransitionMs,
     horizontalPaddingPercent = DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent,
     showSilenceBullets,
     includePausesWithinPhrases,
@@ -192,6 +192,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(renderCues, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
+    const transitionSeconds = characterTransitionMs / 1000;
     const inset = width * horizontalPaddingPercent / 100;
     const rightEdge = width - inset;
     const revealX = Math.max(inset, Math.min(rightEdge, width * revealXPercent / 100));
@@ -213,7 +214,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     ])]
         .sort((a, b) => a - b);
     const motionEvents = [];
-    if (!keepWordsTogether) {
+    if (!keepWordsTogether && transitionSeconds > 0) {
         for (const event of events) {
             const previous = motionEvents.at(-1);
             if (event.pivot === previous?.pivot) continue;
@@ -328,7 +329,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         const motionIndex = reducedMotion ? motionEvents.length : findBoundary(motionEvents, event => event.time > time);
         const motion = motionEvents[motionIndex];
         const previousMotion = motionEvents[motionIndex - 1];
-        const motionStart = motion ? Math.max(previousMotion?.time ?? 0, motion.time - REVEAL_MOTION_SECONDS) : 0;
+        const motionStart = motion ? Math.max(previousMotion?.time ?? 0, motion.time - transitionSeconds) : 0;
         const moving = motion && time > motionStart;
         if (!moving && !previousFrame?.backdrop.clip && !fading
             && checkpoint === previousCheckpoint && reducedMotion === previousReducedMotion) return previousFrame;
@@ -347,7 +348,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
             const progress = (time - motionStart) / (motion.time - motionStart);
             const nextMotion = motionEvents[motionIndex + 1];
             const eased = easeReveal(progress, motionStart === previousMotion?.time,
-                nextMotion && nextMotion.time - REVEAL_MOTION_SECONDS <= motion.time);
+                nextMotion && nextMotion.time - transitionSeconds <= motion.time);
             prepareLayers(interpolateRows(preparedMotion, eased), time, false, { x: inset, width: rightEdge - inset, height });
             previousLayoutKey = undefined;
         } else if (layoutKey !== previousLayoutKey || reducedMotion !== previousReducedMotion) {

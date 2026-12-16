@@ -29,22 +29,24 @@ describe('viewer preferences', () => {
             pastOpacityPercent: 50, futureOpacityPercent: 25, keepWordsTogether: false, horizontalPaddingPercent: 0,
             showSilenceBullets: true, includePausesWithinPhrases: false, silenceBulletsPerSecond: 4, backgroundEnabled: false,
             minimumSilencePauseSeconds: 0,
+            characterTransitionMs: 90,
         });
-        store.setCaptionAppearance({ font: 'Poppins', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
+        store.setCaptionAppearance({ font: 'Inconsolata', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
         store.setCaptionAppearance({ backgroundEnabled: true, fontSizePercent: 150, immersive: true,
-            lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen', revealXPercent: 0, revealYPercent: 80,
+            lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen', revealXPercent: 0, revealYPercent: 80, characterTransitionMs: 240,
             pastOpacityPercent: 0, futureOpacityPercent: 65, keepWordsTogether: true, horizontalPaddingPercent: 12.5,
             showSilenceBullets: false, includePausesWithinPhrases: true, silenceBulletsPerSecond: 8, minimumSilencePauseSeconds: 0.75 });
         store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1, lineHeight: 0, letterSpacing: 2,
             sceneBlendMode: 'invalid', revealYPercent: 101, futureOpacityPercent: -1, horizontalPaddingPercent: 50,
-            silenceBulletsPerSecond: 0, minimumSilencePauseSeconds: -1 });
+            silenceBulletsPerSecond: 0, minimumSilencePauseSeconds: -1, characterTransitionMs: 501 });
 
         const restored = useViewerStore(createPinia());
         expect(restored.captionAppearance).toEqual({
-            font: 'Poppins', fontSizePercent: 150, immersive: true, lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen',
+            font: 'Inconsolata', fontSizePercent: 150, immersive: true, lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen',
             revealXPercent: 0, revealYPercent: 80, pastOpacityPercent: 0, futureOpacityPercent: 65, keepWordsTogether: true,
             horizontalPaddingPercent: 12.5, showSilenceBullets: false, includePausesWithinPhrases: true, silenceBulletsPerSecond: 8,
             minimumSilencePauseSeconds: 0.75,
+            characterTransitionMs: 240,
             backgroundEnabled: true, backgroundColor: '#20304080', textColor: '#ffeedd',
         });
         restored.resetToolbarSettingsToDefaults('Audio');
