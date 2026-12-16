@@ -1,3 +1,5 @@
+import { normalizeBlendMode } from '../../../../../packages/shared-types/src/blendModes.js';
+
 const FONT_FAMILIES = Object.freeze({
     System: 'system-ui, sans-serif',
     Roboto: '"Roboto", sans-serif',
@@ -5,11 +7,20 @@ const FONT_FAMILIES = Object.freeze({
 });
 
 export const CAPTION_FONTS = Object.keys(FONT_FAMILIES);
-export const CAPTION_FONT_SIZES = [75, 100, 125, 150, 175, 200];
+export const CAPTION_BASE_FONT_SIZE = 16;
+export const MIN_CAPTION_FONT_SIZE = 12;
+export const MAX_CAPTION_FONT_SIZE = 512;
+export const MIN_CAPTION_LINE_HEIGHT = 0.8;
+export const MAX_CAPTION_LINE_HEIGHT = 3;
+export const MIN_CAPTION_LETTER_SPACING = -0.1;
+export const MAX_CAPTION_LETTER_SPACING = 0.5;
 export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     font: 'System',
     fontSizePercent: 100,
+    lineHeight: 1.35,
+    letterSpacing: 0,
     immersive: false,
+    sceneBlendMode: 'normal',
     backgroundEnabled: true,
     backgroundColor: '#111111',
     textColor: '#ffffff',
@@ -19,6 +30,14 @@ export function getCaptionFontFamily(font) {
     return Object.hasOwn(FONT_FAMILIES, font) ? FONT_FAMILIES[font] : FONT_FAMILIES.System;
 }
 
+export function getCaptionFontSize(fontSizePercent) {
+    return CAPTION_BASE_FONT_SIZE * fontSizePercent / 100;
+}
+
+export function getCaptionFontSizePercent(fontSize) {
+    return fontSize * 100 / CAPTION_BASE_FONT_SIZE;
+}
+
 function normalizeColor(value, fallback) {
     const color = typeof value === 'string' ? value : value?.hexa ?? value?.hex;
     if (typeof color !== 'string') return fallback;
@@ -26,11 +45,21 @@ function normalizeColor(value, fallback) {
     return /^(?:[\da-f]{6}|[\da-f]{8})$/.test(hex) ? `#${hex}` : fallback;
 }
 
+function normalizeRange(value, min, max, fallback) {
+    return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+}
+
 export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTION_APPEARANCE) {
+    const fontSizePercent = appearance?.fontSizePercent;
+    const fontSize = Number.isFinite(fontSizePercent) ? getCaptionFontSize(fontSizePercent) : NaN;
     return {
         font: CAPTION_FONTS.includes(appearance?.font) ? appearance.font : fallback.font,
-        fontSizePercent: CAPTION_FONT_SIZES.includes(appearance?.fontSizePercent) ? appearance.fontSizePercent : fallback.fontSizePercent,
+        fontSizePercent: fontSize >= MIN_CAPTION_FONT_SIZE && fontSize <= MAX_CAPTION_FONT_SIZE
+            ? fontSizePercent : fallback.fontSizePercent,
+        lineHeight: normalizeRange(appearance?.lineHeight, MIN_CAPTION_LINE_HEIGHT, MAX_CAPTION_LINE_HEIGHT, fallback.lineHeight),
+        letterSpacing: normalizeRange(appearance?.letterSpacing, MIN_CAPTION_LETTER_SPACING, MAX_CAPTION_LETTER_SPACING, fallback.letterSpacing),
         immersive: typeof appearance?.immersive === 'boolean' ? appearance.immersive : fallback.immersive,
+        sceneBlendMode: normalizeBlendMode(appearance?.sceneBlendMode, fallback.sceneBlendMode),
         backgroundEnabled: typeof appearance?.backgroundEnabled === 'boolean'
             ? appearance.backgroundEnabled : fallback.backgroundEnabled,
         backgroundColor: normalizeColor(appearance?.backgroundColor, fallback.backgroundColor),

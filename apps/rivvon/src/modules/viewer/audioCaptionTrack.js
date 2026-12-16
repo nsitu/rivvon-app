@@ -1,4 +1,5 @@
 import { captionLines, getCaptionLetterTimings } from './audioCaptions.js';
+import { createCaptionTextSpacing } from './captionTextSpacing.js';
 
 const ARRIVAL_FRACTION = 0.56;
 const MAX_NUDGE_SECONDS = 0.15;
@@ -6,19 +7,27 @@ const HOLD_SECONDS = 0.45;
 const FADE_SECONDS = 0.45;
 
 export const CAPTION_FONT_WEIGHT = 500;
-export const CAPTION_LINE_HEIGHT = 1.35;
-export const CAPTION_WORD_PADDING_EM = 0.3;
-export const CAPTION_VERTICAL_PADDING_EM = 0.35;
+const CAPTION_WORD_PADDING_EM = 0.3;
+const CAPTION_VERTICAL_PADDING_EM = 0.35;
+
+export function getCaptionWordPadding(viewportWidth, fontSize) {
+    return Math.min(fontSize * CAPTION_WORD_PADDING_EM, viewportWidth * 0.1);
+}
+
+export function getCaptionVerticalPadding(fontSize, pixelScale = 1) {
+    return Math.min(fontSize, 32 * pixelScale) * CAPTION_VERTICAL_PADDING_EM;
+}
 
 export function startsCaptionPhrase(cue, previousStart, phraseEnd) {
     return phraseEnd === undefined
         || (cue.start !== previousStart && (cue.phraseStart || cue.start >= phraseEnd + HOLD_SECONDS + FADE_SECONDS));
 }
 
-export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context) {
-    const padding = fontSize * CAPTION_WORD_PADDING_EM;
+export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context, letterSpacing = 0) {
+    const padding = getCaptionWordPadding(viewportWidth, fontSize);
+    const { measure } = createCaptionTextSpacing(context, letterSpacing);
     return createAudioCaptionTrack(captions, viewportWidth, text => {
-        const textWidth = Math.max(...captionLines(text).map(line => context.measureText(line).width));
+        const textWidth = Math.max(...captionLines(text).map(measure));
         return Math.ceil(textWidth + 2 * padding);
     }, padding);
 }

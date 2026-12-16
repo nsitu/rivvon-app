@@ -70,14 +70,40 @@ describe('scene video export timing and restoration', () => {
         });
 
         await exporter.exportVideo({ duration: 4, fps: 10, audioTrackId: 'track', audioLoop: true, audioCaptions });
-        const { captionTrack, captionAppearance } = createCanvasVideoExport.mock.calls[0][1];
+        const { captionTrack, captionAppearance, captionPixelScale } = createCanvasVideoExport.mock.calls[0][1];
         if (audioCaptions) {
             expect(captionTrack).toEqual({ cues: ctx.audio.state.track.captions, duration: 2.1, loop: true });
             expect(captionAppearance).toEqual(ctx.app.captionAppearance);
+            expect(captionPixelScale).toBe(1080 / 200);
         } else {
             expect(captionTrack).toBeUndefined();
             expect(captionAppearance).toBeUndefined();
+            expect(captionPixelScale).toBeUndefined();
         }
+    });
+
+    it('renders immersive surroundings with the scene and sends only the active text to the encoder overlay', async () => {
+        const { ctx, deps, exporter } = fixture(1);
+        const backdropContext = {
+            measureText: text => ({ width: text.length * 4 }), save: vi.fn(), restore: vi.fn(),
+            clearRect: vi.fn(), fillText: vi.fn(),
+        };
+        const canvas = { getContext: () => backdropContext };
+        vi.stubGlobal('document', { createElement: () => canvas });
+        ctx.app.captionAppearance = { immersive: true, backgroundEnabled: false, sceneBlendMode: 'difference' };
+        ctx.audio.state = { track: { id: 'track', playback_url: '/track.m4a', duration: 1,
+            captions: [{ start: 0, end: 0.5, text: 'Hello' }] } };
+        prepareVideoExportAudio.mockResolvedValueOnce({});
+
+        await exporter.exportVideo({ width: 100, height: 80, duration: 1, fps: 4,
+            audioTrackId: 'track', audioCaptions: true });
+
+        expect(deps.renderScene.mock.calls[0][0].captionBackdrop).toEqual({ canvas, blendMode: 'difference' });
+        expect(backdropContext.fillText).toHaveBeenCalled();
+        const { paintCaption } = createCanvasVideoExport.mock.calls[0][1];
+        const foreground = { save: vi.fn(), restore: vi.fn(), fillText: vi.fn() };
+        paintCaption(foreground, 0.25);
+        expect(foreground.fillText).toHaveBeenCalledExactlyOnceWith('Hello', expect.any(Number), 40);
     });
 
     it('draws the logo after the scene and before encoding each frame, then disposes the pass', async () => {

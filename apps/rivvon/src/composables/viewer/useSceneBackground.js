@@ -1,4 +1,4 @@
-import { ARTWORK_BACKDROP_FLAG } from '../../modules/viewer/artworkBlend.js';
+import { ARTWORK_BACKDROP_FLAG, BACKGROUND_RENDER_ORDER } from '../../modules/viewer/artworkBlend.js';
 // src/composables/viewer/useSceneBackground.js
 // Scene background management via a camera-locked textured plane.
 
@@ -33,7 +33,6 @@ import {
 } from "../../modules/viewer/backgroundCurvature.js";
 
 const BACKGROUND_DISTANCE = 100;
-const BACKGROUND_RENDER_ORDER = -10000;
 const REALTIME_BLUR_MAX_SIDE = 384;
 const MAX_BACKGROUND_BLUR_AMOUNT = 200;
 const MAX_BACKGROUND_BLUR_RADIUS_PASSES = 128;

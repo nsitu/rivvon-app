@@ -96,7 +96,8 @@ describe('encoder selection and final reports', () => {
         const context = { clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn() };
         const stripContext = {
             clearRect: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
-            measureText: (text) => ({ width: text.length * 8 }),
+            letterSpacing: '0px',
+            measureText: (text) => ({ width: text.length * (8 + parseFloat(stripContext.letterSpacing)) }),
         };
         const strip = { getContext: () => stripContext };
         const compositor = { getContext: () => context };
@@ -109,22 +110,24 @@ describe('encoder selection and final reports', () => {
             captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', letterTimings: [[1, 0.08], [2, 0.2], [3, 0.3], [4, 0.42]] },
                 { start: 0.5, end: 1, text: 'world', letterTimings: [[1, 0.6], [2, 0.7], [3, 0.8], [4, 0.9]] }],
                 duration: 2, loop: true },
-            captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundColor: '#112233' },
+            captionAppearance: { font: 'Poppins', textColor: '#ffeeaa', backgroundColor: '#112233', lineHeight: 2, letterSpacing: 0.25 },
         });
         const source = mocks.sources[0];
         expect(source.canvas).toBe(compositor);
-        expect(loadFont).toHaveBeenCalledWith('500 7.68px "Poppins", sans-serif');
+        expect(loadFont).toHaveBeenCalledWith('500 16px "Poppins", sans-serif');
         stripContext.fillRect.mockImplementation(() => expect(stripContext.fillStyle).toBe('#112233'));
         source.add.mockImplementationOnce(() => expect(context.drawImage).toHaveBeenLastCalledWith(
             strip, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)));
         await writer.add(0, 1 / 30);
         const [initial, landing] = stripContext.fillText.mock.calls.at(-1);
         expect(initial).toBe('H');
+        expect(stripContext.letterSpacing).toBe('4px');
+        expect(strip.height).toBe(44);
         expect(stripContext.fillStyle).toBe('#ffeeaa');
         await writer.add(0.12, 1 / 30);
         const [prefix, prefixCenter] = stripContext.fillText.mock.calls.at(-1);
         expect(prefix).toBe('He');
-        expect(landing - prefixCenter).toBeCloseTo(4);
+        expect(landing - prefixCenter).toBeCloseTo(6);
         await writer.add(0.45, 1 / 30);
         expect(stripContext.fillText.mock.calls.at(-1)[1]).toBeLessThan(landing);
 

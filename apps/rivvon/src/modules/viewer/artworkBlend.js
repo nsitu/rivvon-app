@@ -1,28 +1,32 @@
 import * as THREE from 'three';
 import { BLEND_MODES_GLSL, createBlendNode } from './blendModes.js';
 import { getBlendModeIndex, normalizeBlendStrength } from '../../../../../packages/shared-types/src/blendModes.js';
+import { ARTWORK_DEFAULTS } from '../../../../../packages/shared-types/src/scenePreset.js';
 
 export { BLEND_MODE_OPTIONS as ARTWORK_BLEND_OPTIONS, normalizeBlendMode as normalizeArtworkBlendMode } from '../../../../../packages/shared-types/src/blendModes.js';
 
 // Layer tags avoid depending on mesh names or changing the camera's layers.
 export const ARTWORK_BACKDROP_FLAG = 'rivvonArtworkBackdrop';
+export const BACKGROUND_RENDER_ORDER = -10000;
 
 /** Blend the completed depth-tested artwork with its backdrop. Inputs and
- * output are premultiplied; the blend function operates on straight sRGB.
- * Normal bypasses this compositor entirely in useRenderFilter. */
+ * output are premultiplied; blend modes operate on straight sRGB. */
 export function createArtworkBlendCompositor(ctx) {
     let rendererType = 'webgl', webGPUDeps = null;
     let artworkTarget = null, backgroundTarget = null, material = null;
     let outputEncodedAlpha = null;
     let blendMode = null, blendStrength = null;
-    let compositeScene = null, compositeCamera = null, geometry = null;
+    let captionTexture = null, captionMode = null;
+    let compositeScene = null, compositeCamera = null, compositeMesh = null, geometry = null;
     const drawingSize = new THREE.Vector2();
+    const captionBaseColor = new THREE.Color();
 
     function dispose() {
         artworkTarget?.dispose(); backgroundTarget?.dispose(); material?.dispose(); geometry?.dispose();
-        artworkTarget = backgroundTarget = material = geometry = compositeScene = compositeCamera = null;
+        artworkTarget = backgroundTarget = material = geometry = compositeScene = compositeCamera = compositeMesh = null;
         outputEncodedAlpha = null;
         blendMode = blendStrength = null;
+        captionTexture = captionMode = null;
     }
     function init(type, deps = null) { dispose(); rendererType = type; webGPUDeps = deps; }
 
@@ -53,13 +57,28 @@ export function createArtworkBlendCompositor(ctx) {
             const coordinates = uv();
             // Match the existing WebGPU filter's render-target orientation.
             const sampleUv = vec2(coordinates.x, float(1).sub(coordinates.y));
-            const source = texture(artworkTarget.texture, sampleUv), backdrop = texture(backgroundTarget.texture, sampleUv);
-            const sourceAlpha = source.a.clamp(0, 1), backdropAlpha = backdrop.a.clamp(0, 1);
-            const sourceLinear = source.rgb.div(max(sourceAlpha, float(0.00001))).clamp(0, 1);
-            const backdropLinear = backdrop.rgb.div(max(backdropAlpha, float(0.00001))).clamp(0, 1);
             // Preserve exact white through the transfer function's floating-point
             // rounding: Dodge/Burn have explicit boundary cases at 1.
             const encode = color => mix(sRGBTransferOETF(color), vec3(1), color.greaterThanEqual(vec3(1)));
+            const source = texture(artworkTarget.texture, sampleUv);
+            let backdrop = texture(backgroundTarget.texture, sampleUv);
+            if (captionTexture) {
+                // Blend captions against the visible background, including the scene base color.
+                const caption = texture(captionTexture, coordinates);
+                const backgroundAlpha = backdrop.a.clamp(0, 1);
+                const backgroundLinear = backdrop.rgb.div(max(backgroundAlpha, float(0.00001))).clamp(0, 1);
+                const baseColor = uniform(captionBaseColor);
+                const visibleBackground = encode(backgroundLinear).mul(backgroundAlpha)
+                    .add(baseColor.mul(float(1).sub(backgroundAlpha)));
+                captionMode = uniform(0);
+                const captionColor = createBlendNode(webGPUDeps.threeTSL, visibleBackground, encode(caption.rgb), captionMode, float(1));
+                const remaining = float(1).sub(caption.a);
+                backdrop = vec4(sRGBTransferEOTF(captionColor).mul(caption.a).add(backdrop.rgb.mul(remaining)),
+                    caption.a.add(backgroundAlpha.mul(remaining)));
+            }
+            const sourceAlpha = source.a.clamp(0, 1), backdropAlpha = backdrop.a.clamp(0, 1);
+            const sourceLinear = source.rgb.div(max(sourceAlpha, float(0.00001))).clamp(0, 1);
+            const backdropLinear = backdrop.rgb.div(max(backdropAlpha, float(0.00001))).clamp(0, 1);
             const sourceColor = encode(sourceLinear), base = encode(backdropLinear);
             blendMode = uniform(getBlendModeIndex(ctx.app.artworkBlendMode));
             blendStrength = uniform(normalizeBlendStrength(ctx.app.artworkBlendStrength));
@@ -88,8 +107,10 @@ export function createArtworkBlendCompositor(ctx) {
             return mat;
         }
         return new THREE.ShaderMaterial({
+            defines: captionTexture ? { BLEND_CAPTIONS: 1 } : {},
             uniforms: { tArtwork: { value: artworkTarget.texture }, tBackdrop: { value: backgroundTarget.texture },
-                uBlendMode: { value: 0 }, uBlendStrength: { value: 1 } },
+                uBlendMode: { value: 0 }, uBlendStrength: { value: 1 },
+                tCaption: { value: captionTexture }, uCaptionMode: { value: 0 }, uCaptionBaseColor: { value: captionBaseColor } },
             vertexShader: `varying vec2 vUv;
                 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
             fragmentShader: `precision highp float;
@@ -98,10 +119,21 @@ export function createArtworkBlendCompositor(ctx) {
                 uniform sampler2D tBackdrop;
                 uniform float uBlendMode;
                 uniform float uBlendStrength;
+                #ifdef BLEND_CAPTIONS
+                uniform sampler2D tCaption;
+                uniform float uCaptionMode;
+                uniform vec3 uCaptionBaseColor;
+                #endif
                 ${BLEND_MODES_GLSL}
                 void main() {
                     vec4 source = texture2D(tArtwork, vUv);
                     vec4 backdrop = texture2D(tBackdrop, vUv);
+                    #ifdef BLEND_CAPTIONS
+                    vec4 caption = texture2D(tCaption, vUv);
+                    vec3 visibleBackground = clamp(backdrop.rgb + uCaptionBaseColor * (1.0 - backdrop.a), 0.0, 1.0);
+                    vec3 captionColor = rivvonBlend(visibleBackground, caption.rgb, uCaptionMode, 1.0);
+                    backdrop = vec4(captionColor * caption.a, caption.a) + backdrop * (1.0 - caption.a);
+                    #endif
                     float sa = clamp(source.a, 0.0, 1.0);
                     float ba = clamp(backdrop.a, 0.0, 1.0);
                     vec3 s = clamp(source.rgb / max(sa, 0.00001), 0.0, 1.0);
@@ -114,28 +146,45 @@ export function createArtworkBlendCompositor(ctx) {
         });
     }
 
-    function ensureResources(target) {
+    function ensureResources(target, nextCaptionTexture) {
         const renderer = ctx.renderer.value;
         const width = target?.width || renderer.getDrawingBufferSize(drawingSize).x;
         const height = target?.height || drawingSize.y;
         if (!artworkTarget) {
             artworkTarget = createTarget(width, height, true); backgroundTarget = createTarget(width, height, false);
-            material = createMaterial();
             geometry = new THREE.PlaneGeometry(2, 2);
             compositeScene = new THREE.Scene();
-            compositeScene.add(new THREE.Mesh(geometry, material));
             compositeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
         } else {
             artworkTarget.setSize(width, height); backgroundTarget.setSize(width, height);
         }
+        if (!material || captionTexture !== nextCaptionTexture) {
+            material?.dispose();
+            captionTexture = nextCaptionTexture;
+            captionMode = null;
+            material = createMaterial();
+            if (compositeMesh) {
+                compositeMesh.material = material;
+            } else {
+                compositeMesh = new THREE.Mesh(geometry, material);
+                compositeScene.add(compositeMesh);
+            }
+        }
     }
 
-    function render(target, renderArtwork) {
-        ensureResources(target);
+    function render(target, renderArtwork, captions = null) {
+        ensureResources(target, captions?.texture ?? null);
         const mode = getBlendModeIndex(ctx.app.artworkBlendMode);
-        const strength = normalizeBlendStrength(ctx.app.artworkBlendStrength);
+        // Preserve ordinary source-over for artwork when only captions blend.
+        const strength = mode === 0 ? 0 : normalizeBlendStrength(ctx.app.artworkBlendStrength);
         if (blendMode) { blendMode.value = mode; blendStrength.value = strength; }
         else { material.uniforms.uBlendMode.value = mode; material.uniforms.uBlendStrength.value = strength; }
+        if (captions) {
+            const mode = getBlendModeIndex(captions.mode);
+            captionBaseColor.setStyle(ctx.app.backgroundBaseColor ?? ARTWORK_DEFAULTS.backgroundBaseColor, THREE.LinearSRGBColorSpace);
+            if (captionMode) captionMode.value = mode;
+            else material.uniforms.uCaptionMode.value = mode;
+        }
         const renderer = ctx.renderer.value, scene = ctx.scene.value, camera = ctx.camera.value;
         const savedTarget = renderer.getRenderTarget();
         const savedColor = renderer.getClearColor(new THREE.Color()), savedAlpha = renderer.getClearAlpha();

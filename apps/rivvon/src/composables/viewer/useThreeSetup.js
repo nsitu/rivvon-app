@@ -6,6 +6,7 @@
 
 import { ref, shallowRef, onUnmounted, inject } from "vue";
 import { VIEWER_AUDIO_KEY, renderWithAudioZoom } from "../../modules/viewer/audioReactivity.js";
+import { CAPTION_BACKDROP_KEY } from "../../modules/viewer/immersiveAudioCaptions.js";
 import { createSceneBaseColorPass } from "../../modules/viewer/sceneBaseColorPass.js";
 import { useViewerStore } from "../../stores/viewerStore";
 import { initThree as initThreeModule } from "../../modules/viewer/threeSetup";
@@ -27,6 +28,7 @@ import { useScenePreset } from './useScenePreset.js';
 export function useThreeSetup() {
   const app = useViewerStore();
   const audio = inject(VIEWER_AUDIO_KEY, null);
+  const liveCaptionBackdrop = inject(CAPTION_BACKDROP_KEY, null);
 
   // ── Shared reactive state ──────────────────────────────────────────
 
@@ -124,7 +126,8 @@ export function useThreeSetup() {
     const render = () => {
       background.updateBackground({ timeSeconds: renderLoop.getArtworkTime(), ...renderOptions });
       lighting.tick(renderOptions);
-      renderFilter.renderScene(renderOptions.target ?? null);
+      const captionBackdrop = renderOptions.blurMode === 'export' ? renderOptions.captionBackdrop : liveCaptionBackdrop?.value;
+      renderFilter.renderScene(renderOptions.target ?? null, captionBackdrop);
       if (!renderOptions.target) baseColorPass?.render(app.backgroundBaseColor);
     };
     // Synthetic video frames supply amplitude from the soundtrack at export time.

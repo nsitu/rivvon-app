@@ -3,14 +3,10 @@ import { computed, ref, shallowRef, triggerRef, watch } from 'vue';
 import { usePreferredReducedMotion, useResizeObserver } from '@vueuse/core';
 import { getActiveCaption } from '../../modules/viewer/audioCaptions.js';
 import {
-    CAPTION_FONT_WEIGHT, CAPTION_LINE_HEIGHT, CAPTION_VERTICAL_PADDING_EM, CAPTION_WORD_PADDING_EM,
-    createMeasuredAudioCaptionTrack,
+    CAPTION_FONT_WEIGHT, createMeasuredAudioCaptionTrack, getCaptionVerticalPadding, getCaptionWordPadding,
 } from '../../modules/viewer/audioCaptionTrack.js';
-import { getCaptionFontFamily } from '../../modules/viewer/captionAppearance.js';
+import { getCaptionFontFamily, getCaptionFontSize } from '../../modules/viewer/captionAppearance.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
-
-const wordPadding = `${CAPTION_WORD_PADDING_EM}em`;
-const verticalPadding = `${CAPTION_VERTICAL_PADDING_EM}em`;
 
 const props = defineProps({
     captions: { type: Array, default: null },
@@ -20,7 +16,11 @@ const props = defineProps({
 
 const viewer = useViewerStore();
 const fontFamily = computed(() => getCaptionFontFamily(viewer.captionAppearance.font));
-const fontSize = computed(() => `${viewer.captionAppearance.fontSizePercent / 100}rem`);
+const fontPixels = computed(() => getCaptionFontSize(viewer.captionAppearance.fontSizePercent));
+const fontSize = computed(() => `${fontPixels.value}px`);
+const lineHeight = computed(() => viewer.captionAppearance.lineHeight);
+const letterSpacingPixels = computed(() => viewer.captionAppearance.letterSpacing * fontPixels.value);
+const letterSpacing = computed(() => `${letterSpacingPixels.value}px`);
 const captionColor = computed(() => viewer.captionAppearance.textColor);
 const captionBackground = computed(() => viewer.captionAppearance.backgroundEnabled
     ? viewer.captionAppearance.backgroundColor : 'transparent');
@@ -28,45 +28,34 @@ const mediaTime = ref(0);
 const time = computed(() => props.media ? mediaTime.value : props.time);
 const reducedMotion = usePreferredReducedMotion();
 const viewport = ref(null);
-const metrics = shallowRef(null);
+const viewportWidth = shallowRef(0);
+const wordPadding = computed(() => `${getCaptionWordPadding(viewportWidth.value, fontPixels.value)}px`);
+const verticalPadding = computed(() => `${getCaptionVerticalPadding(fontPixels.value)}px`);
 const useTrack = computed(() => reducedMotion.value !== 'reduce' && props.captions?.length > 0);
 const activeText = computed(() => useTrack.value ? '' : getActiveCaption(props.captions, time.value));
-const canvasFont = computed(() => metrics.value && `${metrics.value.weight} ${metrics.value.em}px ${fontFamily.value}`);
+const canvasFont = computed(() => `${CAPTION_FONT_WEIGHT} ${fontSize.value} ${fontFamily.value}`);
 const captionTrack = computed(() => {
-    if (!useTrack.value || !metrics.value) return null;
-    const { width, em } = metrics.value;
+    if (!useTrack.value || !viewportWidth.value) return null;
     const context = document.createElement('canvas').getContext('2d');
+    if (!context) return null;
     context.font = canvasFont.value;
-    return createMeasuredAudioCaptionTrack(props.captions, width, em, context);
+    return createMeasuredAudioCaptionTrack(props.captions, viewportWidth.value, fontPixels.value, context, letterSpacingPixels.value);
 });
 const phrase = computed(() => captionTrack.value?.(time.value));
 
-function updateMetrics(element, width) {
-    const style = getComputedStyle(element);
-    const weight = style.fontWeight;
-    const em = parseFloat(style.fontSize);
-    if (width > 0 && (width !== metrics.value?.width || weight !== metrics.value?.weight || em !== metrics.value?.em)) {
-        metrics.value = { width, weight, em };
-    }
-}
-
 useResizeObserver(viewport, ([entry]) => {
-    updateMetrics(entry.target, entry.contentRect.width);
+    viewportWidth.value = entry.contentRect.width;
 });
 
-watch(fontSize, () => {
-    if (viewport.value && metrics.value) updateMetrics(viewport.value, metrics.value.width);
-}, { flush: 'post' });
-
-watch(canvasFont, (font, _old, onCleanup) => {
+watch(() => useTrack.value && canvasFont.value, (font, _old, onCleanup) => {
     if (!font) return;
     let active = true;
     onCleanup(() => { active = false; });
     // Recalculate cue widths once the web font is ready.
     document.fonts?.load(font).then(() => {
-        if (active) triggerRef(metrics);
+        if (active) triggerRef(viewportWidth);
     }).catch(() => {});
-});
+}, { immediate: true });
 
 watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCaptions], _old, onCleanup) => {
     if (!media || !hasCaptions) return;
@@ -109,6 +98,7 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
     text-align: center;
     white-space: pre-line;
     overflow-wrap: anywhere;
+    letter-spacing: v-bind(letterSpacing);
 }
 .caption-text {
     width: fit-content;
@@ -117,12 +107,13 @@ watch([() => props.media, () => Boolean(props.captions?.length)], ([media, hasCa
     padding: .35rem .6rem;
     font-family: v-bind(fontFamily);
     font-size: v-bind(fontSize);
+    line-height: v-bind(lineHeight);
 }
 .caption-viewport {
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    font: v-bind(CAPTION_FONT_WEIGHT) v-bind(fontSize) / v-bind(CAPTION_LINE_HEIGHT) v-bind(fontFamily);
+    font: v-bind(CAPTION_FONT_WEIGHT) v-bind(fontSize) / v-bind(lineHeight) v-bind(fontFamily);
 }
 .caption-phrase {
     display: grid;

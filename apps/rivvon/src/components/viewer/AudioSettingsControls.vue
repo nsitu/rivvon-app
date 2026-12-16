@@ -1,20 +1,29 @@
 <script setup>
 import { computed, inject, useId } from 'vue';
+import { BLEND_MODE_OPTIONS } from '../../../../../packages/shared-types/src/blendModes.js';
 import Button from 'primevue/button';
+import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AudioReactiveSettings from './AudioReactiveSettings.vue';
 import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
-import { CAPTION_FONTS, CAPTION_FONT_SIZES } from '../../modules/viewer/captionAppearance.js';
+import {
+    CAPTION_BASE_FONT_SIZE, CAPTION_FONTS, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
+    MAX_CAPTION_FONT_SIZE, MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
+    MIN_CAPTION_FONT_SIZE, MIN_CAPTION_LETTER_SPACING, MIN_CAPTION_LINE_HEIGHT,
+} from '../../modules/viewer/captionAppearance.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
 
 const viewer = useViewerStore();
 const prefix = useId();
-const fontSizeOptions = CAPTION_FONT_SIZES.map(value => ({ label: `${value}%`, value }));
 const audio = inject(VIEWER_AUDIO_KEY, null);
 const state = computed(() => audio?.state);
 const microphoneSelected = computed(() => state.value?.microphoneActive || state.value?.microphonePending);
+
+function setFontSize(size) {
+    viewer.setCaptionAppearance({ fontSizePercent: getCaptionFontSizePercent(size ?? CAPTION_BASE_FONT_SIZE) });
+}
 </script>
 
 <template>
@@ -50,14 +59,34 @@ const microphoneSelected = computed(() => state.value?.microphoneActive || state
                 </div>
                 <div class="caption-setting">
                     <label :for="`${prefix}-font-size`">Font size</label>
-                    <Select :input-id="`${prefix}-font-size`" :model-value="viewer.captionAppearance.fontSizePercent"
-                        :options="fontSizeOptions" option-label="label" option-value="value" size="small"
-                        @update:model-value="fontSizePercent => viewer.setCaptionAppearance({ fontSizePercent })" />
+                    <InputNumber :input-id="`${prefix}-font-size`" :model-value="getCaptionFontSize(viewer.captionAppearance.fontSizePercent)"
+                        :min="MIN_CAPTION_FONT_SIZE" :max="MAX_CAPTION_FONT_SIZE" :max-fraction-digits="0" suffix=" px" size="small"
+                        input-class="caption-number-input" @update:model-value="setFontSize" />
+                </div>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-line-height`">Line height</label>
+                    <InputNumber :input-id="`${prefix}-line-height`" :model-value="viewer.captionAppearance.lineHeight"
+                        :min="MIN_CAPTION_LINE_HEIGHT" :max="MAX_CAPTION_LINE_HEIGHT" :step="0.05" :max-fraction-digits="2"
+                        suffix="×" size="small" input-class="caption-number-input"
+                        @update:model-value="lineHeight => viewer.setCaptionAppearance({ lineHeight: lineHeight ?? DEFAULT_CAPTION_APPEARANCE.lineHeight })" />
+                </div>
+                <div class="caption-setting">
+                    <label :for="`${prefix}-letter-spacing`">Letter spacing</label>
+                    <InputNumber :input-id="`${prefix}-letter-spacing`" :model-value="viewer.captionAppearance.letterSpacing"
+                        :min="MIN_CAPTION_LETTER_SPACING" :max="MAX_CAPTION_LETTER_SPACING" :step="0.01" :max-fraction-digits="2"
+                        suffix=" em" size="small" input-class="caption-number-input"
+                        @update:model-value="letterSpacing => viewer.setCaptionAppearance({ letterSpacing: letterSpacing ?? DEFAULT_CAPTION_APPEARANCE.letterSpacing })" />
                 </div>
                 <div class="caption-setting">
                     <label :for="`${prefix}-immersive`">Immersive captions</label>
                     <ToggleSwitch :input-id="`${prefix}-immersive`" :model-value="viewer.captionAppearance.immersive"
                         @update:model-value="immersive => viewer.setCaptionAppearance({ immersive })" />
+                </div>
+                <div v-if="viewer.captionAppearance.immersive" class="caption-setting">
+                    <label :for="`${prefix}-scene-blend-mode`">Scene blend mode</label>
+                    <Select :input-id="`${prefix}-scene-blend-mode`" :model-value="viewer.captionAppearance.sceneBlendMode"
+                        :options="BLEND_MODE_OPTIONS" option-label="label" option-value="value" size="small"
+                        @update:model-value="sceneBlendMode => viewer.setCaptionAppearance({ sceneBlendMode })" />
                 </div>
                 <div class="caption-setting">
                     <label :for="`${prefix}-text-color`">Text colour</label>
@@ -90,4 +119,5 @@ const microphoneSelected = computed(() => state.value?.microphoneActive || state
 .caption-appearance { display: grid; gap: .65rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .caption-appearance legend { margin-block-end: .65rem; padding: 0; font-weight: 600; }
 .caption-setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8rem; }
+:deep(.caption-number-input) { inline-size: 6rem; max-inline-size: 100%; }
 </style>

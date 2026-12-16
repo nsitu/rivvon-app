@@ -2,7 +2,7 @@ import { BLEND_MODES } from '../../../../packages/shared-types/src/blendModes.js
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useViewerStore } from './viewerStore.js';
-import { DEFAULT_CAPTION_APPEARANCE } from '../modules/viewer/captionAppearance.js';
+import { DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent } from '../modules/viewer/captionAppearance.js';
 
 describe('viewer preferences', () => {
     let preferences;
@@ -24,18 +24,28 @@ describe('viewer preferences', () => {
         const store = useViewerStore();
         expect(store.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
         preferences.set('rivvon.viewer.preferences', JSON.stringify({ captionAppearance: { font: 'Poppins' } }));
-        expect(useViewerStore(createPinia()).captionAppearance).toMatchObject({ font: 'Poppins', fontSizePercent: 100 });
+        expect(useViewerStore(createPinia()).captionAppearance).toMatchObject({ font: 'Poppins', fontSizePercent: 100, lineHeight: 1.35, letterSpacing: 0 });
         store.setCaptionAppearance({ font: 'Poppins', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
-        store.setCaptionAppearance({ backgroundEnabled: false, fontSizePercent: 150, immersive: true });
-        store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1 });
+        store.setCaptionAppearance({ backgroundEnabled: false, fontSizePercent: 150, immersive: true,
+            lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen' });
+        store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1, lineHeight: 0, letterSpacing: 2, sceneBlendMode: 'invalid' });
 
         const restored = useViewerStore(createPinia());
         expect(restored.captionAppearance).toEqual({
-            font: 'Poppins', fontSizePercent: 150, immersive: true, backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
+            font: 'Poppins', fontSizePercent: 150, immersive: true, lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen',
+            backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
         });
         restored.resetToolbarSettingsToDefaults('Audio');
         expect(restored.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
         expect(useViewerStore(createPinia()).captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
+    });
+
+    it('saves caption sizes up to 512 px without changing the stored unit', () => {
+        const store = useViewerStore();
+        store.setCaptionAppearance({ fontSizePercent: getCaptionFontSizePercent(512) });
+        expect(getCaptionFontSize(useViewerStore(createPinia()).captionAppearance.fontSizePercent)).toBe(512);
+        store.setCaptionAppearance({ fontSizePercent: getCaptionFontSizePercent(513) });
+        expect(getCaptionFontSize(store.captionAppearance.fontSizePercent)).toBe(512);
     });
 
     it('resets Animation without changing other sections in memory or storage', () => {

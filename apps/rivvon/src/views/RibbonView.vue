@@ -16,6 +16,7 @@
     import { useThreeSetup } from '../composables/viewer/useThreeSetup';
     import { useViewerAudio } from '../composables/viewer/useViewerAudio.js';
     import { VIEWER_AUDIO_KEY } from '../modules/viewer/audioReactivity.js';
+    import { CAPTION_BACKDROP_KEY } from '../modules/viewer/immersiveAudioCaptions.js';
     import AudioCaptionText from '../components/viewer/AudioCaptionText.vue';
     import ImmersiveAudioCaptions from '../components/viewer/ImmersiveAudioCaptions.vue';
     import ViewerAudioControls from '../components/viewer/ViewerAudioControls.vue';
@@ -101,6 +102,7 @@
             ? track?.captions : null;
     });
     provide(VIEWER_AUDIO_KEY, viewerAudio);
+    provide(CAPTION_BACKDROP_KEY, shallowRef(null));
     const audioReturnLocation = ref('/');
     watch(() => route.fullPath, (location) => {
         if (route.name === 'home' || route.name === 'texture') audioReturnLocation.value = location;
@@ -4759,7 +4761,8 @@
         </ViewerOverlayStack>
 
         <div v-if="viewerCaptions?.length" class="viewer-captions" :class="{ 'viewer-captions--immersive': app.captionAppearance.immersive }">
-            <ImmersiveAudioCaptions v-if="app.captionAppearance.immersive" :captions="viewerCaptions" :time="viewerAudio.state.currentTime" />
+            <ImmersiveAudioCaptions v-if="app.captionAppearance.immersive" :captions="viewerCaptions"
+                :time="viewerAudio.state.currentTime" :duration="viewerAudio.state.duration" />
             <AudioCaptionText v-else :captions="viewerCaptions" :time="viewerAudio.state.currentTime" />
         </div>
 

@@ -5,6 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { getVideoLoopPeriod, getSceneClipPlaybackMode } from '../../modules/viewer/clipTiming.js';
 import { getVideoRenderFrameCount } from '../../modules/viewer/videoBitrateEstimate.js';
 import { createCanvasVideoExport } from '../../modules/viewer/canvasVideoExport.js';
+import { createExportImmersiveCaptionLayers } from '../../modules/viewer/exportAudioCaptions.js';
 import { createExportAudioEnvelope, prepareVideoExportAudio } from '../../modules/viewer/videoExportAudio.js';
 import { createVideoExportProgress } from '../../modules/viewer/videoExportProgress.js';
 import { EXPORT_LOGO_DEFAULT_CORNER, drawExportLogoOverlay, loadExportLogoAsset } from '../../modules/viewer/exportLogoOverlay';
@@ -654,6 +655,8 @@ export function useSceneExport(ctx, deps = {}) {
         const savedHeight = ctx.renderer.value.domElement.height;
         const savedAspect = ctx.camera.value.aspect;
         const savedPixelRatio = ctx.renderer.value.getPixelRatio();
+        const captionViewportEdge = Math.min(savedWidth, savedHeight) / savedPixelRatio;
+        const captionPixelScale = captionViewportEdge > 0 ? Math.min(width, height) / captionViewportEdge : 1;
         const savedCameraPos = ctx.camera.value.position.clone();
         const savedCameraQuat = ctx.camera.value.quaternion.clone();
         const savedControlsTarget = ctx.controls.value?.target?.clone() ?? null;
@@ -817,13 +820,18 @@ export function useSceneExport(ctx, deps = {}) {
                 backgroundInterpolator = await deps.createBackgroundExportInterpolation({ signal, onStatus: progress.status });
             }
 
+            const captionAppearance = ctx.app.captionAppearance;
+            const immersiveLayers = captionTrack && captionAppearance?.immersive && deps.renderScene
+                ? await createExportImmersiveCaptionLayers(captionTrack, width, height, captionAppearance, captionPixelScale)
+                : null;
             logoPass = await createExportLogoPass(ctx.renderer.value, width, height, logoOverlayEnabled, logoOverlayCorner);
             videoExport = await createCanvasVideoExport(ctx.renderer.value.domElement, {
                 width, height, fps, totalFrames: renderedFrames, measurementOnly: options.measurementOnly, format, videoCodec, encodingMethod, hardwareAcceleration, videoRange, yuvConversion, videoTransfer: options.videoTransfer, videoMatrix: options.videoMatrix,
                 quality, bitrateMode, bitrate, quantizer, crf, encoderPreset, logoOverlayEnabled, logoOverlayCorner,
                 logoOverlayRendered: Boolean(logoPass),
                 ...(soundtrack && !options.measurementOnly ? { soundtrack } : {}),
-                ...(captionTrack ? { captionTrack, captionAppearance: ctx.app.captionAppearance } : {}),
+                ...(captionTrack ? { captionTrack, captionAppearance, captionPixelScale } : {}),
+                ...(immersiveLayers ? { paintCaption: (context, time) => immersiveLayers.paint(context, time, 'foreground') } : {}),
                 renderContext: ctx.renderer.value.getContext?.(),
                 signal, onStatus: progress.status, onColourMetadata, onEncodingReady: options.onEncodingReady,
             });
@@ -898,7 +906,10 @@ export function useSceneExport(ctx, deps = {}) {
                 const backgroundFrame = await backgroundInterpolator?.prepareFrame(frameOptions);
                 if (signal?.aborted) return null;
                 // Render only after the generated pixels match this synthetic timestamp.
-                renderFrameAtTime(artworkTime, animationDelta * backgroundTimeScale, { ...frameOptions, backgroundFrame });
+                renderFrameAtTime(artworkTime, animationDelta * backgroundTimeScale, {
+                    ...frameOptions, backgroundFrame,
+                    ...(immersiveLayers ? { captionBackdrop: immersiveLayers.backdropAt(t) } : {}),
+                });
                 logoPass?.render();
 
                 await videoExport.add(t, deltaSec);

@@ -49,10 +49,11 @@ describe('pooled SDR canvas export', () => {
             yuvConversion: 'cpu',
             captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello' }], duration: 1, loop: false },
             captionAppearance: { backgroundEnabled: false, fontSizePercent: 150 },
+            captionPixelScale: 1.5,
         });
         await writer.add(0);
         expect(stripContext.fillText).toHaveBeenCalledWith('Hello', expect.any(Number), expect.any(Number));
-        expect(stripContext.font).toBe('500 11.52px system-ui, sans-serif');
+        expect(stripContext.font).toBe('500 36px system-ui, sans-serif');
         expect(stripContext.fillRect).not.toHaveBeenCalled();
         expect(context.getImageData).toHaveBeenCalledOnce();
         context.getImageData.mockImplementation(read);

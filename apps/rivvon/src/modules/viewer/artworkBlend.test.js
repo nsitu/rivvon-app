@@ -34,6 +34,39 @@ function fixture() {
 }
 
 describe('completed artwork compositing', () => {
+    it('blends captions into the backdrop independently of artwork blending', async () => {
+        const h = fixture();
+        const filter = useRenderFilter(h.ctx);
+        await filter.initRenderFilter('webgl');
+        const canvas = { width: 96, height: 64 };
+        h.ctx.app.artworkBlendMode = 'normal';
+        filter.renderScene(null, { canvas, blendMode: 'difference' });
+        expect(h.draws[0].names).toEqual(['artwork']);
+        expect(h.draws[1].names).toEqual(['backdrop', 'shadow catcher']);
+        const { material } = h.draws[2];
+        expect(material.uniforms.tCaption.value.image).toBe(canvas);
+        expect(material.uniforms.uCaptionMode.value).toBe(BLEND_MODES.indexOf('difference'));
+        expect(material.uniforms.uBlendStrength.value).toBe(0);
+
+        h.ctx.app.artworkBlendMode = 'screen';
+        filter.renderScene(null, { canvas, blendMode: 'multiply' });
+        expect(h.draws[5].material).toBe(material);
+        expect(material.uniforms.uCaptionMode.value).toBe(BLEND_MODES.indexOf('multiply'));
+        expect(material.uniforms.uBlendMode.value).toBe(BLEND_MODES.indexOf('screen'));
+        filter.disposeRenderFilter();
+    });
+
+    it('includes the caption layer in the backdrop of blended artwork', async () => {
+        const h = fixture();
+        const filter = useRenderFilter(h.ctx);
+        await filter.initRenderFilter('webgl');
+        filter.renderScene(null, { canvas: { width: 96, height: 64 } });
+        expect(h.draws[0].names).toEqual(['artwork']);
+        expect(h.draws[1].names).toEqual(['backdrop', 'shadow catcher', 'RivvonCaptionBackdrop']);
+        expect(h.scene.getObjectByName('RivvonCaptionBackdrop')).toBeUndefined();
+        filter.disposeRenderFilter();
+    });
+
     it('isolates camera-attached backdrop and shadows without changing depth-tested artwork or hidden objects', () => {
         const h = fixture(), compositor = createArtworkBlendCompositor(h.ctx); compositor.init('webgl');
         const originalTarget = h.renderer.getRenderTarget(), originalBackground = h.scene.background;

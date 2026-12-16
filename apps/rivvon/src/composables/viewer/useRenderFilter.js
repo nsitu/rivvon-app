@@ -1,5 +1,6 @@
 import { normalizeBlendMode } from '../../../../../packages/shared-types/src/blendModes.js';
 import { createArtworkBlendCompositor } from '../../modules/viewer/artworkBlend.js';
+import { createSceneCaptionBackdrop } from '../../modules/viewer/sceneCaptionBackdrop.js';
 import * as THREE from 'three';
 import {
     createGradientMapLut,
@@ -11,6 +12,7 @@ export function useRenderFilter(ctx) {
     const artworkBlend = createArtworkBlendCompositor(ctx);
     let activeRendererType = 'webgl';
     let webGPUDeps = null;
+    let captionBackdropPass = null;
     let filterScene = null;
     let filterCamera = null;
     let filterGeometry = null;
@@ -792,7 +794,31 @@ export function useRenderFilter(ctx) {
         });
     }
 
-    function renderScene(target = null) {
+    function renderScene(target = null, captionBackdrop = null) {
+        const scene = ctx.scene.value;
+        if (!captionBackdrop || !scene || !ctx.renderer.value || !ctx.camera.value) {
+            captionBackdropPass?.dispose();
+            captionBackdropPass = null;
+            renderSceneLayers(target);
+            return;
+        }
+        captionBackdropPass ??= createSceneCaptionBackdrop(activeRendererType === 'webgpu' ? webGPUDeps : null);
+        const texture = captionBackdropPass.update(captionBackdrop);
+        const mode = normalizeBlendMode(captionBackdrop.blendMode);
+        if (mode !== 'normal') {
+            renderSceneLayers(target, { texture, mode });
+            return;
+        }
+        const { mesh } = captionBackdropPass;
+        scene.add(mesh);
+        try {
+            renderSceneLayers(target);
+        } finally {
+            scene.remove(mesh);
+        }
+    }
+
+    function renderSceneLayers(target, blendedCaptions = null) {
         const renderer = ctx.renderer.value;
         if (!renderer || !ctx.scene.value || !ctx.camera.value) {
             return;
@@ -824,13 +850,13 @@ export function useRenderFilter(ctx) {
         }
 
         const filtered = shouldApplyFilter() && ensureFilterResources(target);
-        const artworkBlending = normalizeBlendMode(ctx.app.artworkBlendMode) !== 'normal';
-        if (artworkBlending) {
+        const compositeLayers = Boolean(blendedCaptions) || normalizeBlendMode(ctx.app.artworkBlendMode) !== 'normal';
+        if (compositeLayers) {
             artworkBlend.render(filtered ? filterRenderTarget : target, () => {
                 const overrides = applyCapMaskFilterOverrides(ctx.scene.value, true);
                 try { renderer.render(ctx.scene.value, ctx.camera.value); }
                 finally { restoreCapMaskFilterOverrides(overrides); }
-            });
+            }, blendedCaptions);
             if (!filtered) return;
         } else {
             artworkBlend.dispose(); // Normal keeps its original render path and memory footprint.
@@ -844,9 +870,9 @@ export function useRenderFilter(ctx) {
         filterQuad.material = filterMaterial;
         // The blend target already contains premultiplied source-over coverage.
         // Drawing the filtered result with normal blending would apply alpha twice.
-        const blending = artworkBlending ? THREE.NoBlending : THREE.NormalBlending;
+        const blending = compositeLayers ? THREE.NoBlending : THREE.NormalBlending;
         if (filterMaterial.blending !== blending) { filterMaterial.blending = blending; filterMaterial.needsUpdate = true; }
-        if (filterEncodedAlphaUniform) filterEncodedAlphaUniform.value = artworkBlending && target === null && renderer.outputColorSpace === THREE.SRGBColorSpace;
+        if (filterEncodedAlphaUniform) filterEncodedAlphaUniform.value = compositeLayers && target === null && renderer.outputColorSpace === THREE.SRGBColorSpace;
 
         if (filterMaterial?.uniforms?.uContrast) {
             filterMaterial.uniforms.uContrast.value = getContrastValue();
@@ -870,11 +896,11 @@ export function useRenderFilter(ctx) {
         // Save current clear color and alpha
         const savedClearColor = renderer.getClearColor(new THREE.Color());
         const savedClearAlpha = renderer.getClearAlpha();
-        const capMaskOverrides = artworkBlending ? [] : applyCapMaskFilterOverrides(ctx.scene.value);
+        const capMaskOverrides = compositeLayers ? [] : applyCapMaskFilterOverrides(ctx.scene.value);
 
         try {
             // Render scene to filter target with transparent clear color
-            if (!artworkBlending) {
+            if (!compositeLayers) {
                 renderer.setClearColor(0x000000, 0); // Clear to transparent black
                 renderer.setRenderTarget(filterRenderTarget);
                 renderer.clear();
@@ -891,6 +917,8 @@ export function useRenderFilter(ctx) {
     }
 
     function disposeRenderFilter() {
+        captionBackdropPass?.dispose();
+        captionBackdropPass = null;
         artworkBlend.dispose();
         filterRenderTarget?.dispose?.();
         filterRenderTarget = null;
