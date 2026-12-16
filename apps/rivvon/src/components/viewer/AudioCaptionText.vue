@@ -5,7 +5,8 @@ import { getActiveCaption } from '../../modules/viewer/audioCaptions.js';
 import {
     CAPTION_FONT_WEIGHT, createMeasuredAudioCaptionTrack, getCaptionVerticalPadding, getCaptionWordPadding,
 } from '../../modules/viewer/audioCaptionTrack.js';
-import { getCaptionFontFamily, getCaptionFontSize } from '../../modules/viewer/captionAppearance.js';
+import { getCaptionFontSize } from '../../modules/viewer/captionAppearance.js';
+import { getCaptionFontFamily, loadCaptionFont } from '../../modules/viewer/captionFonts.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
 
 const props = defineProps({
@@ -48,12 +49,12 @@ useResizeObserver(viewport, ([entry]) => {
     viewportWidth.value = entry.contentRect.width;
 });
 
-watch(() => useTrack.value && canvasFont.value, (font, _old, onCleanup) => {
-    if (!font) return;
+watch([canvasFont, () => viewer.captionAppearance.font, () => props.captions], ([font, family, captions], _old, onCleanup) => {
+    if (!captions?.length) return;
     let active = true;
     onCleanup(() => { active = false; });
     // Recalculate cue widths once the web font is ready.
-    document.fonts?.load(font).then(() => {
+    loadCaptionFont(family, font, captions).then(() => {
         if (active) triggerRef(viewportWidth);
     }).catch(() => {});
 }, { immediate: true });

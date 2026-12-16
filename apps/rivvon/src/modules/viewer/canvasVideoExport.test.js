@@ -102,20 +102,28 @@ describe('encoder selection and final reports', () => {
         const strip = { getContext: () => stripContext };
         const compositor = { getContext: () => context };
         const loadFont = vi.fn().mockResolvedValue([]);
+        const link = new EventTarget();
+        const createCanvas = vi.fn().mockReturnValueOnce(strip).mockReturnValue(compositor);
         vi.stubGlobal('document', {
-            createElement: vi.fn().mockReturnValueOnce(strip).mockReturnValue(compositor), fonts: { load: loadFont },
+            createElement: tag => tag === 'link' ? link : createCanvas(),
+            head: { append: stylesheet => {
+                expect(loadFont).not.toHaveBeenCalled();
+                stylesheet.dispatchEvent(new Event('load'));
+            } },
+            fonts: { load: loadFont },
         });
         const writer = await createCanvasVideoExport({}, {
             ...options,
             captionTrack: { cues: [{ start: 0, end: 0.5, text: 'Hello', letterTimings: [[1, 0.08], [2, 0.2], [3, 0.3], [4, 0.42]] },
                 { start: 0.5, end: 1, text: 'world', letterTimings: [[1, 0.6], [2, 0.7], [3, 0.8], [4, 0.9]] }],
                 duration: 2, loop: true },
-            captionAppearance: { font: 'Inconsolata', textColor: '#ffeeaa', backgroundEnabled: true, backgroundColor: '#112233',
+            captionAppearance: { font: 'Fira Code', textColor: '#ffeeaa', backgroundEnabled: true, backgroundColor: '#112233',
                 lineHeight: 2, letterSpacing: 0.25 },
         });
         const source = mocks.sources[0];
         expect(source.canvas).toBe(compositor);
-        expect(loadFont).toHaveBeenCalledWith('500 16px "Inconsolata", monospace');
+        expect(new URL(link.href).searchParams.get('family')).toBe('Fira Code:wght@500');
+        expect(loadFont).toHaveBeenCalledWith('500 16px "Fira Code", monospace', ' •Helowrd');
         stripContext.fillRect.mockImplementation(() => expect(stripContext.fillStyle).toBe('#112233'));
         source.add.mockImplementationOnce(() => expect(context.drawImage).toHaveBeenLastCalledWith(
             strip, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)));

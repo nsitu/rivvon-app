@@ -1,13 +1,8 @@
 import { normalizeBlendMode } from '../../../../../packages/shared-types/src/blendModes.js';
+import { isCaptionFont } from './captionFonts.js';
 
-const FONT_FAMILIES = Object.freeze({
-    System: 'system-ui, sans-serif',
-    Roboto: '"Roboto", sans-serif',
-    Poppins: '"Poppins", sans-serif',
-    Inconsolata: '"Inconsolata", monospace',
-});
+export { CAPTION_FONTS, getCaptionFontFamily } from './captionFonts.js';
 
-export const CAPTION_FONTS = Object.keys(FONT_FAMILIES);
 export const CAPTION_BASE_FONT_SIZE = 16;
 export const MIN_CAPTION_FONT_SIZE = 12;
 export const MAX_CAPTION_FONT_SIZE = 512;
@@ -42,10 +37,6 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     textColor: '#ffffff',
 });
 
-export function getCaptionFontFamily(font) {
-    return Object.hasOwn(FONT_FAMILIES, font) ? FONT_FAMILIES[font] : FONT_FAMILIES.System;
-}
-
 export function getCaptionFontSize(fontSizePercent) {
     return CAPTION_BASE_FONT_SIZE * fontSizePercent / 100;
 }
@@ -74,7 +65,7 @@ export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTIO
     const fontSizePercent = appearance?.fontSizePercent;
     const fontSize = Number.isFinite(fontSizePercent) ? getCaptionFontSize(fontSizePercent) : NaN;
     return {
-        font: CAPTION_FONTS.includes(appearance?.font) ? appearance.font : fallback.font,
+        font: isCaptionFont(appearance?.font) ? appearance.font : fallback.font,
         fontSizePercent: fontSize >= MIN_CAPTION_FONT_SIZE && fontSize <= MAX_CAPTION_FONT_SIZE
             ? fontSizePercent : fallback.fontSizePercent,
         lineHeight: normalizeRange(appearance?.lineHeight, MIN_CAPTION_LINE_HEIGHT, MAX_CAPTION_LINE_HEIGHT, fallback.lineHeight),

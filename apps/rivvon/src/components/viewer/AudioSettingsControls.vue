@@ -10,12 +10,13 @@ import AudioReactiveSettings from './AudioReactiveSettings.vue';
 import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
 import { VIEWER_AUDIO_KEY } from '../../modules/viewer/audioReactivity.js';
 import {
-    CAPTION_BASE_FONT_SIZE, CAPTION_FONTS, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
+    CAPTION_BASE_FONT_SIZE, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
     MAX_CAPTION_CHARACTER_TRANSITION_MS, MAX_CAPTION_FONT_SIZE, MAX_CAPTION_HORIZONTAL_PADDING_PERCENT,
     MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
     MIN_CAPTION_FONT_SIZE, MIN_CAPTION_LETTER_SPACING, MIN_CAPTION_LINE_HEIGHT,
     MAX_SILENCE_BULLETS_PER_SECOND, MIN_SILENCE_BULLETS_PER_SECOND,
 } from '../../modules/viewer/captionAppearance.js';
+import { CAPTION_FONTS } from '../../modules/viewer/captionFonts.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
 
 const viewer = useViewerStore();
@@ -23,6 +24,7 @@ const prefix = useId();
 const audio = inject(VIEWER_AUDIO_KEY, null);
 const state = computed(() => audio?.state);
 const microphoneSelected = computed(() => state.value?.microphoneActive || state.value?.microphonePending);
+const fontOptionHeight = 36;
 const immersiveCaptionSliders = [
     { key: 'revealXPercent', label: 'Horizontal reveal point', description: ' from the left' },
     { key: 'revealYPercent', label: 'Vertical reveal point', description: ' from the top' },
@@ -64,7 +66,10 @@ function setFontSize(size) {
                 <div class="caption-setting">
                     <label :for="`${prefix}-font`">Font</label>
                     <Select :input-id="`${prefix}-font`" :model-value="viewer.captionAppearance.font"
-                        :options="CAPTION_FONTS" size="small" @update:model-value="font => viewer.setCaptionAppearance({ font })" />
+                        :options="CAPTION_FONTS" filter filter-placeholder="Search Google Fonts" size="small"
+                        :virtual-scroller-options="{ itemSize: fontOptionHeight }"
+                        :pt="{ pcFilter: { root: { 'aria-label': 'Search Google Fonts' } }, option: { style: { height: `${fontOptionHeight}px` } } }"
+                        @update:model-value="font => viewer.setCaptionAppearance({ font })" />
                 </div>
                 <div class="caption-setting">
                     <label :for="`${prefix}-font-size`">Font size</label>

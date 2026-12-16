@@ -1,4 +1,5 @@
-import { CAPTION_BASE_FONT_SIZE, getCaptionFontFamily, getCaptionFontSize, normalizeCaptionAppearance } from './captionAppearance.js';
+import { CAPTION_BASE_FONT_SIZE, getCaptionFontSize, normalizeCaptionAppearance } from './captionAppearance.js';
+import { getCaptionFontFamily, loadCaptionFont } from './captionFonts.js';
 import { captionGraphemes, captionLines } from './audioCaptions.js';
 import { createCaptionTextSpacing } from './captionTextSpacing.js';
 import { createImmersiveCaptionLayout, paintImmersiveCaptions } from './immersiveAudioCaptions.js';
@@ -15,7 +16,7 @@ export async function createExportImmersiveCaptionLayers({ cues, duration, loop 
     const fontSize = getCaptionFontSize(appearance.fontSizePercent) * pixelScale;
     const font = captionFont(appearance, fontSize);
     const letterSpacing = fontSize * appearance.letterSpacing;
-    await document.fonts?.load(font).catch(() => {});
+    await loadCaptionFont(appearance.font, font, cues).catch(() => {});
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { colorSpace: 'srgb' });
     if (!context) throw new Error('Could not create the caption canvas.');
@@ -85,7 +86,7 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
     const letterSpacing = fontSize * appearance.letterSpacing;
     const horizontalPadding = getCaptionWordPadding(viewportWidth, fontSize);
     const verticalPadding = getCaptionVerticalPadding(fontSize, pixelScale);
-    await document.fonts?.load(font).catch(() => {});
+    await loadCaptionFont(appearance.font, font, cues).catch(() => {});
 
     // Composite the whole phrase once so its text and background fade together.
     const strip = document.createElement('canvas');

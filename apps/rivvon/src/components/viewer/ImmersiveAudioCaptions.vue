@@ -2,7 +2,8 @@
 import { computed, inject, onBeforeUnmount, ref, shallowRef, triggerRef, watch, watchEffect } from 'vue';
 import { useDevicePixelRatio, usePreferredReducedMotion, useResizeObserver } from '@vueuse/core';
 import { CAPTION_FONT_WEIGHT } from '../../modules/viewer/audioCaptionTrack.js';
-import { getCaptionFontFamily, getCaptionFontSize } from '../../modules/viewer/captionAppearance.js';
+import { getCaptionFontSize } from '../../modules/viewer/captionAppearance.js';
+import { getCaptionFontFamily, loadCaptionFont } from '../../modules/viewer/captionFonts.js';
 import { createCaptionTextSpacing } from '../../modules/viewer/captionTextSpacing.js';
 import {
     CAPTION_BACKDROP_KEY, createImmersiveCaptionLayout, IMMERSIVE_CAPTION_FADE_SECONDS, paintImmersiveCaptions,
@@ -62,10 +63,10 @@ const sample = computed(() => {
 const frame = computed(() => sample.value?.(props.time + timeAfterEnd.value, reducedMotion.value === 'reduce'));
 const backdropFrame = computed(() => frame.value?.backdrop);
 
-watch(font, (value, _old, onCleanup) => {
+watch([font, () => viewer.captionAppearance.font, () => props.captions], ([value, family, captions], _old, onCleanup) => {
     let active = true;
     onCleanup(() => { active = false; });
-    document.fonts?.load(value).then(() => {
+    loadCaptionFont(family, value, captions).then(() => {
         if (active) triggerRef(dimensions);
     }).catch(() => {});
 }, { immediate: true });
