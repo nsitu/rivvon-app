@@ -4,6 +4,7 @@ import { BLEND_MODE_OPTIONS } from '../../../../../packages/shared-types/src/ble
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
+import Slider from 'primevue/slider';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AudioReactiveSettings from './AudioReactiveSettings.vue';
 import ColorPickerPopover from '../color-picker/ColorPickerPopover.vue';
@@ -20,6 +21,12 @@ const prefix = useId();
 const audio = inject(VIEWER_AUDIO_KEY, null);
 const state = computed(() => audio?.state);
 const microphoneSelected = computed(() => state.value?.microphoneActive || state.value?.microphonePending);
+const immersiveCaptionSliders = [
+    { key: 'revealXPercent', label: 'Horizontal reveal point', description: ' from the left' },
+    { key: 'revealYPercent', label: 'Vertical reveal point', description: ' from the top' },
+    { key: 'pastOpacityPercent', label: 'Opacity before reveal', description: '' },
+    { key: 'futureOpacityPercent', label: 'Opacity after reveal', description: '' },
+];
 
 function setFontSize(size) {
     viewer.setCaptionAppearance({ fontSizePercent: getCaptionFontSizePercent(size ?? CAPTION_BASE_FONT_SIZE) });
@@ -88,6 +95,18 @@ function setFontSize(size) {
                         :options="BLEND_MODE_OPTIONS" option-label="label" option-value="value" size="small"
                         @update:model-value="sceneBlendMode => viewer.setCaptionAppearance({ sceneBlendMode })" />
                 </div>
+                <template v-if="viewer.captionAppearance.immersive">
+                    <div v-for="slider in immersiveCaptionSliders" :key="slider.key" class="tools-slider caption-slider">
+                        <label :id="`${prefix}-${slider.key}`">
+                            {{ slider.label }}
+                            <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance[slider.key] }}%</span>
+                        </label>
+                        <Slider :model-value="viewer.captionAppearance[slider.key]" :min="0" :max="100"
+                            :aria-labelledby="`${prefix}-${slider.key}`"
+                            :pt="{ handle: { 'aria-valuetext': `${viewer.captionAppearance[slider.key]}%${slider.description}` } }"
+                            @update:model-value="value => viewer.setCaptionAppearance({ [slider.key]: value })" />
+                    </div>
+                </template>
                 <div class="caption-setting">
                     <label :for="`${prefix}-text-color`">Text colour</label>
                     <ColorPickerPopover :input-id="`${prefix}-text-color`" aria-label="Choose caption text colour"
@@ -119,5 +138,6 @@ function setFontSize(size) {
 .caption-appearance { display: grid; gap: .65rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .caption-appearance legend { margin-block-end: .65rem; padding: 0; font-weight: 600; }
 .caption-setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8rem; }
+.caption-slider { padding-inline: 0; }
 :deep(.caption-number-input) { inline-size: 6rem; max-inline-size: 100%; }
 </style>

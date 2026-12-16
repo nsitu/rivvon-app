@@ -24,15 +24,21 @@ describe('viewer preferences', () => {
         const store = useViewerStore();
         expect(store.captionAppearance).toEqual(DEFAULT_CAPTION_APPEARANCE);
         preferences.set('rivvon.viewer.preferences', JSON.stringify({ captionAppearance: { font: 'Poppins' } }));
-        expect(useViewerStore(createPinia()).captionAppearance).toMatchObject({ font: 'Poppins', fontSizePercent: 100, lineHeight: 1.35, letterSpacing: 0 });
+        expect(useViewerStore(createPinia()).captionAppearance).toMatchObject({
+            font: 'Poppins', fontSizePercent: 100, lineHeight: 1.35, letterSpacing: 0, revealXPercent: 50, revealYPercent: 50,
+            pastOpacityPercent: 50, futureOpacityPercent: 25,
+        });
         store.setCaptionAppearance({ font: 'Poppins', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
         store.setCaptionAppearance({ backgroundEnabled: false, fontSizePercent: 150, immersive: true,
-            lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen' });
-        store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1, lineHeight: 0, letterSpacing: 2, sceneBlendMode: 'invalid' });
+            lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen', revealXPercent: 0, revealYPercent: 80,
+            pastOpacityPercent: 0, futureOpacityPercent: 65 });
+        store.setCaptionAppearance({ textColor: 'invalid', fontSizePercent: -1, lineHeight: 0, letterSpacing: 2,
+            sceneBlendMode: 'invalid', revealYPercent: 101, futureOpacityPercent: -1 });
 
         const restored = useViewerStore(createPinia());
         expect(restored.captionAppearance).toEqual({
             font: 'Poppins', fontSizePercent: 150, immersive: true, lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen',
+            revealXPercent: 0, revealYPercent: 80, pastOpacityPercent: 0, futureOpacityPercent: 65,
             backgroundEnabled: false, backgroundColor: '#20304080', textColor: '#ffeedd',
         });
         restored.resetToolbarSettingsToDefaults('Audio');

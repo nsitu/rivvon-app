@@ -3,8 +3,6 @@ import { captionGraphemes, getCaptionLetterTimings } from './audioCaptions.js';
 import { DEFAULT_CAPTION_APPEARANCE } from './captionAppearance.js';
 import { createCaptionTextSpacing } from './captionTextSpacing.js';
 
-const PAST_OPACITY = 0.5;
-const FUTURE_OPACITY = 0.25;
 export const CAPTION_BACKDROP_KEY = Symbol('caption-backdrop');
 const GLYPH_FADE_SECONDS = 0.45;
 const PHRASE_STAGGER_SECONDS = 0.3;
@@ -82,23 +80,56 @@ function getHighlightOpacity(glyph, time, reducedMotion) {
     return 1 - progress * progress * (3 - 2 * progress);
 }
 
-function appendGlyph(runs, glyph, x, opacity, space) {
+function appendGlyph(runs, glyph, x, opacity, join) {
     const run = runs.at(-1);
-    if (space !== null && run?.opacity === opacity) {
-        run.text += space + glyph.text;
+    if (join && run?.opacity === opacity) {
+        run.text += glyph.text;
         run.width = x + glyph.width - run.x;
     } else {
         runs.push({ x, width: glyph.width, text: glyph.text, opacity });
     }
 }
 
-export function createImmersiveCaptionLayout(captions, width, height, fontSize, measure, lineHeightRatio = DEFAULT_CAPTION_APPEARANCE.lineHeight) {
+function sameWord(first, second) {
+    return first.cycle === second.cycle && first.glyph.wordId === second.glyph.wordId;
+}
+
+function justifyLine(entries, left, right, alignEnd) {
+    if (!entries.length) return [];
+    const first = entries[0];
+    const last = entries.at(-1);
+    const advance = last.position + last.glyph.width - first.position;
+    const wordGaps = entries.slice(1).filter((entry, index) => !sameWord(entries[index], entry)).length;
+    // A single word can still fill the row by expanding its letter spacing.
+    const stretchLetters = !wordGaps && entries.length > 1;
+    const gap = Math.max(0, right - left - advance) / (wordGaps || Math.max(1, entries.length - 1));
+    const origin = entries.length === 1 && alignEnd ? right - advance : left;
+    let added = 0;
+    return entries.map((entry, index) => {
+        const continuesWord = index > 0 && sameWord(entries[index - 1], entry);
+        if (index > 0 && (!continuesWord || stretchLetters)) added += gap;
+        return { ...entry, x: origin + entry.position - first.position + added, join: continuesWord && !stretchLetters };
+    });
+}
+
+export function createImmersiveCaptionLayout(captions, width, height, fontSize, measure, {
+    lineHeight: lineHeightRatio = DEFAULT_CAPTION_APPEARANCE.lineHeight,
+    revealXPercent = DEFAULT_CAPTION_APPEARANCE.revealXPercent,
+    revealYPercent = DEFAULT_CAPTION_APPEARANCE.revealYPercent,
+    pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
+    futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
+} = {}) {
     const { glyphs, phrases, events, cycleWidth } = measureTranscript(captions, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
     const inset = Math.min(fontSize * 0.6, width / 8);
-    const rowWidth = width - 2 * inset;
-    const rowsOnEachSide = Math.ceil(height / (2 * lineHeight));
+    const rightEdge = width - inset;
+    const revealX = width * revealXPercent / 100;
+    const revealY = height * revealYPercent / 100;
+    const pastOpacity = pastOpacityPercent / 100;
+    const futureOpacity = futureOpacityPercent / 100;
+    const revealRowLeft = Math.min(inset, revealX);
+    const revealRowRight = Math.max(rightEdge, revealX);
     const checkpoints = [...new Set([
         ...events.map(event => event.time),
         ...phrases.flatMap(phrase => [phrase.start, phrase.highlightEnd, phrase.highlightEnd + IMMERSIVE_CAPTION_FADE_SECONDS]),
@@ -111,44 +142,78 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     let backdrop;
     let revealedRows;
 
+    function glyphAt(index) {
+        const cycle = Math.floor(index / glyphs.length);
+        const glyph = glyphs[index - cycle * glyphs.length];
+        return { glyph, cycle, position: glyph.x + cycle * cycleWidth };
+    }
+
+    function takeLine(firstIndex, direction, available) {
+        if (available <= 0) return [];
+        const first = glyphAt(firstIndex);
+        const entries = [first];
+        let wordStart = 0;
+        while (true) {
+            const entry = glyphAt(firstIndex + direction * entries.length);
+            const previous = entries.at(-1);
+            const continuesWord = sameWord(previous, entry);
+            const width = direction > 0 ? entry.position + entry.glyph.width - first.position
+                : first.position + first.glyph.width - entry.position;
+            if (width > available) {
+                // Carry a partial word to the next row when this one already has a complete word.
+                if (continuesWord && wordStart > 0) entries.length = wordStart;
+                break;
+            }
+            if (!continuesWord) wordStart = entries.length;
+            entries.push(entry);
+        }
+        return entries;
+    }
+
     function arrangeTranscript(cursor, time, reducedMotion) {
         backdrop = { rows: [], lineHeight };
         revealedRows = [];
-        for (let row = -rowsOnEachSide; row <= rowsOnEachSide; row++) {
-            const y = height / 2 + row * lineHeight;
-            if (y + lineHeight / 2 <= 0 || y - lineHeight / 2 >= height) continue;
-            // A fixed-width strip folds into rows around the centered reveal point.
-            const start = cursor + (row - 0.5) * rowWidth;
-            const end = start + rowWidth;
-            let cycle = Math.floor(start / cycleWidth);
-            let origin = cycle * cycleWidth;
-            const startInCycle = start - origin;
-            let index = findBoundary(glyphs, glyph => glyph.x >= startInCycle);
-            // A large glyph can reach the reveal point even when its start is offscreen.
-            const crossing = glyphs[index - 1];
-            if (crossing && crossing.width > rowWidth / 2 && crossing.x + crossing.width > startInCycle) index--;
+        const pivot = findBoundary(glyphs, glyph => glyph.x >= cursor);
+        let before = pivot - 1;
+        let after = pivot;
+        const previous = glyphAt(before);
+        const next = glyphAt(after);
+        const leftLimit = Math.max(revealRowLeft, Math.min(revealRowRight, revealX - cursor + previous.position + previous.glyph.width));
+        const rightLimit = Math.max(revealRowLeft, Math.min(revealRowRight, revealX - cursor + next.position));
+
+        // Justify each side independently to keep the reveal at its chosen position.
+        const left = takeLine(before, -1, leftLimit - revealRowLeft).reverse();
+        const right = takeLine(after, 1, revealRowRight - rightLimit);
+        before -= left.length;
+        after += right.length;
+        const above = [];
+        const below = [];
+        for (let y = revealY - lineHeight; y + lineHeight / 2 > 0; y -= lineHeight) {
+            const previousLine = takeLine(before, -1, rightEdge - inset).reverse();
+            before -= previousLine.length;
+            above.push({ y, entries: justifyLine(previousLine, inset, rightEdge, true) });
+        }
+        for (let y = revealY + lineHeight; y - lineHeight / 2 < height; y += lineHeight) {
+            const nextLine = takeLine(after, 1, rightEdge - inset);
+            after += nextLine.length;
+            below.push({ y, entries: justifyLine(nextLine, inset, rightEdge, false) });
+        }
+        const leftEntries = justifyLine(left, revealRowLeft, leftLimit, true);
+        const rightEntries = justifyLine(right, rightLimit, revealRowRight, false);
+        const lastLeft = leftEntries.at(-1);
+        const firstRight = rightEntries[0];
+        if (lastLeft && firstRight && sameWord(lastLeft, firstRight)
+            && Math.abs(lastLeft.x + lastLeft.glyph.width - firstRight.x) < 1e-6) {
+            firstRight.join = true;
+        }
+        const middle = { y: revealY, entries: [...leftEntries, ...rightEntries] };
+        for (const { y, entries } of [...above.reverse(), middle, ...below]) {
             const runs = [];
             const revealed = [];
-            let slot = 0;
-            let previousWord;
-            let previousCycle;
-            while (true) {
-                if (index === glyphs.length) {
-                    index = 0;
-                    cycle++;
-                    origin = cycle * cycleWidth;
-                }
-                const glyph = glyphs[index++];
-                const position = origin + glyph.x;
-                if (position >= end) break;
-                const x = inset + position - start;
+            for (const [slot, { glyph, x, cycle, join }] of entries.entries()) {
                 const isRevealed = cycle === 0 && time >= (reducedMotion ? glyph.phrase.start : glyph.time);
-                const space = glyph.wordId === previousWord && cycle === previousCycle ? '' : ' ';
-                appendGlyph(runs, glyph, x, cycle < 0 || isRevealed ? PAST_OPACITY : FUTURE_OPACITY, space);
-                if (isRevealed) revealed.push({ glyph, x, slot, space });
-                slot++;
-                previousWord = glyph.wordId;
-                previousCycle = cycle;
+                appendGlyph(runs, glyph, x, cycle < 0 || isRevealed ? pastOpacity : futureOpacity, join);
+                if (isRevealed) revealed.push({ glyph, x, slot, join });
             }
             backdrop.rows.push({ y, runs });
             if (revealed.length) revealedRows.push({ y, revealed });
@@ -174,10 +239,10 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         const rows = revealedRows.map(({ y, revealed }) => {
             const runs = [];
             let previousSlot = -2;
-            for (const { glyph, x, slot, space } of revealed) {
+            for (const { glyph, x, slot, join } of revealed) {
                 const opacity = getHighlightOpacity(glyph, time, reducedMotion);
                 if (opacity > 0) {
-                    appendGlyph(runs, glyph, x, opacity, slot === previousSlot + 1 ? space : null);
+                    appendGlyph(runs, glyph, x, opacity, join && slot === previousSlot + 1);
                     previousSlot = slot;
                 }
             }
@@ -210,6 +275,7 @@ function paintLayer(context, layer, font, appearance, letterSpacing, foreground)
         }
         context.fillStyle = appearance.textColor;
         for (const { text, x, opacity } of runs) {
+            if (opacity === 0) continue;
             context.globalAlpha = opacity;
             if (!foreground && appearance.backgroundEnabled) paint(text, x, y, true);
             paint(text, x, y);

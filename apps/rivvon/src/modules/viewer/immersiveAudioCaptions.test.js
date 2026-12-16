@@ -41,16 +41,58 @@ describe('immersive audio captions', () => {
         const first = sample(1);
         const second = sample(1.2);
         const highlighted = centerRow(second).runs.find(run => run.opacity === 1);
-        const past = centerRow(second, 'backdrop').runs.find(run => run.opacity === 0.5);
+        const past = centerRow(second, 'backdrop').runs.filter(run => run.opacity === 0.5).at(-1);
         const future = centerRow(second, 'backdrop').runs.find(run => run.opacity === 0.25);
         expect(highlighted).toEqual({ x: 40, width: 10, text: 'AB', opacity: 1 });
         expect(past.text).toMatch(/AB$/);
         expect(past.x + past.width).toBe(50);
-        expect(future).toMatchObject({ x: 50, text: expect.stringMatching(/^C DEF/) });
+        expect(future).toMatchObject({ x: 50, text: 'C' });
         expect(first.activeText).toBe('ABC');
         expect(second.foreground.rows.flatMap(row => row.runs)).toEqual([highlighted]);
         expect(sample(1.1)).toEqual(first);
         expect(sample(1.2)).toEqual(second);
+    });
+
+    it('justifies both edges with whole words and preserves the centered reveal', () => {
+        const words = ['Alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
+        const sample = createImmersiveCaptionLayout([
+            { start: 1, end: 2, text: words.join(' '), letterTimings: [[1, 1.2]] },
+        ], 140, 80, 10, measure);
+        const frame = sample(1);
+        for (const { y, runs } of frame.backdrop.rows) {
+            expect(runs[0].x).toBeCloseTo(6);
+            expect(runs.at(-1).x + runs.at(-1).width).toBeCloseTo(134);
+            if (y !== 40) expect(runs.every(run => words.includes(run.text))).toBe(true);
+        }
+        const [highlight] = centerRow(frame).runs;
+        expect(highlight.x + highlight.width).toBe(70);
+        expect(centerRow(frame, 'backdrop').runs).toContainEqual({ ...highlight, opacity: 0.5 });
+    });
+
+    it('places the reveal at the selected percentages and fills the rows above and below it', () => {
+        const sample = createImmersiveCaptionLayout(captions, 200, 120, 10, measure, { revealXPercent: 68, revealYPercent: 25 });
+        const frame = sample(1.2);
+        const row = frame.foreground.rows.find(row => row.y === 30);
+        const highlight = row.runs.at(-1);
+        expect(highlight.x + highlight.width).toBeCloseTo(136);
+        expect(frame.backdrop.rows[0].y).toBe(3);
+        expect(frame.backdrop.rows.at(-1).y).toBe(124.5);
+    });
+
+    it('handles reveal points at the corners without reserving space outside the viewport', () => {
+        const atTopRight = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { revealXPercent: 100, revealYPercent: 0 });
+        const top = atTopRight(1.2);
+        const topHighlight = top.foreground.rows.find(row => row.y === 0).runs.at(-1);
+        expect(topHighlight.x + topHighlight.width).toBe(100);
+        expect(top.backdrop.rows[0].y).toBe(0);
+
+        const atBottomLeft = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { revealXPercent: 0, revealYPercent: 100 });
+        const bottom = atBottomLeft(1.2);
+        const bottomRow = bottom.backdrop.rows.at(-1);
+        expect(bottomRow.y).toBe(80);
+        expect(bottomRow.runs[0]).toMatchObject({ x: 0, text: 'C' });
+        expect(bottomRow.runs.at(-1).x + bottomRow.runs.at(-1).width).toBe(94);
+        expect(bottom.foreground.rows.at(-1).y).toBe(66.5);
     });
 
     it('keeps ended phrases visible and highlights only the latest active phrase', () => {
@@ -58,10 +100,10 @@ describe('immersive audio captions', () => {
         const gap = sample(2.2);
         expect(gap.activeText).toBe('');
         expect(centerRow(sample(2.5)).runs.find(run => run.opacity === 1).text).toBe('DEF');
-        expect(centerRow(sample(2.75), 'backdrop').runs.find(run => run.opacity === 0.5).text).toMatch(/ABC DEF$/);
+        expect(centerRow(sample(2.75), 'backdrop').runs.filter(run => run.opacity === 0.5).map(run => run.text)).toEqual(['ABC', 'DEF']);
         const finished = sample(5);
         expect(finished.activeText).toBe('');
-        expect(centerRow(finished, 'backdrop').runs.map(run => run.opacity)).toEqual([0.5, 0.25]);
+        expect(new Set(centerRow(finished, 'backdrop').runs.map(run => run.opacity))).toEqual(new Set([0.5, 0.25]));
     });
 
     it('fades the completed phrase gradually in letter order between caption events', () => {
@@ -89,7 +131,7 @@ describe('immersive audio captions', () => {
         expect(sample(1.9, true)).toEqual(frame);
         const gap = sample(2, true);
         expect(centerRow(gap).runs).toEqual([]);
-        expect(centerRow(gap, 'backdrop').runs.find(run => run.opacity === 0.5).text).toMatch(/ABC$/);
+        expect(centerRow(gap, 'backdrop').runs.filter(run => run.opacity === 0.5).at(-1).text).toBe('ABC');
         expect(sample(2.5, true).activeText).toBe('DEF');
     });
 
@@ -107,6 +149,19 @@ describe('immersive audio captions', () => {
         expect(context.fillRect).toHaveBeenCalledExactlyOnceWith(40, 33.25, 10, 13.5);
         expect(context.strokeText).toHaveBeenCalled();
         expect(context.restore).toHaveBeenCalledTimes(2);
+    });
+
+    it('hides transparent past text and paints upcoming text at its own opacity', () => {
+        const sample = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { pastOpacityPercent: 0, futureOpacityPercent: 70 });
+        const frame = sample(1.2);
+        const alphas = [];
+        const context = { save: vi.fn(), restore: vi.fn(), fillText: vi.fn(() => alphas.push(context.globalAlpha)) };
+        const appearance = { backgroundEnabled: false, textColor: '#ffffff' };
+        paintImmersiveCaptions(context, frame, '500 10px sans-serif', appearance, 0, 'backdrop');
+        expect(new Set(alphas)).toEqual(new Set([0.7]));
+        alphas.length = 0;
+        paintImmersiveCaptions(context, frame, '500 10px sans-serif', appearance, 0, 'foreground');
+        expect(alphas).toEqual([1]);
     });
 
     it('keeps the dim copy stable behind the artwork while the foreground fades to transparent', () => {
@@ -158,7 +213,7 @@ describe('immersive audio captions', () => {
             expect(highlights).toEqual([]);
             paint(context, 1.25);
             paint(context, 5.25);
-            expect(highlights).toEqual(['AB', 'AB']);
+            expect(highlights).toEqual(['A', 'B', 'A', 'B']);
         } finally {
             vi.unstubAllGlobals();
         }

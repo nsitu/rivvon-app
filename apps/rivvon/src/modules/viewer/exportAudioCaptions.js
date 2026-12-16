@@ -21,7 +21,7 @@ export async function createExportImmersiveCaptionLayers({ cues, duration, loop 
     if (!context) throw new Error('Could not create the caption canvas.');
     context.font = font;
     const { measure } = createCaptionTextSpacing(context, letterSpacing);
-    const sample = createImmersiveCaptionLayout(cues, width, height, fontSize, measure, appearance.lineHeight);
+    const sample = createImmersiveCaptionLayout(cues, width, height, fontSize, measure, appearance);
     const frameAt = time => sample(loop && duration > 0 ? time % duration : time);
     let previousBackdrop;
     let surface;

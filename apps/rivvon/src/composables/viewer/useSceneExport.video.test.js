@@ -84,13 +84,17 @@ describe('scene video export timing and restoration', () => {
 
     it('renders immersive surroundings with the scene and sends only the active text to the encoder overlay', async () => {
         const { ctx, deps, exporter } = fixture(1);
+        const backdropAlphas = [];
         const backdropContext = {
             measureText: text => ({ width: text.length * 4 }), save: vi.fn(), restore: vi.fn(),
-            clearRect: vi.fn(), fillText: vi.fn(),
+            clearRect: vi.fn(), fillText() { backdropAlphas.push(this.globalAlpha); },
         };
         const canvas = { getContext: () => backdropContext };
         vi.stubGlobal('document', { createElement: () => canvas });
-        ctx.app.captionAppearance = { immersive: true, backgroundEnabled: false, sceneBlendMode: 'difference' };
+        ctx.app.captionAppearance = {
+            immersive: true, backgroundEnabled: false, sceneBlendMode: 'difference',
+            revealXPercent: 65, revealYPercent: 70, pastOpacityPercent: 35, futureOpacityPercent: 60,
+        };
         ctx.audio.state = { track: { id: 'track', playback_url: '/track.m4a', duration: 1,
             captions: [{ start: 0, end: 0.5, text: 'Hello' }] } };
         prepareVideoExportAudio.mockResolvedValueOnce({});
@@ -99,11 +103,11 @@ describe('scene video export timing and restoration', () => {
             audioTrackId: 'track', audioCaptions: true });
 
         expect(deps.renderScene.mock.calls[0][0].captionBackdrop).toEqual({ canvas, blendMode: 'difference' });
-        expect(backdropContext.fillText).toHaveBeenCalled();
+        expect(new Set(backdropAlphas)).toEqual(new Set([0.35, 0.6]));
         const { paintCaption } = createCanvasVideoExport.mock.calls[0][1];
         const foreground = { save: vi.fn(), restore: vi.fn(), fillText: vi.fn() };
         paintCaption(foreground, 0.25);
-        expect(foreground.fillText).toHaveBeenCalledExactlyOnceWith('Hello', expect.any(Number), 40);
+        expect(foreground.fillText).toHaveBeenCalledExactlyOnceWith('Hello', 45, 56);
     });
 
     it('draws the logo after the scene and before encoding each frame, then disposes the pass', async () => {
