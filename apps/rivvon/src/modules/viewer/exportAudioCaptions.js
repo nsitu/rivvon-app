@@ -96,7 +96,7 @@ export async function createExportCaptionPainter({ cues, duration, loop }, width
     const metrics = stripContext.measureText('Mg');
     const baseline = (metrics.fontBoundingBoxAscent ?? fontSize * 0.8)
         - (metrics.fontBoundingBoxDescent ?? fontSize * 0.2);
-    const sample = createMeasuredAudioCaptionTrack(cues, viewportWidth, fontSize, stripContext, letterSpacing, appearance.showSilenceBullets);
+    const sample = createMeasuredAudioCaptionTrack(cues, viewportWidth, fontSize, stripContext, letterSpacing, appearance);
     const wrapped = new Map();
 
     return (context, time) => {

@@ -40,7 +40,7 @@ const captionTrack = computed(() => {
     if (!context) return null;
     context.font = canvasFont.value;
     return createMeasuredAudioCaptionTrack(props.captions, viewportWidth.value, fontPixels.value, context,
-        letterSpacingPixels.value, viewer.captionAppearance.showSilenceBullets);
+        letterSpacingPixels.value, viewer.captionAppearance);
 });
 const phrase = computed(() => captionTrack.value?.(time.value));
 

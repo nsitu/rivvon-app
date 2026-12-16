@@ -6,6 +6,7 @@ import { createCaptionTextSpacing } from './captionTextSpacing.js';
 export const CAPTION_BACKDROP_KEY = Symbol('caption-backdrop');
 const GLYPH_FADE_SECONDS = 0.45;
 const PHRASE_STAGGER_SECONDS = 0.3;
+const REVEAL_MOTION_SECONDS = 0.09;
 export const IMMERSIVE_CAPTION_FADE_SECONDS = GLYPH_FADE_SECONDS + PHRASE_STAGGER_SECONDS;
 
 function findBoundary(items, isAfter) {
@@ -127,6 +128,51 @@ function justifyLine(entries, left, right, alignEnd, wordSpace) {
     });
 }
 
+function prepareRowMotion(beforeRows, afterRows, leftEdge, rightEdge) {
+    return beforeRows.map(({ y, entries: before }, rowIndex) => {
+        const after = afterRows[rowIndex].entries;
+        const from = new Map(before.map(entry => [entry.index, entry]));
+        const to = new Map(after.map(entry => [entry.index, entry]));
+        const leaving = before.filter(entry => !to.has(entry.index));
+        const lastLeaving = leaving.at(-1);
+        const exitEdge = lastLeaving ? lastLeaving.x + lastLeaving.width : 0;
+        const firstEntering = after.find(entry => !from.has(entry.index));
+        // A glyph that changes rows travels through both edges at the same progress.
+        const exits = leaving.map(entry => ({ entry, x: entry.x, targetX: leftEdge + entry.x - exitEdge, join: entry.join }));
+        const arrivals = after.map((entry, index) => {
+            const previous = from.get(entry.index);
+            return {
+                entry,
+                x: previous?.x ?? rightEdge + entry.x - firstEntering.x,
+                targetX: entry.x,
+                scaleX: previous?.scaleX ?? entry.scaleX,
+                join: entry.join && (previous ? previous.join : index > 0 && !from.has(after[index - 1].index)),
+            };
+        });
+        return { y, exits, arrivals };
+    });
+}
+
+function interpolateRows(rows, progress) {
+    return rows.map(({ y, exits, arrivals }) => ({
+        y,
+        entries: [...exits, ...arrivals].map(({ entry, x, targetX, scaleX = entry.scaleX, join = false }) => {
+            const nextScale = scaleX + (entry.scaleX - scaleX) * progress;
+            return { ...entry, x: x + (targetX - x) * progress, scaleX: nextScale, width: entry.glyph.width * nextScale, join };
+        }),
+    }));
+}
+
+function easeReveal(progress, followsMotion, continuesMotion) {
+    if (followsMotion && continuesMotion) return progress;
+    if (followsMotion) {
+        const remaining = 1 - progress;
+        return 1 - remaining * remaining * (2 - remaining);
+    }
+    if (continuesMotion) return progress * progress * (2 - progress);
+    return progress * progress * (3 - 2 * progress);
+}
+
 export function createImmersiveCaptionLayout(captions, width, height, fontSize, measure, {
     lineHeight: lineHeightRatio = DEFAULT_CAPTION_APPEARANCE.lineHeight,
     revealXPercent = DEFAULT_CAPTION_APPEARANCE.revealXPercent,
@@ -135,9 +181,15 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
     horizontalPaddingPercent = DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent,
-    showSilenceBullets = DEFAULT_CAPTION_APPEARANCE.showSilenceBullets,
+    showSilenceBullets,
+    includePausesWithinPhrases,
+    silenceBulletsPerSecond,
+    minimumSilencePauseSeconds,
 } = {}) {
-    const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(createCaptionRenderCues(captions, showSilenceBullets), measure);
+    const renderCues = createCaptionRenderCues(captions, {
+        showSilenceBullets, includePausesWithinPhrases, silenceBulletsPerSecond, minimumSilencePauseSeconds,
+    });
+    const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(renderCues, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
     const inset = width * horizontalPaddingPercent / 100;
@@ -160,17 +212,28 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         ...phrases.flatMap(phrase => [phrase.start, phrase.highlightEnd, phrase.highlightEnd + IMMERSIVE_CAPTION_FADE_SECONDS]),
     ])]
         .sort((a, b) => a - b);
+    const motionEvents = [];
+    if (!keepWordsTogether) {
+        for (const event of events) {
+            const previous = motionEvents.at(-1);
+            if (event.pivot === previous?.pivot) continue;
+            if (event.time === previous?.time) motionEvents[motionEvents.length - 1] = event;
+            else motionEvents.push(event);
+        }
+    }
     let previousCheckpoint;
     let previousReducedMotion;
     let previousFrame;
     let previousLayoutKey;
+    let preparedMotionIndex;
+    let preparedMotion;
     let backdrop;
     let revealedRows;
 
     function glyphAt(index) {
         const cycle = Math.floor(index / glyphs.length);
         const glyph = glyphs[index - cycle * glyphs.length];
-        return { glyph, cycle, position: glyph.x + cycle * cycleWidth };
+        return { index, glyph, cycle, position: glyph.x + cycle * cycleWidth };
     }
 
     function takeLine(firstIndex, direction, available, count) {
@@ -198,9 +261,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         return entries;
     }
 
-    function arrangeTranscript(pivot, cursor, time, reducedMotion) {
-        backdrop = { rows: [], lineHeight };
-        revealedRows = [];
+    function arrangeTranscript(pivot, cursor) {
         let before = pivot - 1;
         let after = pivot;
         const previous = glyphAt(before);
@@ -234,7 +295,18 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
             firstRight.join = true;
         }
         const middle = { y: revealY, entries: [...leftEntries, ...rightEntries] };
-        for (const { y, entries } of [...above.reverse(), middle, ...below]) {
+        return [...above.reverse(), middle, ...below];
+    }
+
+    function getCursor(pivot) {
+        const previous = glyphs[pivot - 1];
+        return previous ? previous.x + previous.width : 0;
+    }
+
+    function prepareLayers(rows, time, reducedMotion, clip) {
+        backdrop = { rows: [], lineHeight, ...(clip && { clip }) };
+        revealedRows = [];
+        for (const { y, entries } of rows) {
             const runs = [];
             const revealed = [];
             for (const [slot, entry] of entries.entries()) {
@@ -253,19 +325,37 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         const checkpoint = findBoundary(checkpoints, value => value > time);
         const fadingPhrase = phrases[findBoundary(phrases, phrase => phrase.highlightEnd > time) - 1];
         const fading = !reducedMotion && fadingPhrase && time < fadingPhrase.highlightEnd + IMMERSIVE_CAPTION_FADE_SECONDS;
-        if (!fading && checkpoint === previousCheckpoint && reducedMotion === previousReducedMotion) return previousFrame;
+        const motionIndex = reducedMotion ? motionEvents.length : findBoundary(motionEvents, event => event.time > time);
+        const motion = motionEvents[motionIndex];
+        const previousMotion = motionEvents[motionIndex - 1];
+        const motionStart = motion ? Math.max(previousMotion?.time ?? 0, motion.time - REVEAL_MOTION_SECONDS) : 0;
+        const moving = motion && time > motionStart;
+        if (!moving && !previousFrame?.backdrop.clip && !fading
+            && checkpoint === previousCheckpoint && reducedMotion === previousReducedMotion) return previousFrame;
         const phraseIndex = findBoundary(phrases, phrase => phrase.start > time) - 1;
         const latestPhrase = phrases[phraseIndex];
         const activePhrase = latestPhrase && time < latestPhrase.highlightEnd ? latestPhrase : null;
         const eventIndex = findBoundary(events, event => event.time > time) - 1;
         const layoutKey = reducedMotion ? phraseIndex : eventIndex;
-        if (layoutKey !== previousLayoutKey || reducedMotion !== previousReducedMotion) {
+        if (moving) {
+            if (motionIndex !== preparedMotionIndex) {
+                const beforePivot = previousMotion?.pivot ?? 0;
+                preparedMotion = prepareRowMotion(arrangeTranscript(beforePivot, getCursor(beforePivot)),
+                    arrangeTranscript(motion.pivot, getCursor(motion.pivot)), inset, rightEdge);
+                preparedMotionIndex = motionIndex;
+            }
+            const progress = (time - motionStart) / (motion.time - motionStart);
+            const nextMotion = motionEvents[motionIndex + 1];
+            const eased = easeReveal(progress, motionStart === previousMotion?.time,
+                nextMotion && nextMotion.time - REVEAL_MOTION_SECONDS <= motion.time);
+            prepareLayers(interpolateRows(preparedMotion, eased), time, false, { x: inset, width: rightEdge - inset, height });
+            previousLayoutKey = undefined;
+        } else if (layoutKey !== previousLayoutKey || reducedMotion !== previousReducedMotion) {
             const eventPivot = events[eventIndex]?.pivot ?? 0;
-            const previous = eventPivot > 0 ? glyphs[eventPivot - 1] : null;
             const cursor = reducedMotion && latestPhrase ? (latestPhrase.left + latestPhrase.right) / 2
-                : previous ? previous.x + previous.width : 0;
+                : getCursor(eventPivot);
             const pivot = reducedMotion || keepWordsTogether ? findBoundary(glyphs, glyph => glyph.x >= cursor) : eventPivot;
-            arrangeTranscript(pivot, cursor, time, reducedMotion);
+            prepareLayers(arrangeTranscript(pivot, cursor), time, reducedMotion);
             previousLayoutKey = layoutKey;
         }
         const rows = revealedRows.map(({ y, revealed }) => {
@@ -281,7 +371,11 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
             }
             return { y, runs };
         });
-        previousFrame = { backdrop, foreground: { rows, lineHeight }, activeText: activePhrase?.text ?? '' };
+        previousFrame = {
+            backdrop,
+            foreground: { rows, lineHeight, ...(backdrop.clip && { clip: backdrop.clip }) },
+            activeText: activePhrase?.text ?? '',
+        };
         previousCheckpoint = checkpoint;
         previousReducedMotion = reducedMotion;
         return previousFrame;
@@ -291,6 +385,12 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
 function paintLayer(context, layer, font, appearance, letterSpacing, foreground) {
     if (!layer) return;
     context.save();
+    if (layer.clip) {
+        const { x, width, height } = layer.clip;
+        context.beginPath();
+        context.rect(x, 0, width, height);
+        context.clip();
+    }
     context.font = font;
     const { paint } = createCaptionTextSpacing(context, letterSpacing);
     context.textAlign = 'left';

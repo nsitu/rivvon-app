@@ -13,6 +13,7 @@ import {
     CAPTION_BASE_FONT_SIZE, CAPTION_FONTS, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
     MAX_CAPTION_FONT_SIZE, MAX_CAPTION_HORIZONTAL_PADDING_PERCENT, MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
     MIN_CAPTION_FONT_SIZE, MIN_CAPTION_LETTER_SPACING, MIN_CAPTION_LINE_HEIGHT,
+    MAX_SILENCE_BULLETS_PER_SECOND, MIN_SILENCE_BULLETS_PER_SECOND,
 } from '../../modules/viewer/captionAppearance.js';
 import { useViewerStore } from '../../stores/viewerStore.js';
 
@@ -88,6 +89,25 @@ function setFontSize(size) {
                     <label :for="`${prefix}-silence-bullets`">Show bullets during silence</label>
                     <ToggleSwitch :input-id="`${prefix}-silence-bullets`" :model-value="viewer.captionAppearance.showSilenceBullets"
                         @update:model-value="showSilenceBullets => viewer.setCaptionAppearance({ showSilenceBullets })" />
+                </div>
+                <div v-if="viewer.captionAppearance.showSilenceBullets" class="caption-setting">
+                    <label :for="`${prefix}-pauses-within-phrases`">Include pauses within phrases</label>
+                    <ToggleSwitch :input-id="`${prefix}-pauses-within-phrases`" :model-value="viewer.captionAppearance.includePausesWithinPhrases"
+                        @update:model-value="includePausesWithinPhrases => viewer.setCaptionAppearance({ includePausesWithinPhrases })" />
+                </div>
+                <div v-if="viewer.captionAppearance.showSilenceBullets" class="caption-setting">
+                    <label :for="`${prefix}-minimum-pause-duration`">Minimum pause duration</label>
+                    <InputNumber :input-id="`${prefix}-minimum-pause-duration`"
+                        :model-value="viewer.captionAppearance.minimumSilencePauseSeconds" :min="0" :step="0.05"
+                        :max-fraction-digits="3" suffix=" s" size="small" input-class="caption-number-input"
+                        @update:model-value="value => viewer.setCaptionAppearance({ minimumSilencePauseSeconds: value ?? DEFAULT_CAPTION_APPEARANCE.minimumSilencePauseSeconds })" />
+                </div>
+                <div v-if="viewer.captionAppearance.showSilenceBullets" class="caption-setting">
+                    <label :for="`${prefix}-bullets-per-second`">Bullets per second</label>
+                    <InputNumber :input-id="`${prefix}-bullets-per-second`" :model-value="viewer.captionAppearance.silenceBulletsPerSecond"
+                        :min="MIN_SILENCE_BULLETS_PER_SECOND" :max="MAX_SILENCE_BULLETS_PER_SECOND" :max-fraction-digits="0"
+                        size="small" input-class="caption-number-input"
+                        @update:model-value="value => viewer.setCaptionAppearance({ silenceBulletsPerSecond: value ?? DEFAULT_CAPTION_APPEARANCE.silenceBulletsPerSecond })" />
                 </div>
                 <div class="caption-setting">
                     <label :for="`${prefix}-immersive`">Immersive captions</label>

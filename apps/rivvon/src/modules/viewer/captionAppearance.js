@@ -15,6 +15,8 @@ export const MAX_CAPTION_LINE_HEIGHT = 3;
 export const MIN_CAPTION_LETTER_SPACING = -0.1;
 export const MAX_CAPTION_LETTER_SPACING = 0.5;
 export const MAX_CAPTION_HORIZONTAL_PADDING_PERCENT = 49;
+export const MIN_SILENCE_BULLETS_PER_SECOND = 1;
+export const MAX_SILENCE_BULLETS_PER_SECOND = 30;
 export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     font: 'System',
     fontSizePercent: 100,
@@ -22,6 +24,9 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     letterSpacing: 0,
     immersive: false,
     showSilenceBullets: true,
+    includePausesWithinPhrases: false,
+    silenceBulletsPerSecond: 4,
+    minimumSilencePauseSeconds: 0,
     keepWordsTogether: false,
     horizontalPaddingPercent: 0,
     revealXPercent: 50,
@@ -29,7 +34,7 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     pastOpacityPercent: 50,
     futureOpacityPercent: 25,
     sceneBlendMode: 'normal',
-    backgroundEnabled: true,
+    backgroundEnabled: false,
     backgroundColor: '#111111',
     textColor: '#ffffff',
 });
@@ -57,6 +62,11 @@ function normalizeRange(value, min, max, fallback) {
     return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
 }
 
+export function normalizeSilenceBulletsPerSecond(value, fallback = DEFAULT_CAPTION_APPEARANCE.silenceBulletsPerSecond) {
+    return Number.isInteger(value) && value >= MIN_SILENCE_BULLETS_PER_SECOND && value <= MAX_SILENCE_BULLETS_PER_SECOND
+        ? value : fallback;
+}
+
 export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTION_APPEARANCE) {
     const fontSizePercent = appearance?.fontSizePercent;
     const fontSize = Number.isFinite(fontSizePercent) ? getCaptionFontSize(fontSizePercent) : NaN;
@@ -68,6 +78,10 @@ export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTIO
         letterSpacing: normalizeRange(appearance?.letterSpacing, MIN_CAPTION_LETTER_SPACING, MAX_CAPTION_LETTER_SPACING, fallback.letterSpacing),
         immersive: typeof appearance?.immersive === 'boolean' ? appearance.immersive : fallback.immersive,
         showSilenceBullets: typeof appearance?.showSilenceBullets === 'boolean' ? appearance.showSilenceBullets : fallback.showSilenceBullets,
+        includePausesWithinPhrases: typeof appearance?.includePausesWithinPhrases === 'boolean'
+            ? appearance.includePausesWithinPhrases : fallback.includePausesWithinPhrases,
+        silenceBulletsPerSecond: normalizeSilenceBulletsPerSecond(appearance?.silenceBulletsPerSecond, fallback.silenceBulletsPerSecond),
+        minimumSilencePauseSeconds: normalizeRange(appearance?.minimumSilencePauseSeconds, 0, Infinity, fallback.minimumSilencePauseSeconds),
         keepWordsTogether: typeof appearance?.keepWordsTogether === 'boolean' ? appearance.keepWordsTogether : fallback.keepWordsTogether,
         horizontalPaddingPercent: normalizeRange(appearance?.horizontalPaddingPercent, 0,
             MAX_CAPTION_HORIZONTAL_PADDING_PERCENT, fallback.horizontalPaddingPercent),

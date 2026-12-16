@@ -64,6 +64,39 @@ describe('immersive audio captions', () => {
         expect(sample(1.2)).toEqual(second);
     });
 
+    it('tweens a character into the reveal and hands the same glyph from one row to the row above', () => {
+        const cues = [{ start: 1, end: 2, text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', letterTimings: [[1, 1.2], [2, 1.6]] }];
+        const sample = createImmersiveCaptionLayout(cues, 60, 80, 10, measure, { horizontalPaddingPercent: 10 });
+        const midway = sample(1.155);
+        const clip = { x: 6, width: 48, height: 80 };
+        expect(midway.foreground.clip).toBe(midway.backdrop.clip);
+        expect(midway.backdrop.clip).toEqual(clip);
+
+        const middle = centerRow(midway, 'backdrop');
+        const above = midway.backdrop.rows.find(row => row.y === 26.5);
+        const leaving = middle.runs.find(run => run.text === 'X');
+        const arriving = above.runs.find(run => run.text === 'X');
+        expect(leaving.x).toBeCloseTo(3.5);
+        expect(arriving.x).toBeCloseTo(51.5);
+        const incoming = middle.runs.find(run => run.text === 'B');
+        expect(incoming.x).toBeCloseTo(27.5);
+        expect(incoming.opacity).toBe(0.25);
+        const highlight = centerRow(midway).runs.at(-1);
+        expect(highlight.text).toBe('A');
+        expect(middle.runs).toContainEqual({ ...highlight, opacity: 0.5 });
+
+        const landed = centerRow(sample(1.2)).runs.at(-1);
+        expect(landed.text.endsWith('B')).toBe(true);
+        expect(landed.x + landed.width).toBeCloseTo(30);
+        expect(sample(1.155)).toEqual(midway);
+        expect(sample(1.155, true).backdrop.clip).toBeUndefined();
+
+        const context = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(), fillText: vi.fn() };
+        paintImmersiveCaptions(context, midway, '500 10px sans-serif', { textColor: '#ffffff' });
+        expect(context.rect.mock.calls).toEqual([[6, 0, 48, 80], [6, 0, 48, 80]]);
+        expect(context.clip).toHaveBeenCalledTimes(2);
+    });
+
     it('justifies both edges with optional whole-word wrapping and preserves the centered reveal', () => {
         const words = ['Alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
         const captions = [
@@ -254,6 +287,22 @@ describe('immersive audio captions', () => {
         expect(highlights(2.35)).toHaveLength(3);
         expect(sample(2.35).activeText).toBe('');
         expect(sample(2.5).activeText).toBe('DEF');
+
+        const slower = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { silenceBulletsPerSecond: 2 });
+        const hasBullet = time => slower(time).foreground.rows.some(row => row.runs.some(run => run.text === '•'));
+        expect(hasBullet(2.09)).toBe(false);
+        expect(hasBullet(2.1)).toBe(true);
+
+        const delayed = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { minimumSilencePauseSeconds: 0.7 });
+        const foregroundHasBullet = time => delayed(time).foreground.rows.some(row => row.runs.some(run => run.text === '•'));
+        expect(foregroundHasBullet(2.29)).toBe(false);
+        expect(foregroundHasBullet(2.31)).toBe(true);
+
+        const singlePhrase = [captions[0], { ...captions[1], phraseStart: false }];
+        const atPause = options => createImmersiveCaptionLayout(singlePhrase, 100, 80, 10, measure, options)(2.1);
+        const bullets = frame => frame.foreground.rows.flatMap(row => row.runs).filter(run => run.text === '•');
+        expect(bullets(atPause())).toHaveLength(0);
+        expect(bullets(atPause({ includePausesWithinPhrases: true }))).toHaveLength(2);
     });
 
     it('paints the surround at the start of a looping video and highlights the same phrase after a loop', async () => {
@@ -268,7 +317,8 @@ describe('immersive audio captions', () => {
                 100, 80, { immersive: true, backgroundEnabled: false, fontSizePercent: 125, lineHeight: 2, letterSpacing: 0.1 }, 8, 1.5);
             const highlights = [];
             const context = {
-                letterSpacing: '0px', save: vi.fn(), restore: vi.fn(), fillText(text) {
+                letterSpacing: '0px', save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(),
+                translate: vi.fn(), scale: vi.fn(), fillText(text) {
                     if (this.globalAlpha === 1) highlights.push(text);
                 },
             };
@@ -280,9 +330,13 @@ describe('immersive audio captions', () => {
             expect(context.letterSpacing).toBe('3px');
             expect([...new Set(draw.mock.calls.map(([, , y]) => y))]).toEqual([-20, 40, 100]);
             expect(highlights).toEqual([]);
+            paint(context, 1.155);
+            paint(context, 5.155);
+            expect(context.clip).toHaveBeenCalledTimes(4);
+            expect(highlights).toEqual(['A', 'A']);
             paint(context, 1.25);
             paint(context, 5.25);
-            expect(highlights).toEqual(['AB', 'AB']);
+            expect(highlights).toEqual(['A', 'A', 'AB', 'AB']);
         } finally {
             vi.unstubAllGlobals();
         }

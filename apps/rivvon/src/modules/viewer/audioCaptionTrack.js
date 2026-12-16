@@ -1,12 +1,11 @@
 import { captionLines, getCaptionLetterTimings } from './audioCaptions.js';
-import { DEFAULT_CAPTION_APPEARANCE } from './captionAppearance.js';
+import { DEFAULT_CAPTION_APPEARANCE, normalizeSilenceBulletsPerSecond } from './captionAppearance.js';
 import { createCaptionTextSpacing } from './captionTextSpacing.js';
 
 const ARRIVAL_FRACTION = 0.56;
 const MAX_NUDGE_SECONDS = 0.15;
 const HOLD_SECONDS = 0.45;
 const FADE_SECONDS = 0.45;
-const SILENCE_BULLET_INTERVAL = 0.25;
 const TIME_EPSILON = 1e-7;
 
 export const CAPTION_FONT_WEIGHT = 500;
@@ -26,9 +25,16 @@ export function startsCaptionPhrase(cue, previousStart, phraseEnd) {
         || (cue.start !== previousStart && (cue.phraseStart || cue.start >= phraseEnd + HOLD_SECONDS + FADE_SECONDS));
 }
 
-export function createCaptionRenderCues(captions, showSilenceBullets = DEFAULT_CAPTION_APPEARANCE.showSilenceBullets) {
+export function createCaptionRenderCues(captions, {
+    showSilenceBullets = DEFAULT_CAPTION_APPEARANCE.showSilenceBullets,
+    includePausesWithinPhrases = DEFAULT_CAPTION_APPEARANCE.includePausesWithinPhrases,
+    silenceBulletsPerSecond,
+    minimumSilencePauseSeconds = DEFAULT_CAPTION_APPEARANCE.minimumSilencePauseSeconds,
+} = {}) {
     if (!showSilenceBullets) return captions;
 
+    const bulletInterval = 1 / normalizeSilenceBulletsPerSecond(silenceBulletsPerSecond);
+    const firstBulletDelay = Math.max(bulletInterval, minimumSilencePauseSeconds);
     const renderCues = [];
     let phraseEnd;
     let coveredUntil = -Infinity;
@@ -36,15 +42,16 @@ export function createCaptionRenderCues(captions, showSilenceBullets = DEFAULT_C
 
     function appendBullets(from, to, phraseStart = false) {
         if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
-        let step = 1;
-        for (; from + step * SILENCE_BULLET_INTERVAL < to - TIME_EPSILON; step++) {
-            const start = from + step * SILENCE_BULLET_INTERVAL;
+        const first = from + firstBulletDelay;
+        let step = 0;
+        for (; first + step * bulletInterval < to - TIME_EPSILON; step++) {
+            const start = first + step * bulletInterval;
             renderCues.push({
-                start, end: Math.min(to, start + SILENCE_BULLET_INTERVAL), text: '•', silenceBullet: true,
-                ...(step === 1 && phraseStart && { phraseStart: true }),
+                start, end: Math.min(to, start + bulletInterval), text: '•', silenceBullet: true,
+                ...(step === 0 && phraseStart && { phraseStart: true }),
             });
         }
-        return step > 1;
+        return step > 0;
     }
 
     for (const [index, cue] of captions.entries()) {
@@ -74,15 +81,16 @@ export function createCaptionRenderCues(captions, showSilenceBullets = DEFAULT_C
             while (timingIndex < timings.length && timings[timingIndex][0] <= word.index) {
                 time = timings[timingIndex++][1];
             }
-            if (lastWordTime === undefined && cue.start >= coveredUntil && time <= (nextStart ?? Infinity)) {
+            if (lastWordTime === undefined && (phraseStart || includePausesWithinPhrases)
+                && cue.start >= coveredUntil && time <= (nextStart ?? Infinity)) {
                 afterInsertedPause = appendBullets(previousWordEnd, time, phraseStart);
                 if (afterInsertedPause) {
                     chunkStart = time;
                     chunkTimingIndex = timingIndex;
                 }
-            } else if (lastWordTime !== undefined && time <= (nextStart ?? Infinity)) {
+            } else if (includePausesWithinPhrases && lastWordTime !== undefined && time <= (nextStart ?? Infinity)) {
                 const silenceStart = Math.max(lastWordTime, coveredUntil);
-                if (silenceStart + SILENCE_BULLET_INTERVAL < time - TIME_EPSILON) {
+                if (silenceStart + firstBulletDelay < time - TIME_EPSILON) {
                     appendChunk(word.index, wordTimingIndex);
                     appendBullets(silenceStart, time);
                     chunkOffset = word.index;
@@ -105,17 +113,17 @@ export function createCaptionRenderCues(captions, showSilenceBullets = DEFAULT_C
     return renderCues;
 }
 
-export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context, letterSpacing = 0, showSilenceBullets) {
+export function createMeasuredAudioCaptionTrack(captions, viewportWidth, fontSize, context, letterSpacing = 0, appearance) {
     const padding = getCaptionWordPadding(viewportWidth, fontSize);
     const { measure } = createCaptionTextSpacing(context, letterSpacing);
     return createAudioCaptionTrack(captions, viewportWidth, text => {
         const textWidth = Math.max(...captionLines(text).map(measure));
         return Math.ceil(textWidth + 2 * padding);
-    }, padding, showSilenceBullets);
+    }, padding, appearance);
 }
 
-export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0, showSilenceBullets) {
-    const renderCues = createCaptionRenderCues(captions, showSilenceBullets);
+export function createAudioCaptionTrack(captions, viewportWidth, measure, edgePadding = 0, appearance) {
+    const renderCues = createCaptionRenderCues(captions, appearance);
     const inset = Math.min(edgePadding, viewportWidth / 4);
     const maxCueWidth = viewportWidth - 2 * inset;
     const anchor = viewportWidth * ARRIVAL_FRACTION;

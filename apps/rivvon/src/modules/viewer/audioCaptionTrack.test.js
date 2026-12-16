@@ -84,7 +84,7 @@ describe('anchored audio captions', () => {
             { start: 1, end: 1.2, text: 'One' },
             { start: 1.2, end: 2, text: 'Two' },
             { start: 3.5, end: 4, text: 'Restart' },
-        ], 300, () => 40, 0, false);
+        ], 300, () => 40, 0, { showSilenceBullets: false });
 
         const settled = track(2);
         expect(track(2.4)).toEqual(settled);
@@ -105,7 +105,7 @@ describe('anchored audio captions', () => {
             { start: 2.5, end: 3, text: 'Again', phraseStart: true },
         ];
         const vtt = formatAudioCaptions(captions);
-        const track = createAudioCaptionTrack(captions, 300, text => text.length * 8);
+        const track = createAudioCaptionTrack(captions, 300, text => text.length * 8, 0, { includePausesWithinPhrases: true });
         const textAt = time => track(time).cues.map(cue => cue.text);
 
         expect(textAt(1.374)).toEqual(['Hi']);
@@ -118,7 +118,51 @@ describe('anchored audio captions', () => {
         expect(textAt(2.5)).toEqual(['Again']);
         expect(formatAudioCaptions(captions)).toBe(vtt);
         expect(vtt).not.toContain('•');
-        expect(createCaptionRenderCues(captions, false)).toBe(captions);
+        expect(createCaptionRenderCues(captions, { showSilenceBullets: false })).toBe(captions);
+
+        const fasterTrack = createAudioCaptionTrack(captions, 300, text => text.length * 8, 0, {
+            includePausesWithinPhrases: true, silenceBulletsPerSecond: 8,
+        });
+        expect(fasterTrack(1.249).cues.map(cue => cue.text)).toEqual(['Hi']);
+        expect(fasterTrack(1.25).cues.map(cue => cue.text)).toEqual(['Hi', '•']);
+        expect(fasterTrack(1.375).cues.map(cue => cue.text)).toEqual(['Hi', '•', '•']);
+    });
+
+    it('waits for the minimum pause before revealing bullets and keeps the configured cadence', () => {
+        const captions = [
+            { start: 1, end: 2, text: 'Hi all', letterTimings: [[1, 1.125], [3, 1.75], [4, 1.875]] },
+            { start: 3, end: 4, text: 'Again', phraseStart: true },
+        ];
+        const appearance = { includePausesWithinPhrases: true, minimumSilencePauseSeconds: 0.625 };
+        const track = createAudioCaptionTrack(captions, 300, text => text.length * 8, 0, appearance);
+        const countBullets = time => track(time).cues.filter(cue => cue.silenceBullet).length;
+
+        expect(countBullets(1.749)).toBe(0);
+        expect(countBullets(1.75)).toBe(0);
+        expect(countBullets(2.499)).toBe(0);
+        expect(countBullets(2.5)).toBe(1);
+        expect(countBullets(2.749)).toBe(1);
+        expect(countBullets(2.75)).toBe(2);
+        expect(countBullets(3)).toBe(0);
+
+        const cues = createCaptionRenderCues(captions, { ...appearance, minimumSilencePauseSeconds: 0.5 });
+        expect(cues.find(cue => cue.silenceBullet)?.start).toBe(1.625);
+    });
+
+    it('defaults to bullets at phrase breaks, including those inferred from cue gaps', () => {
+        const captions = [
+            { start: 1, end: 2, text: 'Hi all', letterTimings: [[1, 1.125], [3, 1.75], [4, 1.875]] },
+            { start: 2.5, end: 3, text: 'Again' },
+            { start: 4, end: 4.5, text: 'New phrase' },
+            { start: 5, end: 5.5, text: 'Marked phrase', phraseStart: true },
+        ];
+        const bulletsAt = options => createCaptionRenderCues(captions, options)
+            .filter(cue => cue.silenceBullet).map(cue => cue.start);
+
+        expect(bulletsAt()).toEqual([3.25, 3.5, 3.75, 4.75]);
+        expect(bulletsAt({ includePausesWithinPhrases: true }))
+            .toEqual([1.375, 1.625, 2.125, 2.375, 3.25, 3.5, 3.75, 4.75]);
+        expect(bulletsAt({ showSilenceBullets: false, includePausesWithinPhrases: true })).toEqual([]);
     });
 
     it('leaves overlapping cues and gaps of a quarter second or less as speech only', () => {
