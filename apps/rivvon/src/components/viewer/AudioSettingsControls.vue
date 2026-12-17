@@ -121,6 +121,11 @@ function setFontSize(size) {
                         @update:model-value="immersive => viewer.setCaptionAppearance({ immersive })" />
                 </div>
                 <div v-if="viewer.captionAppearance.immersive" class="caption-setting">
+                    <label :for="`${prefix}-continuous-flow`">Continuous flow</label>
+                    <ToggleSwitch :input-id="`${prefix}-continuous-flow`" :model-value="viewer.captionAppearance.continuousFlow"
+                        @update:model-value="continuousFlow => viewer.setCaptionAppearance({ continuousFlow })" />
+                </div>
+                <div v-if="viewer.captionAppearance.immersive && !viewer.captionAppearance.continuousFlow" class="caption-setting">
                     <label :for="`${prefix}-keep-words-together`">Keep words together</label>
                     <ToggleSwitch :input-id="`${prefix}-keep-words-together`"
                         :model-value="viewer.captionAppearance.keepWordsTogether"
@@ -141,7 +146,7 @@ function setFontSize(size) {
                         @update:model-value="sceneBlendMode => viewer.setCaptionAppearance({ sceneBlendMode })" />
                 </div>
                 <template v-if="viewer.captionAppearance.immersive">
-                    <div v-if="!viewer.captionAppearance.keepWordsTogether" class="tools-slider caption-slider">
+                    <div v-if="!viewer.captionAppearance.continuousFlow && !viewer.captionAppearance.keepWordsTogether" class="tools-slider caption-slider">
                         <label :id="`${prefix}-character-transition`">
                             Character transition duration
                             <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance.characterTransitionMs }} ms</span>

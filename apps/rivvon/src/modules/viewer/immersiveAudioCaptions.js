@@ -6,6 +6,7 @@ import { createCaptionTextSpacing } from './captionTextSpacing.js';
 export const CAPTION_BACKDROP_KEY = Symbol('caption-backdrop');
 const GLYPH_FADE_SECONDS = 0.45;
 const PHRASE_STAGGER_SECONDS = 0.3;
+const FLOW_SMOOTHING_SECONDS = 0.9;
 export const IMMERSIVE_CAPTION_FADE_SECONDS = GLYPH_FADE_SECONDS + PHRASE_STAGGER_SECONDS;
 
 function findBoundary(items, isAfter) {
@@ -178,6 +179,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     revealYPercent = DEFAULT_CAPTION_APPEARANCE.revealYPercent,
     pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
+    continuousFlow = DEFAULT_CAPTION_APPEARANCE.continuousFlow,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
     characterTransitionMs = DEFAULT_CAPTION_APPEARANCE.characterTransitionMs,
     horizontalPaddingPercent = DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent,
@@ -214,7 +216,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     ])]
         .sort((a, b) => a - b);
     const motionEvents = [];
-    if (!keepWordsTogether && transitionSeconds > 0) {
+    if (continuousFlow || !keepWordsTogether && transitionSeconds > 0) {
         for (const event of events) {
             const previous = motionEvents.at(-1);
             if (event.pivot === previous?.pivot) continue;
@@ -304,6 +306,51 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         return previous ? previous.x + previous.width : 0;
     }
 
+    function getFlowCursor(time) {
+        const halfWindow = FLOW_SMOOTHING_SECONDS / 2;
+        const first = findBoundary(motionEvents, event => event.time + halfWindow > time);
+        let previousTarget = getCursor(motionEvents[first - 1]?.pivot ?? 0);
+        let cursor = previousTarget;
+        // Spread each forward advance across an overlapping window with smooth speed and acceleration.
+        for (let index = first; index < motionEvents.length; index++) {
+            const event = motionEvents[index];
+            const progress = Math.min(1, (time - (event.time - halfWindow)) / FLOW_SMOOTHING_SECONDS);
+            if (progress <= 0) break;
+            const target = getCursor(event.pivot);
+            const eased = progress ** 3 * (10 + progress * (-15 + 6 * progress));
+            cursor += (target - previousTarget) * eased;
+            previousTarget = target;
+        }
+        return cursor;
+    }
+
+    function arrangeFlow(cursor) {
+        const rowWidth = rightEdge - inset;
+        const firstRow = Math.floor((-revealY - lineHeight / 2) / lineHeight) + 1;
+        const lastRow = Math.ceil((height - revealY + lineHeight / 2) / lineHeight) - 1;
+        const rows = [];
+        for (let row = firstRow; row <= lastRow; row++) {
+            const origin = cursor + row * rowWidth + inset - revealX;
+            // Draw a margin beyond the clip so glyphs can enter and leave without popping in.
+            const start = origin - fontSize;
+            const end = origin + rowWidth + fontSize;
+            const cycle = Math.floor(start / cycleWidth);
+            const offset = start - cycle * cycleWidth;
+            const first = findBoundary(glyphs, glyph => glyph.x + glyph.width > offset);
+            const entries = [];
+            for (let index = cycle * glyphs.length + first; ; index++) {
+                const entry = glyphAt(index);
+                if (entry.position >= end) break;
+                entries.push({
+                    ...entry, x: inset + entry.position - origin, width: entry.glyph.width, scaleX: 1,
+                    join: entries.length > 0 && sameWord(entries.at(-1), entry),
+                });
+            }
+            rows.push({ y: revealY + row * lineHeight, entries });
+        }
+        return rows;
+    }
+
     function prepareLayers(rows, time, reducedMotion, clip) {
         backdrop = { rows: [], lineHeight, ...(clip && { clip }) };
         revealedRows = [];
@@ -326,19 +373,27 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
         const checkpoint = findBoundary(checkpoints, value => value > time);
         const fadingPhrase = phrases[findBoundary(phrases, phrase => phrase.highlightEnd > time) - 1];
         const fading = !reducedMotion && fadingPhrase && time < fadingPhrase.highlightEnd + IMMERSIVE_CAPTION_FADE_SECONDS;
-        const motionIndex = reducedMotion ? motionEvents.length : findBoundary(motionEvents, event => event.time > time);
+        const flowing = continuousFlow && !reducedMotion;
+        const flowCursor = flowing ? getFlowCursor(time) : undefined;
+        const motionIndex = reducedMotion || flowing ? motionEvents.length : findBoundary(motionEvents, event => event.time > time);
         const motion = motionEvents[motionIndex];
         const previousMotion = motionEvents[motionIndex - 1];
         const motionStart = motion ? Math.max(previousMotion?.time ?? 0, motion.time - transitionSeconds) : 0;
         const moving = motion && time > motionStart;
-        if (!moving && !previousFrame?.backdrop.clip && !fading
+        const stable = flowing ? flowCursor === previousLayoutKey : !moving && !previousFrame?.backdrop.clip;
+        if (stable && !fading
             && checkpoint === previousCheckpoint && reducedMotion === previousReducedMotion) return previousFrame;
         const phraseIndex = findBoundary(phrases, phrase => phrase.start > time) - 1;
         const latestPhrase = phrases[phraseIndex];
         const activePhrase = latestPhrase && time < latestPhrase.highlightEnd ? latestPhrase : null;
         const eventIndex = findBoundary(events, event => event.time > time) - 1;
         const layoutKey = reducedMotion ? phraseIndex : eventIndex;
-        if (moving) {
+        if (flowing) {
+            if (flowCursor !== previousLayoutKey || previousReducedMotion || checkpoint !== previousCheckpoint) {
+                prepareLayers(arrangeFlow(flowCursor), time, false, { x: inset, width: rightEdge - inset, height });
+                previousLayoutKey = flowCursor;
+            }
+        } else if (moving) {
             if (motionIndex !== preparedMotionIndex) {
                 const beforePivot = previousMotion?.pivot ?? 0;
                 preparedMotion = prepareRowMotion(arrangeTranscript(beforePivot, getCursor(beforePivot)),

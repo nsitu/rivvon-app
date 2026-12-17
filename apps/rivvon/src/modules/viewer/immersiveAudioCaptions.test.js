@@ -109,6 +109,33 @@ describe('immersive audio captions', () => {
         expect(instant(1.155)).toEqual(instant(1.1));
     });
 
+    it('flows at a smooth shared pace while highlights follow their own clock', () => {
+        const cues = [{ start: 1, end: 3, text: 'A B C D', letterTimings: [[2, 1.1], [4, 1.25], [6, 2.5]] }];
+        const sample = createImmersiveCaptionLayout(cues, 24, 80, 10, measure, { continuousFlow: true });
+        const getX = (time, letter, y = 40) => sample(time).backdrop.rows.find(row => row.y === y)
+            .runs.find(run => run.text === letter).x;
+        const highlights = time => sample(time).foreground.rows.flatMap(row => row.runs.map(run => run.text));
+
+        expect(highlights(1.099)).not.toContain('B');
+        expect(highlights(1.1)).toContain('B');
+        const before = getX(1.099, 'B');
+        const reveal = getX(1.1, 'B');
+        const after = getX(1.101, 'B');
+        expect(before - reveal).toBeGreaterThan(0);
+        expect(before - reveal).toBeCloseTo(reveal - after, 3);
+        expect(getX(1.101, 'C') - after).toBeCloseTo(10);
+
+        const handoff = sample(1.175);
+        expect(handoff.foreground.clip).toBe(handoff.backdrop.clip);
+        const leaving = getX(1.175, 'A');
+        expect(leaving).toBeLessThan(0);
+        expect(leaving + 5).toBeGreaterThan(0);
+        expect(getX(1.175, 'A', 26.5)).toBeCloseTo(leaving + 24);
+        expect(sample(1.8)).toBe(sample(2));
+        expect(sample(1.175)).toEqual(handoff);
+        expect(sample(1.175, true).backdrop.clip).toBeUndefined();
+    });
+
     it('justifies both edges with optional whole-word wrapping and preserves the centered reveal', () => {
         const words = ['Alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
         const captions = [

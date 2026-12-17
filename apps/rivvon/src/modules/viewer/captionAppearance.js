@@ -20,6 +20,7 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     lineHeight: 1.35,
     letterSpacing: 0,
     immersive: false,
+    continuousFlow: false,
     showSilenceBullets: true,
     includePausesWithinPhrases: false,
     silenceBulletsPerSecond: 4,
@@ -71,6 +72,7 @@ export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTIO
         lineHeight: normalizeRange(appearance?.lineHeight, MIN_CAPTION_LINE_HEIGHT, MAX_CAPTION_LINE_HEIGHT, fallback.lineHeight),
         letterSpacing: normalizeRange(appearance?.letterSpacing, MIN_CAPTION_LETTER_SPACING, MAX_CAPTION_LETTER_SPACING, fallback.letterSpacing),
         immersive: typeof appearance?.immersive === 'boolean' ? appearance.immersive : fallback.immersive,
+        continuousFlow: typeof appearance?.continuousFlow === 'boolean' ? appearance.continuousFlow : fallback.continuousFlow,
         showSilenceBullets: typeof appearance?.showSilenceBullets === 'boolean' ? appearance.showSilenceBullets : fallback.showSilenceBullets,
         includePausesWithinPhrases: typeof appearance?.includePausesWithinPhrases === 'boolean'
             ? appearance.includePausesWithinPhrases : fallback.includePausesWithinPhrases,
