@@ -11,6 +11,21 @@ const measure = text => text.length * 5;
 const centerRow = (frame, layer = 'foreground') => frame[layer].rows.find(row => row.y === 40);
 
 describe('immersive audio captions', () => {
+    it('paces automatic bullets from speech in continuous flow and respects the minimum pause', () => {
+        const options = { continuousFlow: true, automaticBulletPace: true };
+        const automatic = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, options);
+        const fixed = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { continuousFlow: true });
+        const countBullets = frame => frame.foreground.rows.flatMap(row => row.runs).filter(run => run.text === '•').length;
+        expect(countBullets(fixed(1.9))).toBeGreaterThan(0);
+        expect(countBullets(automatic(1.9))).toBe(0);
+        const paced = automatic(2.45);
+        expect(countBullets(paced)).toBeGreaterThan(0);
+        const differentFixedRate = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { ...options, silenceBulletsPerSecond: 30 });
+        expect(differentFixedRate(2.45)).toEqual(paced);
+        const minimumPause = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, { ...options, minimumSilencePauseSeconds: 1 });
+        expect(countBullets(minimumPause(2.45))).toBe(0);
+    });
+
     it('measures and paints whole graphemes with tracking on older canvas implementations', () => {
         const context = {
             textAlign: 'center', measureText: () => ({ width: 5 }), fillText: vi.fn(),
@@ -134,6 +149,30 @@ describe('immersive audio captions', () => {
         expect(sample(1.8)).toBe(sample(2));
         expect(sample(1.175)).toEqual(handoff);
         expect(sample(1.175, true).backdrop.clip).toBeUndefined();
+
+        const widerWindow = createImmersiveCaptionLayout(cues, 24, 80, 10, measure, { continuousFlow: true, flowSmoothingMs: 1800 });
+        expect(sample(0.4)).toEqual(sample(0));
+        expect(widerWindow(0.4).backdrop.rows).not.toEqual(widerWindow(0).backdrop.rows);
+        expect(widerWindow(0.4).foreground.rows).toEqual([]);
+
+        const tracking = percent => createImmersiveCaptionLayout(cues, 24, 80, 10, measure, {
+            continuousFlow: true, flowRevealTrackingPercent: percent,
+        });
+        const edgeOfB = (layout, time) => {
+            const { x, width } = centerRow(layout(time), 'backdrop').runs.find(run => run.text === 'B');
+            return x + width;
+        };
+        const tight = tracking(100);
+        const original = edgeOfB(sample, 1.1);
+        expect(original).not.toBeCloseTo(12);
+        expect(edgeOfB(tight, 1.1)).toBeCloseTo(12);
+        expect(edgeOfB(tracking(50), 1.1)).toBeCloseTo((original + 12) / 2);
+        const beforeReveal = edgeOfB(tight, 1.099);
+        const afterReveal = edgeOfB(tight, 1.101);
+        expect(beforeReveal).toBeGreaterThan(12);
+        expect(afterReveal).toBeLessThan(12);
+        expect(beforeReveal - 12).toBeCloseTo(12 - afterReveal);
+        expect(tight(1.099).foreground.rows.flatMap(row => row.runs.map(run => run.text))).not.toContain('B');
     });
 
     it('justifies both edges with optional whole-word wrapping and preserves the centered reveal', () => {

@@ -30,6 +30,7 @@ export function createCaptionRenderCues(captions, {
     includePausesWithinPhrases = DEFAULT_CAPTION_APPEARANCE.includePausesWithinPhrases,
     silenceBulletsPerSecond,
     minimumSilencePauseSeconds = DEFAULT_CAPTION_APPEARANCE.minimumSilencePauseSeconds,
+    schedulePauseBullets,
 } = {}) {
     if (!showSilenceBullets) return captions;
 
@@ -40,18 +41,25 @@ export function createCaptionRenderCues(captions, {
     let coveredUntil = -Infinity;
     let previousWordEnd;
 
-    function appendBullets(from, to, phraseStart = false) {
-        if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+    function getPauseBullets(from, to) {
+        if (!Number.isFinite(from) || !Number.isFinite(to) || from + minimumSilencePauseSeconds >= to - TIME_EPSILON) return [];
+        if (schedulePauseBullets) return schedulePauseBullets(from, to, minimumSilencePauseSeconds);
         const first = from + firstBulletDelay;
-        let step = 0;
-        for (; first + step * bulletInterval < to - TIME_EPSILON; step++) {
-            const start = first + step * bulletInterval;
+        const times = [];
+        for (let step = 0; first + step * bulletInterval < to - TIME_EPSILON; step++) {
+            times.push(first + step * bulletInterval);
+        }
+        return times;
+    }
+
+    function appendBullets(times, to, phraseStart = false) {
+        for (const [index, start] of times.entries()) {
+            const end = schedulePauseBullets ? times[index + 1] ?? to : Math.min(to, start + bulletInterval);
             renderCues.push({
-                start, end: Math.min(to, start + bulletInterval), text: '•', silenceBullet: true,
-                ...(step === 0 && phraseStart && { phraseStart: true }),
+                start, end, text: '•', silenceBullet: true,
+                ...(index === 0 && phraseStart && { phraseStart: true }),
             });
         }
-        return step > 0;
     }
 
     for (const [index, cue] of captions.entries()) {
@@ -83,16 +91,19 @@ export function createCaptionRenderCues(captions, {
             }
             if (lastWordTime === undefined && (phraseStart || includePausesWithinPhrases)
                 && cue.start >= coveredUntil && time <= (nextStart ?? Infinity)) {
-                afterInsertedPause = appendBullets(previousWordEnd, time, phraseStart);
+                const bullets = getPauseBullets(previousWordEnd, time);
+                afterInsertedPause = bullets.length > 0;
                 if (afterInsertedPause) {
+                    appendBullets(bullets, time, phraseStart);
                     chunkStart = time;
                     chunkTimingIndex = timingIndex;
                 }
             } else if (includePausesWithinPhrases && lastWordTime !== undefined && time <= (nextStart ?? Infinity)) {
                 const silenceStart = Math.max(lastWordTime, coveredUntil);
-                if (silenceStart + firstBulletDelay < time - TIME_EPSILON) {
+                const bullets = getPauseBullets(silenceStart, time);
+                if (bullets.length) {
                     appendChunk(word.index, wordTimingIndex);
-                    appendBullets(silenceStart, time);
+                    appendBullets(bullets, time);
                     chunkOffset = word.index;
                     chunkStart = time;
                     chunkTimingIndex = timingIndex;

@@ -31,9 +31,13 @@ describe('viewer preferences', () => {
             minimumSilencePauseSeconds: 0,
             characterTransitionMs: 90,
             continuousFlow: false,
+            flowSmoothingMs: 900,
+            flowRevealTrackingPercent: 0,
+            automaticBulletPace: false,
         });
         store.setCaptionAppearance({ font: 'Noto Sans Arabic', backgroundColor: { hexa: '20304080' }, textColor: '#ffeedd' });
-        store.setCaptionAppearance({ backgroundEnabled: true, fontSizePercent: 150, immersive: true, continuousFlow: true,
+        store.setCaptionAppearance({ backgroundEnabled: true, fontSizePercent: 150, immersive: true, continuousFlow: true, flowSmoothingMs: 1600,
+            flowRevealTrackingPercent: 65, automaticBulletPace: true,
             lineHeight: 1.8, letterSpacing: -0.04, sceneBlendMode: 'screen', revealXPercent: 0, revealYPercent: 80, characterTransitionMs: 240,
             pastOpacityPercent: 0, futureOpacityPercent: 65, keepWordsTogether: true, horizontalPaddingPercent: 12.5,
             showSilenceBullets: false, includePausesWithinPhrases: true, silenceBulletsPerSecond: 8, minimumSilencePauseSeconds: 0.75 });
@@ -49,6 +53,9 @@ describe('viewer preferences', () => {
             minimumSilencePauseSeconds: 0.75,
             characterTransitionMs: 240,
             continuousFlow: true,
+            flowSmoothingMs: 1600,
+            flowRevealTrackingPercent: 65,
+            automaticBulletPace: true,
             backgroundEnabled: true, backgroundColor: '#20304080', textColor: '#ffeedd',
         });
         restored.resetToolbarSettingsToDefaults('Audio');

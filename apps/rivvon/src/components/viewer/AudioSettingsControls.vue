@@ -13,6 +13,7 @@ import {
     CAPTION_BASE_FONT_SIZE, DEFAULT_CAPTION_APPEARANCE, getCaptionFontSize, getCaptionFontSizePercent,
     MAX_CAPTION_CHARACTER_TRANSITION_MS, MAX_CAPTION_FONT_SIZE, MAX_CAPTION_HORIZONTAL_PADDING_PERCENT,
     MAX_CAPTION_LETTER_SPACING, MAX_CAPTION_LINE_HEIGHT,
+    MAX_CAPTION_FLOW_SMOOTHING_MS, MIN_CAPTION_FLOW_SMOOTHING_MS,
     MIN_CAPTION_FONT_SIZE, MIN_CAPTION_LETTER_SPACING, MIN_CAPTION_LINE_HEIGHT,
     MAX_SILENCE_BULLETS_PER_SECOND, MIN_SILENCE_BULLETS_PER_SECOND,
 } from '../../modules/viewer/captionAppearance.js';
@@ -24,6 +25,7 @@ const prefix = useId();
 const audio = inject(VIEWER_AUDIO_KEY, null);
 const state = computed(() => audio?.state);
 const microphoneSelected = computed(() => state.value?.microphoneActive || state.value?.microphonePending);
+const canUseAutomaticBulletPace = computed(() => viewer.captionAppearance.immersive && viewer.captionAppearance.continuousFlow);
 const fontOptionHeight = 36;
 const immersiveCaptionSliders = [
     { key: 'revealXPercent', label: 'Horizontal reveal point', description: ' from the left' },
@@ -108,7 +110,13 @@ function setFontSize(size) {
                         :max-fraction-digits="3" suffix=" s" size="small" input-class="caption-number-input"
                         @update:model-value="value => viewer.setCaptionAppearance({ minimumSilencePauseSeconds: value ?? DEFAULT_CAPTION_APPEARANCE.minimumSilencePauseSeconds })" />
                 </div>
-                <div v-if="viewer.captionAppearance.showSilenceBullets" class="caption-setting">
+                <div v-if="viewer.captionAppearance.showSilenceBullets && canUseAutomaticBulletPace" class="caption-setting">
+                    <label :for="`${prefix}-automatic-bullet-pace`">Automatic bullet pace</label>
+                    <ToggleSwitch :input-id="`${prefix}-automatic-bullet-pace`" :model-value="viewer.captionAppearance.automaticBulletPace"
+                        @update:model-value="automaticBulletPace => viewer.setCaptionAppearance({ automaticBulletPace })" />
+                </div>
+                <div v-if="viewer.captionAppearance.showSilenceBullets && !(canUseAutomaticBulletPace && viewer.captionAppearance.automaticBulletPace)"
+                    class="caption-setting">
                     <label :for="`${prefix}-bullets-per-second`">Bullets per second</label>
                     <InputNumber :input-id="`${prefix}-bullets-per-second`" :model-value="viewer.captionAppearance.silenceBulletsPerSecond"
                         :min="MIN_SILENCE_BULLETS_PER_SECOND" :max="MAX_SILENCE_BULLETS_PER_SECOND" :max-fraction-digits="0"
@@ -146,6 +154,27 @@ function setFontSize(size) {
                         @update:model-value="sceneBlendMode => viewer.setCaptionAppearance({ sceneBlendMode })" />
                 </div>
                 <template v-if="viewer.captionAppearance.immersive">
+                    <div v-if="viewer.captionAppearance.continuousFlow" class="tools-slider caption-slider">
+                        <label :id="`${prefix}-flow-smoothing`">
+                            Flow smoothing window
+                            <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance.flowSmoothingMs }} ms</span>
+                        </label>
+                        <Slider :model-value="viewer.captionAppearance.flowSmoothingMs"
+                            :min="MIN_CAPTION_FLOW_SMOOTHING_MS" :max="MAX_CAPTION_FLOW_SMOOTHING_MS" :step="50"
+                            :aria-labelledby="`${prefix}-flow-smoothing`"
+                            :pt="{ handle: { 'aria-valuetext': `${viewer.captionAppearance.flowSmoothingMs} milliseconds` } }"
+                            @update:model-value="flowSmoothingMs => viewer.setCaptionAppearance({ flowSmoothingMs })" />
+                    </div>
+                    <div v-if="viewer.captionAppearance.continuousFlow" class="tools-slider caption-slider">
+                        <label :id="`${prefix}-flow-reveal-tracking`">
+                            Reveal tracking
+                            <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance.flowRevealTrackingPercent }}%</span>
+                        </label>
+                        <Slider :model-value="viewer.captionAppearance.flowRevealTrackingPercent" :min="0" :max="100"
+                            :aria-labelledby="`${prefix}-flow-reveal-tracking`"
+                            :pt="{ handle: { 'aria-valuetext': `${viewer.captionAppearance.flowRevealTrackingPercent}%` } }"
+                            @update:model-value="flowRevealTrackingPercent => viewer.setCaptionAppearance({ flowRevealTrackingPercent })" />
+                    </div>
                     <div v-if="!viewer.captionAppearance.continuousFlow && !viewer.captionAppearance.keepWordsTogether" class="tools-slider caption-slider">
                         <label :id="`${prefix}-character-transition`">
                             Character transition duration

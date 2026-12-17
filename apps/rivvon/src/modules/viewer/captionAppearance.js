@@ -12,6 +12,8 @@ export const MIN_CAPTION_LETTER_SPACING = -0.1;
 export const MAX_CAPTION_LETTER_SPACING = 0.5;
 export const MAX_CAPTION_HORIZONTAL_PADDING_PERCENT = 49;
 export const MAX_CAPTION_CHARACTER_TRANSITION_MS = 500;
+export const MIN_CAPTION_FLOW_SMOOTHING_MS = 100;
+export const MAX_CAPTION_FLOW_SMOOTHING_MS = 3000;
 export const MIN_SILENCE_BULLETS_PER_SECOND = 1;
 export const MAX_SILENCE_BULLETS_PER_SECOND = 30;
 export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
@@ -21,9 +23,12 @@ export const DEFAULT_CAPTION_APPEARANCE = Object.freeze({
     letterSpacing: 0,
     immersive: false,
     continuousFlow: false,
+    flowSmoothingMs: 900,
+    flowRevealTrackingPercent: 0,
     showSilenceBullets: true,
     includePausesWithinPhrases: false,
     silenceBulletsPerSecond: 4,
+    automaticBulletPace: false,
     minimumSilencePauseSeconds: 0,
     keepWordsTogether: false,
     characterTransitionMs: 90,
@@ -73,10 +78,15 @@ export function normalizeCaptionAppearance(appearance, fallback = DEFAULT_CAPTIO
         letterSpacing: normalizeRange(appearance?.letterSpacing, MIN_CAPTION_LETTER_SPACING, MAX_CAPTION_LETTER_SPACING, fallback.letterSpacing),
         immersive: typeof appearance?.immersive === 'boolean' ? appearance.immersive : fallback.immersive,
         continuousFlow: typeof appearance?.continuousFlow === 'boolean' ? appearance.continuousFlow : fallback.continuousFlow,
+        flowSmoothingMs: normalizeRange(appearance?.flowSmoothingMs, MIN_CAPTION_FLOW_SMOOTHING_MS,
+            MAX_CAPTION_FLOW_SMOOTHING_MS, fallback.flowSmoothingMs),
+        flowRevealTrackingPercent: normalizeRange(appearance?.flowRevealTrackingPercent, 0, 100, fallback.flowRevealTrackingPercent),
         showSilenceBullets: typeof appearance?.showSilenceBullets === 'boolean' ? appearance.showSilenceBullets : fallback.showSilenceBullets,
         includePausesWithinPhrases: typeof appearance?.includePausesWithinPhrases === 'boolean'
             ? appearance.includePausesWithinPhrases : fallback.includePausesWithinPhrases,
         silenceBulletsPerSecond: normalizeSilenceBulletsPerSecond(appearance?.silenceBulletsPerSecond, fallback.silenceBulletsPerSecond),
+        automaticBulletPace: typeof appearance?.automaticBulletPace === 'boolean'
+            ? appearance.automaticBulletPace : fallback.automaticBulletPace,
         minimumSilencePauseSeconds: normalizeRange(appearance?.minimumSilencePauseSeconds, 0, Infinity, fallback.minimumSilencePauseSeconds),
         keepWordsTogether: typeof appearance?.keepWordsTogether === 'boolean' ? appearance.keepWordsTogether : fallback.keepWordsTogether,
         characterTransitionMs: normalizeRange(appearance?.characterTransitionMs, 0,

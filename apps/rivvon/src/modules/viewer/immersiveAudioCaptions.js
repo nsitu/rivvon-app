@@ -1,12 +1,11 @@
 import { createCaptionRenderCues, startsCaptionPhrase } from './audioCaptionTrack.js';
 import { captionGraphemes, getCaptionLetterTimings } from './audioCaptions.js';
-import { DEFAULT_CAPTION_APPEARANCE } from './captionAppearance.js';
+import { DEFAULT_CAPTION_APPEARANCE, MAX_SILENCE_BULLETS_PER_SECOND, MIN_SILENCE_BULLETS_PER_SECOND } from './captionAppearance.js';
 import { createCaptionTextSpacing } from './captionTextSpacing.js';
 
 export const CAPTION_BACKDROP_KEY = Symbol('caption-backdrop');
 const GLYPH_FADE_SECONDS = 0.45;
 const PHRASE_STAGGER_SECONDS = 0.3;
-const FLOW_SMOOTHING_SECONDS = 0.9;
 export const IMMERSIVE_CAPTION_FADE_SECONDS = GLYPH_FADE_SECONDS + PHRASE_STAGGER_SECONDS;
 
 function findBoundary(items, isAfter) {
@@ -79,6 +78,61 @@ function getHighlightOpacity(glyph, time, reducedMotion) {
     const delay = PHRASE_STAGGER_SECONDS * glyph.order / Math.max(1, phrase.glyphCount - 1);
     const progress = Math.max(0, Math.min(1, (time - phrase.highlightEnd - delay) / GLYPH_FADE_SECONDS));
     return 1 - progress * progress * (3 - 2 * progress);
+}
+
+function createAutomaticBulletSchedule(captions, measure, window) {
+    const { glyphs, events, space } = measureTranscript(captions, measure);
+    const bulletAdvance = Math.max(1, measure('•') + space);
+    const positionAt = index => {
+        const glyph = glyphs[(events[index]?.pivot ?? 0) - 1];
+        return glyph ? glyph.x + glyph.width : 0;
+    };
+    function estimateRate(start, end) {
+        const first = findBoundary(events, event => event.time >= start);
+        const last = findBoundary(events, event => event.time > end);
+        const advance = positionAt(last - 1) - positionAt(first - 1);
+        if (!advance) return DEFAULT_CAPTION_APPEARANCE.silenceBulletsPerSecond;
+        return Math.min(MAX_SILENCE_BULLETS_PER_SECOND, Math.max(MIN_SILENCE_BULLETS_PER_SECOND, advance / (window * bulletAdvance)));
+    }
+
+    return (from, to, minimumPause) => {
+        const duration = to - from;
+        const incoming = estimateRate(from - window, from);
+        const outgoing = estimateRate(to, to + window);
+        const edge = Math.min(window, duration / 2);
+        const middle = MIN_SILENCE_BULLETS_PER_SECOND + ((incoming + outgoing) / 2 - MIN_SILENCE_BULLETS_PER_SECOND)
+            * Math.min(1, (2 * window / duration) ** 2);
+        const coastEnd = duration - edge;
+        // Integrate a smooth speed ramp to get distance in units of one bullet advance.
+        function ramp(time, startRate, endRate) {
+            const progress = time / edge;
+            return time * startRate + (endRate - startRate) * edge * progress ** 3 * (1 - progress / 2);
+        }
+        const entryDistance = ramp(edge, incoming, middle);
+        const coastDistance = entryDistance + (coastEnd - edge) * middle;
+        function distance(time) {
+            if (time <= edge) return ramp(time, incoming, middle);
+            if (time <= coastEnd) return entryDistance + (time - edge) * middle;
+            return coastDistance + ramp(time - coastEnd, middle, outgoing);
+        }
+
+        const times = [];
+        const total = distance(duration);
+        let lower = minimumPause;
+        for (let target = Math.max(1, distance(lower)); target < total - 1e-7; target++) {
+            let upper = duration;
+            let left = lower;
+            for (let step = 0; step < 24; step++) {
+                const midpoint = (left + upper) / 2;
+                if (distance(midpoint) < target) left = midpoint;
+                else upper = midpoint;
+            }
+            if (from + upper >= to) break;
+            lower = upper;
+            times.push(from + upper);
+        }
+        return times;
+    };
 }
 
 function appendGlyph(runs, { glyph, x, width, scaleX }, opacity, join) {
@@ -173,6 +227,32 @@ function easeReveal(progress, followsMotion, continuesMotion) {
     return progress * progress * (3 - 2 * progress);
 }
 
+function createRevealTracking(events, getCursor, leadSeconds) {
+    const segments = events.map(({ time, pivot }, index) => {
+        const previous = events[index - 1];
+        const startTime = Math.max(previous?.time ?? -Infinity, time - leadSeconds);
+        const start = getCursor(previous?.pivot ?? 0);
+        const end = getCursor(pivot);
+        const duration = time - startTime;
+        return { time, startTime, start, end, duration, speed: (end - start) / duration };
+    });
+    return time => {
+        const index = findBoundary(segments, segment => segment.time > time);
+        const segment = segments[index];
+        const previous = segments[index - 1];
+        if (!segment || time <= segment.startTime) return previous?.end ?? 0;
+        const next = segments[index + 1];
+        // Share a slope at adjacent reveals and ease to rest where there is a gap.
+        const startSpeed = previous?.time === segment.startTime ? Math.min(previous.speed, segment.speed) : 0;
+        const endSpeed = next?.startTime === segment.time ? Math.min(segment.speed, next.speed) : 0;
+        const progress = (time - segment.startTime) / segment.duration;
+        const remaining = 1 - progress;
+        const distance = (segment.end - segment.start) * progress ** 2 * (3 - 2 * progress);
+        const tangent = segment.duration * progress * remaining * (remaining * startSpeed - progress * endSpeed);
+        return segment.start + distance + tangent;
+    };
+}
+
 export function createImmersiveCaptionLayout(captions, width, height, fontSize, measure, {
     lineHeight: lineHeightRatio = DEFAULT_CAPTION_APPEARANCE.lineHeight,
     revealXPercent = DEFAULT_CAPTION_APPEARANCE.revealXPercent,
@@ -180,6 +260,8 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     continuousFlow = DEFAULT_CAPTION_APPEARANCE.continuousFlow,
+    flowSmoothingMs = DEFAULT_CAPTION_APPEARANCE.flowSmoothingMs,
+    flowRevealTrackingPercent = DEFAULT_CAPTION_APPEARANCE.flowRevealTrackingPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
     characterTransitionMs = DEFAULT_CAPTION_APPEARANCE.characterTransitionMs,
     horizontalPaddingPercent = DEFAULT_CAPTION_APPEARANCE.horizontalPaddingPercent,
@@ -187,14 +269,20 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     includePausesWithinPhrases,
     silenceBulletsPerSecond,
     minimumSilencePauseSeconds,
+    automaticBulletPace = DEFAULT_CAPTION_APPEARANCE.automaticBulletPace,
 } = {}) {
+    const flowSmoothingSeconds = flowSmoothingMs / 1000;
+    // Estimate pace from the original speech timings before any generated bullets can affect it.
+    const schedulePauseBullets = continuousFlow && automaticBulletPace && showSilenceBullets !== false
+        ? createAutomaticBulletSchedule(captions, measure, flowSmoothingSeconds) : undefined;
     const renderCues = createCaptionRenderCues(captions, {
-        showSilenceBullets, includePausesWithinPhrases, silenceBulletsPerSecond, minimumSilencePauseSeconds,
+        showSilenceBullets, includePausesWithinPhrases, silenceBulletsPerSecond, minimumSilencePauseSeconds, schedulePauseBullets,
     });
     const { glyphs, phrases, events, cycleWidth, space } = measureTranscript(renderCues, measure);
     if (!glyphs.length || !(width > 0 && height > 0 && fontSize > 0)) return () => null;
     const lineHeight = fontSize * lineHeightRatio;
     const transitionSeconds = characterTransitionMs / 1000;
+    const trackingWeight = flowRevealTrackingPercent / 100;
     const inset = width * horizontalPaddingPercent / 100;
     const rightEdge = width - inset;
     const revealX = Math.max(inset, Math.min(rightEdge, width * revealXPercent / 100));
@@ -224,6 +312,8 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
             else motionEvents.push(event);
         }
     }
+    const trackReveal = continuousFlow && trackingWeight > 0
+        ? createRevealTracking(motionEvents, getCursor, flowSmoothingSeconds / 2) : null;
     let previousCheckpoint;
     let previousReducedMotion;
     let previousFrame;
@@ -307,21 +397,22 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     }
 
     function getFlowCursor(time) {
-        const halfWindow = FLOW_SMOOTHING_SECONDS / 2;
+        if (trackingWeight === 1 && trackReveal) return trackReveal(time);
+        const halfWindow = flowSmoothingSeconds / 2;
         const first = findBoundary(motionEvents, event => event.time + halfWindow > time);
         let previousTarget = getCursor(motionEvents[first - 1]?.pivot ?? 0);
         let cursor = previousTarget;
         // Spread each forward advance across an overlapping window with smooth speed and acceleration.
         for (let index = first; index < motionEvents.length; index++) {
             const event = motionEvents[index];
-            const progress = Math.min(1, (time - (event.time - halfWindow)) / FLOW_SMOOTHING_SECONDS);
+            const progress = Math.min(1, (time - (event.time - halfWindow)) / flowSmoothingSeconds);
             if (progress <= 0) break;
             const target = getCursor(event.pivot);
             const eased = progress ** 3 * (10 + progress * (-15 + 6 * progress));
             cursor += (target - previousTarget) * eased;
             previousTarget = target;
         }
-        return cursor;
+        return trackReveal ? cursor + (trackReveal(time) - cursor) * trackingWeight : cursor;
     }
 
     function arrangeFlow(cursor) {
