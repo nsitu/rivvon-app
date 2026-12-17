@@ -11,6 +11,23 @@ const measure = text => text.length * 5;
 const centerRow = (frame, layer = 'foreground') => frame[layer].rows.find(row => row.y === 40);
 
 describe('immersive audio captions', () => {
+    it('moves at a fixed track-wide speed through reveals and silence', () => {
+        const cues = [{ start: 1, end: 3, text: 'A B C D', letterTimings: [[2, 1.1], [4, 1.25], [6, 2.5]] }];
+        const options = { continuousFlow: true, fixedFlowSpeed: true, showSilenceBullets: false };
+        const sample = createImmersiveCaptionLayout(cues, 24, 80, 10, measure, options);
+        const getX = time => centerRow(sample(time), 'backdrop').runs.find(run => run.text === 'B').x;
+        expect(getX(1.1) - getX(1.2)).toBeCloseTo(2);
+        expect(getX(1.8) - getX(1.9)).toBeCloseTo(2);
+        expect(getX(1.1) + 5).not.toBeCloseTo(12);
+        const highlight = time => sample(time).foreground.rows.flatMap(row => row.runs.map(run => run.text));
+        expect(highlight(1.09)).not.toContain('B');
+        expect(highlight(1.1)).toContain('B');
+        const settings = createImmersiveCaptionLayout(cues, 24, 80, 10, measure, {
+            ...options, flowSmoothingMs: 2000, flowRevealTrackingPercent: 100,
+        });
+        expect(settings(1.1)).toEqual(sample(1.1));
+    });
+
     it('paces automatic bullets from speech in continuous flow and respects the minimum pause', () => {
         const options = { continuousFlow: true, automaticBulletPace: true };
         const automatic = createImmersiveCaptionLayout(captions, 100, 80, 10, measure, options);

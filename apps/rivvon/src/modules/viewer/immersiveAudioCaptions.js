@@ -260,6 +260,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     pastOpacityPercent = DEFAULT_CAPTION_APPEARANCE.pastOpacityPercent,
     futureOpacityPercent = DEFAULT_CAPTION_APPEARANCE.futureOpacityPercent,
     continuousFlow = DEFAULT_CAPTION_APPEARANCE.continuousFlow,
+    fixedFlowSpeed = DEFAULT_CAPTION_APPEARANCE.fixedFlowSpeed,
     flowSmoothingMs = DEFAULT_CAPTION_APPEARANCE.flowSmoothingMs,
     flowRevealTrackingPercent = DEFAULT_CAPTION_APPEARANCE.flowRevealTrackingPercent,
     keepWordsTogether = DEFAULT_CAPTION_APPEARANCE.keepWordsTogether,
@@ -271,7 +272,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     minimumSilencePauseSeconds,
     automaticBulletPace = DEFAULT_CAPTION_APPEARANCE.automaticBulletPace,
 } = {}) {
-    const flowSmoothingSeconds = flowSmoothingMs / 1000;
+    const flowSmoothingSeconds = (fixedFlowSpeed ? DEFAULT_CAPTION_APPEARANCE.flowSmoothingMs : flowSmoothingMs) / 1000;
     // Estimate pace from the original speech timings before any generated bullets can affect it.
     const schedulePauseBullets = continuousFlow && automaticBulletPace && showSilenceBullets !== false
         ? createAutomaticBulletSchedule(captions, measure, flowSmoothingSeconds) : undefined;
@@ -312,7 +313,15 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
             else motionEvents.push(event);
         }
     }
-    const trackReveal = continuousFlow && trackingWeight > 0
+    const firstReveal = motionEvents[0];
+    const lastReveal = motionEvents.at(-1);
+    let constantSpeed;
+    if (continuousFlow && fixedFlowSpeed && firstReveal) {
+        const elapsed = lastReveal.time - firstReveal.time;
+        constantSpeed = elapsed > 0 ? (getCursor(lastReveal.pivot) - getCursor(firstReveal.pivot)) / elapsed
+            : getCursor(firstReveal.pivot) / Math.max(0.001, phrases.at(-1).end - firstReveal.time);
+    }
+    const trackReveal = continuousFlow && !fixedFlowSpeed && trackingWeight > 0
         ? createRevealTracking(motionEvents, getCursor, flowSmoothingSeconds / 2) : null;
     let previousCheckpoint;
     let previousReducedMotion;
@@ -397,6 +406,7 @@ export function createImmersiveCaptionLayout(captions, width, height, fontSize, 
     }
 
     function getFlowCursor(time) {
+        if (constantSpeed !== undefined) return getCursor(firstReveal.pivot) + (time - firstReveal.time) * constantSpeed;
         if (trackingWeight === 1 && trackReveal) return trackReveal(time);
         const halfWindow = flowSmoothingSeconds / 2;
         const first = findBoundary(motionEvents, event => event.time + halfWindow > time);

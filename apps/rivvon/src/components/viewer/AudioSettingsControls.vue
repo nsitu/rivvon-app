@@ -154,7 +154,12 @@ function setFontSize(size) {
                         @update:model-value="sceneBlendMode => viewer.setCaptionAppearance({ sceneBlendMode })" />
                 </div>
                 <template v-if="viewer.captionAppearance.immersive">
-                    <div v-if="viewer.captionAppearance.continuousFlow" class="tools-slider caption-slider">
+                    <div v-if="viewer.captionAppearance.continuousFlow" class="caption-setting">
+                        <label :for="`${prefix}-fixed-flow-speed`">Fixed flow speed</label>
+                        <ToggleSwitch :input-id="`${prefix}-fixed-flow-speed`" :model-value="viewer.captionAppearance.fixedFlowSpeed"
+                            @update:model-value="fixedFlowSpeed => viewer.setCaptionAppearance({ fixedFlowSpeed })" />
+                    </div>
+                    <div v-if="viewer.captionAppearance.continuousFlow && !viewer.captionAppearance.fixedFlowSpeed" class="tools-slider caption-slider">
                         <label :id="`${prefix}-flow-smoothing`">
                             Flow smoothing window
                             <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance.flowSmoothingMs }} ms</span>
@@ -165,7 +170,7 @@ function setFontSize(size) {
                             :pt="{ handle: { 'aria-valuetext': `${viewer.captionAppearance.flowSmoothingMs} milliseconds` } }"
                             @update:model-value="flowSmoothingMs => viewer.setCaptionAppearance({ flowSmoothingMs })" />
                     </div>
-                    <div v-if="viewer.captionAppearance.continuousFlow" class="tools-slider caption-slider">
+                    <div v-if="viewer.captionAppearance.continuousFlow && !viewer.captionAppearance.fixedFlowSpeed" class="tools-slider caption-slider">
                         <label :id="`${prefix}-flow-reveal-tracking`">
                             Reveal tracking
                             <span class="tools-slider-value" aria-hidden="true">{{ viewer.captionAppearance.flowRevealTrackingPercent }}%</span>
