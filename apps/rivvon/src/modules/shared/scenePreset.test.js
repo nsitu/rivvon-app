@@ -232,6 +232,18 @@ describe('scene preset contract', () => {
         expect(normalizeScenePreset(sampleScene()).artwork.tubeEndStyle).toBe('open');
     });
 
+    it('round-trips face-on ribbon orientation and defaults older scenes to the existing orientation', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.faceOnRibbonEnabled = true;
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
+        store.faceOnRibbonEnabled = false;
+        store.applyArtworkSettingsSnapshot(artwork);
+        expect(store.helixOptions.faceOnRibbonEnabled).toBe(true);
+        expect(normalizeScenePreset(sampleScene()).artwork.faceOnRibbonEnabled).toBe(false);
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };

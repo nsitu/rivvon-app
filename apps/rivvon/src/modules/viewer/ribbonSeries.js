@@ -82,6 +82,7 @@ export class RibbonSeries {
       helixStrandWidth: 0.5,
       ribbonWidthScale: 1,
       surfaceMode: "ribbon",
+      faceOnRibbonEnabled: false,
       tubeRadiusScale: 0.5,
       tubeRadialSegments: 8,
       tubeEndStyle: "open",
@@ -106,7 +107,9 @@ export class RibbonSeries {
     Object.assign(this._helixOptions, options);
     // Forward to all existing ribbons
     for (const ribbon of this.ribbons) {
-      ribbon.setHelixOptions(this._helixOptions);
+      ribbon.setHelixOptions(this.proceduralSource
+        ? { ...this._helixOptions, faceOnRibbonEnabled: false }
+        : this._helixOptions);
     }
     return this;
   }
@@ -171,6 +174,7 @@ export class RibbonSeries {
       const probeRibbon = new Ribbon(this._contentGroup);
       probeRibbon.setHelixOptions({
         ...this._helixOptions,
+        faceOnRibbonEnabled: !this.proceduralSource && this._helixOptions.faceOnRibbonEnabled,
         sphericalProjectionRadius:
           this._resolvedSphericalProjectionRadius ||
           this._helixOptions.sphericalProjectionRadius,
@@ -182,6 +186,11 @@ export class RibbonSeries {
         curve,
         Math.max(2, TEXTURE_ORIENTATION_SAMPLE_COUNT),
       );
+      // Face-on ribbons have their V axis in XY, so use artwork up as the
+      // stable reference for Normalize Orientation instead of artwork depth.
+      const orientationReference = curve.faceOnRibbon
+        ? new Vector3(0, 1, 0)
+        : ARTWORK_FACING_NORMAL;
       let score = 0;
       let sampleTotal = 0;
 
@@ -200,7 +209,7 @@ export class RibbonSeries {
           continue;
         }
 
-        score += widthDirection.clone().normalize().dot(ARTWORK_FACING_NORMAL);
+        score += widthDirection.clone().normalize().dot(orientationReference);
         sampleTotal += 1;
       }
 
@@ -532,6 +541,7 @@ export class RibbonSeries {
     ribbon.setHelixOptions({
       ...this._helixOptions,
       helixMode: false,
+      faceOnRibbonEnabled: false,
       sphericalProjectionEnabled: false,
     });
     ribbon.setSegmentOffset(0);
@@ -605,6 +615,7 @@ export class RibbonSeries {
       ribbon.setHelixOptions({
         ...this._helixOptions,
         helixMode: false,
+        faceOnRibbonEnabled: false,
         sphericalProjectionEnabled: false,
         sphericalProjectionRadius: null,
       });

@@ -254,6 +254,23 @@
                 </div>
 
                 <div
+                    v-if="app.surfaceMode === 'ribbon' && !app.helixEnabled && !app.proceduralPathMode && !app.sphericalProjectionEnabled"
+                    class="tools-geometry-group"
+                >
+                    <div class="tools-toggle-row">
+                        <label class="tools-toggle-main" :for="getInputId('face-on-ribbon')">Face-on Ribbon</label>
+                        <ToggleSwitch
+                            :inputId="getInputId('face-on-ribbon')"
+                            v-model="app.faceOnRibbonEnabled"
+                            :aria-describedby="getInputId('face-on-ribbon-hint')"
+                        />
+                    </div>
+                    <div class="tools-slider-note" :id="getInputId('face-on-ribbon-hint')">
+                        Orient the ribbon surface in the drawing plane.
+                    </div>
+                </div>
+
+                <div
                     v-if="app.surfaceMode !== 'tube'"
                     class="tools-geometry-details"
                 >

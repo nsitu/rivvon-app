@@ -136,6 +136,7 @@ export class Ribbon {
     this.roundedCaps = false;
     this.cornerNarrowingEnabled = false;
     this.surfaceMode = "ribbon";
+    this.faceOnRibbonEnabled = false;
     this.tubeRadiusScale = 0.5;
     this.tubeRadialSegments = 8;
     this.tubeEndStyle = "open";
@@ -207,6 +208,8 @@ export class Ribbon {
       this.cornerNarrowingEnabled = !!options.cornerNarrowingEnabled;
     if (options.surfaceMode !== undefined)
       this.surfaceMode = options.surfaceMode === "tube" ? "tube" : "ribbon";
+    if (options.faceOnRibbonEnabled !== undefined)
+      this.faceOnRibbonEnabled = !!options.faceOnRibbonEnabled;
     if (
       options.tubeRadiusScale !== undefined &&
       Number.isFinite(options.tubeRadiusScale)
@@ -1050,6 +1053,11 @@ export class Ribbon {
       return curve;
     }
     const n = points.length;
+    // Drawings are authored in XY. Only use the in-plane frame for ordinary
+    // ribbons whose entire centerline lies in that plane (or a parallel one).
+    const faceOnRibbon = this.faceOnRibbonEnabled && this.surfaceMode === "ribbon"
+      && !this.helixMode && !this.sphericalProjectionEnabled
+      && points.every(point => Math.abs(point.z - points[0].z) < 1e-8);
 
     // For very short paths, fall back to a simple linear curve
     if (n < 3) {
@@ -1057,6 +1065,7 @@ export class Ribbon {
         points[0].clone(),
         points[n - 1].clone(),
       );
+      curve.faceOnRibbon = faceOnRibbon;
       // LineCurve3 has getPoint / getTangent but not arc-length remap;
       // for 2 points it doesn't matter since it's a straight line.
       return curve;
@@ -1077,6 +1086,7 @@ export class Ribbon {
     //   curve.getPoint(t)   → arc-length-uniform position
     //   curve.getTangent(t) → arc-length-uniform tangent
     const curve = new THREE.Curve();
+    curve.faceOnRibbon = faceOnRibbon;
 
     curve.getPoint = (t) => {
       return spline.getPointAt(Math.max(0, Math.min(1, t)));
@@ -1343,10 +1353,12 @@ export class Ribbon {
     }
 
     const tangent = curve.getTangent(clampedT).normalize();
-    const normal = frameSamples[lowerIndex].normal
-      .clone()
-      .lerp(frameSamples[upperIndex].normal, alpha)
-      .normalize();
+    const normal = curve.faceOnRibbon
+      ? new THREE.Vector3(-tangent.y, tangent.x, 0).normalize()
+      : frameSamples[lowerIndex].normal
+          .clone()
+          .lerp(frameSamples[upperIndex].normal, alpha)
+          .normalize();
     const binormal = new THREE.Vector3()
       .crossVectors(tangent, normal)
       .normalize();

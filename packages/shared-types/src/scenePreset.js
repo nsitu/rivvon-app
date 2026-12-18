@@ -54,7 +54,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     gradientMapMix: 1,
     artworkBlendMode: 'normal', artworkBlendStrength: 1,
     contrast: 1, saturation: 1, ribbonWidthScale: 1, ribbonPathAlignmentMode: 'center',
-    surfaceMode: 'ribbon', tubeRadiusScale: 0.5, tubeRadialSegments: 8, tubeTextureJoinOffsetDegrees: 0,
+    surfaceMode: 'ribbon', faceOnRibbonEnabled: false, tubeRadiusScale: 0.5, tubeRadialSegments: 8, tubeTextureJoinOffsetDegrees: 0,
     tubeEndStyle: 'open',
     tubeJoinOffsetAnimationEnabled: false, tubeJoinOffsetSpeed: 60,
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,

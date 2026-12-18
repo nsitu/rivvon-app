@@ -930,6 +930,7 @@ function getToolbarSettingsDefaults() {
         helixRadius: 0.2,
         helixPitch: 9.0,
         helixStrandWidth: 0.5,
+        faceOnRibbonEnabled: false,
         cornerNarrowingEnabled: false,
         sphericalProjectionLowerLatitudeDegrees: -DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
         sphericalProjectionUpperLatitudeDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
@@ -1261,6 +1262,7 @@ export const useViewerStore = defineStore("viewer", {
         readViewerPreferences().ribbonPathAlignmentMode,
       ),
       surfaceMode: normalizeSurfaceMode(readViewerPreferences().surfaceMode),
+      faceOnRibbonEnabled: false,
       tubeRadiusScale: normalizeTubeRadiusScale(
         readViewerPreferences().tubeRadiusScale,
       ),
@@ -2259,6 +2261,7 @@ export const useViewerStore = defineStore("viewer", {
         ribbonWidthScale: this.ribbonWidthScale,
         ribbonPathAlignmentMode: this.ribbonPathAlignmentMode,
         surfaceMode: this.surfaceMode,
+        faceOnRibbonEnabled: this.faceOnRibbonEnabled,
         tubeRadiusScale: this.tubeRadiusScale,
         tubeRadialSegments: this.tubeRadialSegments,
         tubeEndStyle: this.tubeEndStyle,
@@ -2441,6 +2444,7 @@ sphericalProjectionVerticalWrapAuto:
         this.ribbonWidthScale !== original.ribbonWidthScale ||
         this.ribbonPathAlignmentMode !== original.ribbonPathAlignmentMode ||
         this.surfaceMode !== original.surfaceMode ||
+        this.faceOnRibbonEnabled !== original.faceOnRibbonEnabled ||
         this.tubeRadiusScale !== original.tubeRadiusScale ||
         this.tubeRadialSegments !== original.tubeRadialSegments ||
         this.tubeEndStyle !== original.tubeEndStyle ||
@@ -3247,6 +3251,7 @@ this.sphericalProjectionVerticalWrapAuto !==
         state.ribbonPathAlignmentMode,
       ),
       surfaceMode: normalizeSurfaceMode(state.surfaceMode),
+      faceOnRibbonEnabled: state.faceOnRibbonEnabled,
       tubeRadiusScale: normalizeTubeRadiusScale(state.tubeRadiusScale),
       tubeRadialSegments: normalizeTubeRadialSegments(state.tubeRadialSegments),
       tubeEndStyle: state.surfaceMode === 'tube' ? state.tubeEndStyle : ARTWORK_DEFAULTS.tubeEndStyle,
