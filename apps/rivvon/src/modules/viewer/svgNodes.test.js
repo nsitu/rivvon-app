@@ -47,13 +47,13 @@ describe('SVG node interpretation', () => {
         original.push([point(2, 0), point(4, 0)]);
         const series = seriesFor(null, original);
         expect(series.ribbons).toHaveLength(3);
-        series.setHelixOptions({ svgSmoothNodesEnabled: true });
+        series.setHelixOptions({ svgSmoothNodesEnabled: true, cuspSplittingEnabled: false });
         series.rebuildUpdate(0);
         expect(series.ribbons).toHaveLength(2);
         expect(series.ribbons[0].splineNodes).toEqual([point(-4, 0), point(0, 0), point(-3, 1), point(-3, 4)]);
         expect(series.ribbons[0].splitCusps).toBeNull();
         expect(series.sourcePathsPoints).toEqual(original);
-        series.setHelixOptions({ svgSmoothNodesEnabled: false });
+        series.setHelixOptions({ svgSmoothNodesEnabled: false, cuspSplittingEnabled: true });
         series.rebuildUpdate(0);
         expect(series.ribbons).toHaveLength(3);
         expect(series.lastPathsPoints).toEqual(original);
@@ -132,11 +132,11 @@ describe('SVG node interpretation', () => {
         const series = seriesFor(nodes, original);
         expect(series.ribbons).toHaveLength(2);
         for (let i = 0; i < 3; i++) {
-            series.setHelixOptions({ svgSmoothNodesEnabled: true });
+            series.setHelixOptions({ svgSmoothNodesEnabled: true, cuspSplittingEnabled: false });
             series.rebuildUpdate(0);
             expect(series.ribbons).toHaveLength(1);
             expect(series.lastPathsPoints[0].length).toBeGreaterThan(3);
-            series.setHelixOptions({ svgSmoothNodesEnabled: false });
+            series.setHelixOptions({ svgSmoothNodesEnabled: false, cuspSplittingEnabled: true });
             series.rebuildUpdate(0);
             expect(series.lastPathsPoints).toEqual(original);
             expect(series.sourcePathsPoints).toEqual(original);

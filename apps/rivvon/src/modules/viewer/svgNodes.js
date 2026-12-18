@@ -81,19 +81,22 @@ export function sampleSmoothDrawingPaths(sourcePaths, captureControlPaths = null
         : resolveCuspPaths(sourcePaths, DEFAULT_CUSP_SPLIT_ANGLE, false)
             .map(path => ({ points: path.points, simplify: true }));
 
-    const nodePaths = paths.filter(path => path.points.length >= 2).map(({ points, simplify }) => {
-        const closed = points.length > 2 && points[0].distanceToSquared(points.at(-1)) < 1e-12;
-        const size = new Box3().setFromPoints(points).getSize(new Vector3());
-        // Use a small fraction of each outline's size so densely sampled
-        // straight segments collapse back to corner anchors while curved
-        // outlines and small details keep enough control points.
-        const tolerance = Math.max(size.x, size.y) * 0.005;
-        const simplified = simplify && size.z < 1e-8 && tolerance > 0
-            ? rdpSimplify(points, tolerance) : points;
-        // Closed splines need at least three distinct anchors. Keep the
-        // source points if simplifying a very thin loop collapses it.
-        const nodes = closed && simplified.length < 4 ? points : simplified;
-        return { points: nodes, closed };
-    });
+    const nodePaths = paths.filter(path => path.points.length >= 2)
+        .map(({ points, simplify }) => deriveSmoothPathNodes(points, simplify));
     return sampleSvgNodes(nodePaths);
+}
+
+/** Recover anchors for a whole outline or an individual cusp-split section. */
+export function deriveSmoothPathNodes(points, simplify = true, closed = points.length > 2 && points[0].distanceToSquared(points.at(-1)) < 1e-12) {
+    const size = new Box3().setFromPoints(points).getSize(new Vector3());
+    // Use a small fraction of each outline's size so densely sampled
+    // straight segments collapse back to corner anchors while curved
+    // outlines and small details keep enough control points.
+    const tolerance = Math.max(size.x, size.y) * 0.005;
+    const simplified = simplify && size.z < 1e-8 && tolerance > 0
+        ? rdpSimplify(points, tolerance) : points;
+    // Closed splines need at least three distinct anchors. Keep the
+    // source points if simplifying a very thin loop collapses it.
+    const nodes = closed && simplified.length < 4 ? points : simplified;
+    return { points: nodes, closed };
 }

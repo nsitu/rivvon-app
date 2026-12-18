@@ -62,7 +62,8 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     tubeEndStyle: 'open',
     tubeJoinOffsetAnimationEnabled: false, tubeJoinOffsetSpeed: 60,
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,
-    capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false, cuspSplittingEnabled: true, cuspSplitAngle: 60,
+    capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false, pathSmoothingAmount: 1, cuspSplittingEnabled: true, cuspSplitAngle: 60,
+    cuspFoldEnabled: false, cuspFoldRadius: 0.15,
     ...GRID_REPEAT_DEFAULTS,
     sphericalProjectionEnabled: false, sphericalProjectionWrapDegrees: 100,
     sphericalProjectionLowerLatitudeDegrees: -50, sphericalProjectionUpperLatitudeDegrees: 50,
@@ -108,6 +109,8 @@ const RANGES = {
     adaptiveCornerTwistStrength: [0, 1], adaptiveCornerTwistThreshold: [0, 2], adaptiveCornerTwistTransitionLength: [0, 2],
     ribbonWeavingHeight: [0.05, 3], ribbonWeavingTransitionLength: [0.1, 3],
     cuspSplitAngle: [0, 175],
+    cuspFoldRadius: [0.05, 1.5],
+    pathSmoothingAmount: [0, 1],
     tubeTextureJoinOffsetDegrees: [-360, 360], helixRadius: [0, 10], helixPitch: [0.01, 100], helixStrandWidth: [0.01, 10],
     tubeJoinOffsetSpeed: [MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED],
     gridRepeatColumns: [MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT], gridRepeatRows: [MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT],
@@ -175,7 +178,7 @@ const SOURCE_KEYS = new Set(['text', 'font', 'fontFamily', 'fontId', 'fontWeight
     'hexcode', 'label', 'fileName', 'type', 'settings', 'radius', 'width', 'handedness', 'twistPhase',
     'amplitudeMin', 'amplitudeMax', 'frequencyMin', 'frequencyMax', 'domainWidth', 'phaseSpeed',
     'amplitudeCycleSpeed', 'frequencyCycleSpeed', 'frequencyCyclePhase', 'verticalOffset', 'sampleCount',
-    'hourHandLength', 'minuteHandLength', 'secondHandLength', 'millisecondHandLength', 'svgNodes', 'svgSmoothNodesEnabled', 'captureControlPaths']);
+    'hourHandLength', 'minuteHandLength', 'secondHandLength', 'millisecondHandLength', 'svgNodes', 'svgSmoothNodesEnabled', 'pathSmoothingAmount', 'captureControlPaths']);
 function authoringMetadata(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     const output = {};
@@ -184,6 +187,7 @@ function authoringMetadata(input) {
         if (key === 'svgNodes') output[key] = normalizeSvgNodes(value);
         else if (key === 'captureControlPaths') output[key] = normalizeCaptureControlPaths(value);
         else if (key === 'svgSmoothNodesEnabled') output[key] = value === true;
+        else if (key === 'pathSmoothingAmount') output[key] = finite(value, key, 0, 1);
         else if (key === 'settings') output[key] = authoringMetadata(value);
         else if (typeof value === 'number') output[key] = finite(value, key);
         else if (typeof value === 'string') output[key] = text(value, key === 'text' ? 10000 : 500);

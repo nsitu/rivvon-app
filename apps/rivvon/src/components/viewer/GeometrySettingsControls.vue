@@ -15,9 +15,22 @@
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
     const inputIdPrefix = `geometry-settings-${instanceUid}`;
     const gridRepeatAvailable = computed(() => !app.proceduralPathMode);
-    const cuspSplittingAvailable = computed(() => !app.proceduralPathMode && !app.svgSmoothNodesEnabled);
-    const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value && app.cuspSplittingEnabled);
+    const cuspSplittingAvailable = computed(() => !app.proceduralPathMode);
+    const cuspFoldingAvailable = computed(() => cuspSplittingAvailable.value && app.faceOnRibbonEnabled
+        && app.surfaceMode === 'ribbon' && !app.helixMode && !app.sphericalProjectionEnabled);
+    const cuspTreatmentOptions = computed(() => [
+        { label: 'Split', value: 'split' },
+        ...(cuspFoldingAvailable.value ? [{ label: 'Fold', value: 'fold' }] : []),
+        { label: 'Continuous', value: 'continuous' },
+    ]);
+    const cuspTreatment = computed({
+        get: () => app.cuspFoldEnabled && cuspFoldingAvailable.value ? 'fold' : app.cuspSplittingEnabled ? 'split' : 'continuous',
+        set: value => app.$patch({ cuspSplittingEnabled: value === 'split', cuspFoldEnabled: value === 'fold' }),
+    });
+    const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value && cuspTreatment.value === 'split');
     const cuspSplitAngle = ref(app.cuspSplitAngle);
+    const cuspFoldRadius = ref(app.cuspFoldRadius);
+    const pathSmoothingAmount = ref(app.pathSmoothingAmount);
     const gridColumns = ref(app.gridRepeatColumns);
     const gridRows = ref(app.gridRepeatRows);
     const gridColumnSpacing = ref(app.gridRepeatColumnSpacing);
@@ -27,6 +40,8 @@
     watch(() => app.gridRepeatColumnSpacing, value => { gridColumnSpacing.value = value; });
     watch(() => app.gridRepeatRowSpacing, value => { gridRowSpacing.value = value; });
     watch(() => app.cuspSplitAngle, value => { cuspSplitAngle.value = value; });
+    watch(() => app.cuspFoldRadius, value => { cuspFoldRadius.value = value; });
+    watch(() => app.pathSmoothingAmount, value => { pathSmoothingAmount.value = value; });
     const gridRepeatModel = computed({
         get: () => app.gridRepeatEnabled,
         set: value => app.setGridRepeatEnabled(value),
@@ -141,24 +156,52 @@
                         />
                     </div>
                     <div class="tools-slider-note" :id="getInputId('smooth-svg-nodes-hint')">
-                        Connect path nodes with a smooth, continuous curve through sharp corners.
+                        Round bends within each ribbon section.
+                    </div>
+                    <div v-if="app.svgSmoothNodesEnabled" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label :id="getInputId('path-smoothing-amount-label')">Smoothing Amount</label>
+                            <span class="tools-slider-value">{{ Math.round(pathSmoothingAmount * 100) }}%</span>
+                        </div>
+                        <Slider
+                            v-model="pathSmoothingAmount"
+                            :min="0" :max="1" :step="0.05"
+                            :aria-labelledby="getInputId('path-smoothing-amount-label')"
+                            :aria-describedby="getInputId('path-smoothing-amount-hint')"
+                            class="tools-range-slider"
+                            @slideend="app.pathSmoothingAmount = pathSmoothingAmount"
+                            @click="app.pathSmoothingAmount = pathSmoothingAmount"
+                            @keyup="app.pathSmoothingAmount = pathSmoothingAmount"
+                            @focusout="app.pathSmoothingAmount = pathSmoothingAmount"
+                        />
+                        <div class="tools-slider-note" :id="getInputId('path-smoothing-amount-hint')">
+                            Lower values stay closer to the original outline.
+                        </div>
                     </div>
                 </div>
                 <div v-if="cuspSplittingAvailable" class="tools-geometry-group">
-                    <div class="tools-toggle-row">
-                        <label class="tools-toggle-main" :for="getInputId('cusp-splitting')">Cusp Splitting</label>
-                        <ToggleSwitch
-                            :inputId="getInputId('cusp-splitting')"
-                            v-model="app.cuspSplittingEnabled"
-                            :aria-describedby="getInputId('cusp-splitting-hint')"
-                        />
+                    <div class="tools-select-block">
+                        <label class="tools-select-label" :for="getInputId('cusp-treatment')">Cusp Treatment</label>
+                        <div class="tools-select-wrap">
+                            <Select
+                                :inputId="getInputId('cusp-treatment')"
+                                v-model="cuspTreatment"
+                                :options="cuspTreatmentOptions"
+                                option-label="label"
+                                option-value="value"
+                                :aria-describedby="getInputId('cusp-treatment-hint')"
+                                class="tools-select"
+                            />
+                        </div>
                     </div>
-                    <div class="tools-slider-note" :id="getInputId('cusp-splitting-hint')">
-                        Split sharp corners into separately capped ribbons. Turn off to keep the path continuous through cusps.
+                    <div class="tools-slider-note" :id="getInputId('cusp-treatment-hint')">
+                        {{ cuspTreatment === 'split' ? 'Split sharp corners into separately capped ribbons.'
+                            : cuspTreatment === 'fold' ? 'Turn the ribbon over through a rounded diagonal fold at each qualifying corner.'
+                            : 'Keep the ribbon continuous through sharp corners.' }}
                     </div>
-                    <div v-if="app.cuspSplittingEnabled" class="tools-latitude-range">
+                    <div v-if="cuspTreatment !== 'continuous'" class="tools-latitude-range">
                         <div class="tools-latitude-range-head">
-                            <label :id="getInputId('cusp-split-angle-label')">Cusp Split Threshold</label>
+                            <label :id="getInputId('cusp-split-angle-label')">Cusp Threshold</label>
                             <span class="tools-slider-value">{{ Math.round(cuspSplitAngle) }}°</span>
                         </div>
                         <Slider
@@ -173,8 +216,31 @@
                             @focusout="app.cuspSplitAngle = cuspSplitAngle"
                         />
                     </div>
-                    <div v-if="app.cuspSplittingEnabled" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
-                        Split corners at or below this inside angle. Higher values split gentler bends.
+                    <div v-if="cuspTreatment !== 'continuous'" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
+                        Treat corners at or below this inside angle. Higher values include gentler bends.
+                    </div>
+                    <div v-if="cuspTreatment === 'fold'" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label :id="getInputId('cusp-fold-radius-label')">Fold Radius</label>
+                            <span class="tools-slider-value">{{ cuspFoldRadius.toFixed(2) }}x</span>
+                        </div>
+                        <Slider
+                            v-model="cuspFoldRadius"
+                            :min="0.05" :max="1.5" :step="0.05"
+                            :aria-labelledby="getInputId('cusp-fold-radius-label')"
+                            :aria-describedby="getInputId('cusp-fold-radius-hint')"
+                            class="tools-range-slider"
+                            @slideend="app.cuspFoldRadius = cuspFoldRadius"
+                            @click="app.cuspFoldRadius = cuspFoldRadius"
+                            @keyup="app.cuspFoldRadius = cuspFoldRadius"
+                            @focusout="app.cuspFoldRadius = cuspFoldRadius"
+                        />
+                        <div class="tools-slider-note" :id="getInputId('cusp-fold-radius-hint')">
+                            Radius of the rounded crease, in ribbon widths. Closely spaced folds may use a smaller radius.
+                        </div>
+                        <div class="tools-slider-note">
+                            Folded paths use their own deformation. Corner twist, corner narrowing and weaving apply to other paths.
+                        </div>
                     </div>
                 </div>
                 <div v-if="gridRepeatAvailable" class="tools-geometry-group">

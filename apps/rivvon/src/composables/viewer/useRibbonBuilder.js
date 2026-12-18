@@ -7,6 +7,7 @@ import { RibbonSeries } from '../../modules/viewer/ribbonSeries';
 import { GridRepeatLimitError } from '../../modules/viewer/gridRepeat.js';
 import { GRID_REPEAT_DEFAULTS, normalizeGridRepeatSettings } from '../../../../../packages/shared-types/src/gridRepeat.js';
 import { normalizeCaptureControlPaths, normalizeSvgNodes } from '../../../../../packages/shared-types/src/svgNodes.js';
+import { normalizePathSmoothingAmount } from '../../modules/viewer/pathSmoothing.js';
 import {
     DEFAULT_CLOCK_SETTINGS,
     DEFAULT_MOBIUS_SETTINGS,
@@ -28,6 +29,7 @@ export function useRibbonBuilder(ctx) {
         ctx.app.svgNodesAvailable = !!series.svgNodes?.length;
         if (!ctx.app.isRestoringPreset) {
             ctx.app.svgSmoothNodesEnabled = ctx.app.svgNodesAvailable && source?.svgSmoothNodesEnabled === true;
+            ctx.app.pathSmoothingAmount = normalizePathSmoothingAmount(source?.pathSmoothingAmount);
         }
     }
 
@@ -109,10 +111,13 @@ export function useRibbonBuilder(ctx) {
         candidate.captureControlPaths = captureControlPaths;
         const smooth = ctx.app.isRestoringPreset
             ? ctx.app.svgSmoothNodesEnabled : options.source?.svgSmoothNodesEnabled === true;
+        const smoothingAmount = normalizePathSmoothingAmount(ctx.app.isRestoringPreset
+            ? ctx.app.pathSmoothingAmount : options.source?.pathSmoothingAmount);
         const geometryOptions = {
             ...ctx.app.helixOptions,
             ...(ctx.app.gridRepeatEnabled ? normalizeGridRepeatSettings(ctx.app) : GRID_REPEAT_DEFAULTS),
             svgSmoothNodesEnabled: smooth,
+            pathSmoothingAmount: smoothingAmount,
             ...(ctx.app.isRestoringPreset ? {} : { sphericalProjectionVerticalWrapAuto: true }),
         };
         try {
@@ -135,6 +140,7 @@ export function useRibbonBuilder(ctx) {
         ctx.ribbonSeries.value = candidate;
         ctx.app.svgNodesAvailable = !!svgNodes?.length;
         ctx.app.svgSmoothNodesEnabled = smooth;
+        ctx.app.pathSmoothingAmount = smoothingAmount;
         ctx.app.gridRepeatError = '';
         if (!ctx.app.isRestoringPreset) ctx.app.sphericalProjectionVerticalWrapAuto = true;
         syncGeometryState(candidate);
@@ -667,7 +673,10 @@ export function useRibbonBuilder(ctx) {
             return false;
         }
         const changedSmoothingMode = previous.svgSmoothNodesEnabled !== next.svgSmoothNodesEnabled;
+        const changedSmoothingAmount = next.svgSmoothNodesEnabled && previous.pathSmoothingAmount !== next.pathSmoothingAmount;
         const changedCuspSplitting = previous.cuspSplittingEnabled !== next.cuspSplittingEnabled
+            || previous.cuspFoldEnabled !== next.cuspFoldEnabled
+            || previous.cuspFoldRadius !== next.cuspFoldRadius
             || previous.cuspSplitAngle !== next.cuspSplitAngle;
         const changedGrid = Object.keys(GRID_REPEAT_DEFAULTS)
             .some(key => previous[key] !== next[key]);
@@ -676,7 +685,7 @@ export function useRibbonBuilder(ctx) {
         syncGeometryState(series);
         ctx.app.gridRepeatError = '';
         if (changedSmoothingMode) ctx.cinematicCamera.clearROIs();
-        else if (changedGrid || changedCuspSplitting) ctx.cinematicCamera.invalidateAutoROIs?.();
+        else if (changedGrid || changedCuspSplitting || changedSmoothingAmount) ctx.cinematicCamera.invalidateAutoROIs?.();
         return true;
     }
 

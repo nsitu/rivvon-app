@@ -11,6 +11,7 @@ import {
 } from "./capStyle.js";
 import { reprojectPointToSphere } from "./sphericalProjection.js";
 import { sampleRibbonWeave } from "./ribbonWeaving.js";
+import { FOLD_ACROSS_SEGMENTS, FOLD_LONGITUDINAL_SAMPLES, sampleFoldFrame, setFoldedRibbonVertex } from "./ribbonFoldGeometry.js";
 import {
   buildRibbonTileIntervals,
   summarizeRibbonTileIntervals,
@@ -115,6 +116,7 @@ export class Ribbon {
     this.lastWidth = 1;
     this.segmentOffset = 0;
     this.pathLength = 0;
+    this.foldedPath = null;
     this.layoutMode = "measuringTape";
     this.layoutMetadata = null;
     this.textureOrientationMirrorY = false;
@@ -763,7 +765,7 @@ export class Ribbon {
   }
 
   buildSegmentedRibbon(points, width, time) {
-    const totalLength = this.calculatePathLength(points);
+    const totalLength = this.foldedPath?.length ?? this.calculatePathLength(points);
     this.pathLength = totalLength; // Store for use in wave calculations
     const tileWorldLength = Math.max(0.0001, width);
     const intervals = buildRibbonTileIntervals({
@@ -790,17 +792,18 @@ export class Ribbon {
     this.cleanupOldMesh();
 
     // Create curve for the path
-    const curve = this.createCurveFromPoints(points);
+    const curve = this.foldedPath ? null : this.createCurveFromPoints(points);
     // console.log('[Ribbon] Curve created from points');
 
-    const pointsPerSegment = this._getBasePointsPerSegment();
-    const frameSamples = this.createFrameSamples(
+    const pointsPerSegment = this.foldedPath ? FOLD_LONGITUDINAL_SAMPLES : this._getBasePointsPerSegment();
+    const frameSamples = this.foldedPath ? null : this.createFrameSamples(
       curve,
       Math.max(2, segmentCount * pointsPerSegment + 1),
       width,
     );
     const useCornerNarrowing =
       this.cornerNarrowingEnabled &&
+      !this.foldedPath &&
       !this.helixMode &&
       this.surfaceMode !== "tube";
     const cornerIntervalFn = useCornerNarrowing
@@ -1384,6 +1387,7 @@ export class Ribbon {
 
   _sampleFrame(curve, frameSamples, globalT) {
     const clampedT = Math.max(0, Math.min(1, globalT));
+    if (this.foldedPath) return sampleFoldFrame(this.foldedPath, clampedT * this.pathLength);
     if (this.pathGeometry?.type === "circle") {
       const theta = Math.PI * 2 * clampedT;
       const tangent = curve.getTangent(clampedT);
@@ -1546,6 +1550,9 @@ export class Ribbon {
         ) * this.waveAmplitude
       : 0;
 
+    if (this.foldedPath) {
+      return setFoldedRibbonVertex(target, this.foldedPath, frame, scaledAcross * width, wavePhase, scratch);
+    }
     if (this.helixMode) {
       const helixAngle =
         frame.globalT * this._getHelixPitch() * Math.PI * 2 + strandOffset;
@@ -1761,8 +1768,9 @@ export class Ribbon {
     const acrossValues = [];
     const widthScales = [];
     const scratch = this._createAnimationScratch();
-    const left = new THREE.Vector3();
-    const right = new THREE.Vector3();
+    const vertex = new THREE.Vector3();
+    const acrossSegments = this.foldedPath ? FOLD_ACROSS_SEGMENTS : 1;
+    const stride = acrossSegments + 1;
 
     for (let i = 0; i <= pointsPerSegment; i++) {
       const localT = i / pointsPerSegment;
@@ -1772,44 +1780,20 @@ export class Ribbon {
         ? Math.max(0, Math.min(1, widthScaleFn(localT, globalT)))
         : 1;
 
-      this._setAnimatedVertexPosition(
-        left,
-        frame,
-        width,
-        -0.5,
-        widthScale,
-        time,
-        strandOffset,
-        scratch,
-      );
-      this._setAnimatedVertexPosition(
-        right,
-        frame,
-        width,
-        0.5,
-        widthScale,
-        time,
-        strandOffset,
-        scratch,
-      );
-
-      positions.push(left.x, left.y, left.z);
-      positions.push(right.x, right.y, right.z);
       const sampleU = uStart + localT * (uEnd - uStart);
       const edgeNoiseU = this.segmentOffset + frame.arcLength / tileWorldLength;
       const capStartU = frame.arcLength / capWorldLength;
       const capEndU = (pathLength - frame.arcLength) / capWorldLength;
-      uvs.push(sampleU, 0);
-      uvs.push(sampleU, 1);
-      maskVs.push(0, 1);
-      edgeNoiseUs.push(edgeNoiseU);
-      edgeNoiseUs.push(edgeNoiseU);
-      capStartUs.push(capStartU);
-      capStartUs.push(capStartU);
-      capEndUs.push(capEndU);
-      capEndUs.push(capEndU);
-
-      for (const acrossValue of [-0.5, 0.5]) {
+      for (let j = 0; j <= acrossSegments; j++) {
+        const v = j / acrossSegments;
+        const acrossValue = v - 0.5;
+        this._setAnimatedVertexPosition(vertex, frame, width, acrossValue, widthScale, time, strandOffset, scratch);
+        positions.push(vertex.x, vertex.y, vertex.z);
+        uvs.push(sampleU, v);
+        maskVs.push(v);
+        edgeNoiseUs.push(edgeNoiseU);
+        capStartUs.push(capStartU);
+        capEndUs.push(capEndU);
         basePositions.push(frame.point.clone());
         normals.push(frame.normal.clone());
         binormals.push(frame.binormal.clone());
@@ -1822,9 +1806,11 @@ export class Ribbon {
       }
 
       if (i < pointsPerSegment) {
-        const base = i * 2;
-        indices.push(base, base + 1, base + 2);
-        indices.push(base + 1, base + 3, base + 2);
+        for (let j = 0; j < acrossSegments; j++) {
+          const base = i * stride + j;
+          indices.push(base, base + 1, base + stride);
+          indices.push(base + 1, base + stride + 1, base + stride);
+        }
       }
     }
 

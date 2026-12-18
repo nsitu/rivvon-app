@@ -12,7 +12,8 @@ describe('SVG source lifecycle', () => {
         const manager = { getMaterial: () => material, getOrCreateMaterialForSegment: () => material };
         const app = {
             svgSmoothNodesEnabled: false,
-            get helixOptions() { return { svgSmoothNodesEnabled: this.svgSmoothNodesEnabled, undulationEnabled: false }; },
+            cuspSplittingEnabled: false,
+            get helixOptions() { return { svgSmoothNodesEnabled: this.svgSmoothNodesEnabled, cuspSplittingEnabled: this.cuspSplittingEnabled, undulationEnabled: false }; },
             normalizeTextureOrientation: false,
             setProceduralPathMode: vi.fn(),
         };
@@ -32,6 +33,7 @@ describe('SVG source lifecycle', () => {
             expect(series.sourcePathsPoints).toEqual(original);
             expect(series.ribbons).toHaveLength(1);
             app.svgSmoothNodesEnabled = false;
+            app.cuspSplittingEnabled = true;
             builder.setHelixMode(app.helixOptions);
             expect(series.ribbons).toHaveLength(2);
             expect(series.lastPathsPoints).toEqual(original);
@@ -72,16 +74,17 @@ describe('SVG source lifecycle', () => {
         const material = new MeshBasicMaterial();
         const manager = { getMaterial: () => material, getOrCreateMaterialForSegment: () => material };
         const app = { svgSmoothNodesEnabled: false,
-            get helixOptions() { return { svgSmoothNodesEnabled: this.svgSmoothNodesEnabled, undulationEnabled: false }; },
+            get helixOptions() { return { svgSmoothNodesEnabled: this.svgSmoothNodesEnabled, pathSmoothingAmount: this.pathSmoothingAmount, undulationEnabled: false }; },
             setProceduralPathMode: vi.fn() };
         const ctx = { app, scene: shallowRef(new Scene()), tileManager: shallowRef(manager), tileManagers: shallowRef([]),
             ribbon: shallowRef(null), ribbonSeries: shallowRef(null), cinematicCamera: { clearROIs: vi.fn() } };
         const points = [new Vector3(-2, 0), new Vector3(0, 2), new Vector3(2, 0)];
         const builder = useRibbonBuilder(ctx);
         try {
-            const series = await builder.createRibbonSeries([points], { source: { hexcode: '1F600', svgSmoothNodesEnabled: true } });
+            const series = await builder.createRibbonSeries([points], { source: { hexcode: '1F600', svgSmoothNodesEnabled: true, pathSmoothingAmount: 0.35 } });
             expect(app.svgNodesAvailable).toBe(false);
             expect(app.svgSmoothNodesEnabled).toBe(true);
+            expect(app.pathSmoothingAmount).toBe(0.35);
             expect(series.lastPathsPoints[0].length).toBeGreaterThan(3);
             builder.rebuildRibbonsWithNewTextures();
             expect(series.sourcePathsPoints).toEqual([points]);

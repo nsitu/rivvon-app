@@ -291,11 +291,30 @@ describe('scene preset contract', () => {
         expect(normalizeScenePreset(sampleScene()).artwork.ribbonWeavingMeetAtCusps).toBe(false);
     });
 
+    it('round-trips smoothing amount, including from an older scene with full smoothing by default', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.svgSmoothNodesEnabled = true;
+        store.pathSmoothingAmount = 0.3;
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const scene = sampleScene();
+        scene.geometry.source = { svgSmoothNodesEnabled: true, pathSmoothingAmount: 0.3 };
+        scene.artwork = store.getArtworkSettingsSnapshot();
+        const saved = normalizeScenePreset(scene);
+        store.pathSmoothingAmount = 1;
+        store.applyArtworkSettingsSnapshot(saved.artwork);
+        expect(store.helixOptions.pathSmoothingAmount).toBe(0.3);
+        expect(saved.geometry.source.pathSmoothingAmount).toBe(0.3);
+        expect(normalizeScenePreset(sampleScene()).artwork.pathSmoothingAmount).toBe(1);
+    });
+
     it('round-trips cusp split angle and capture control paths', () => {
         const store = useViewerStore();
         store.captureToolsPanelOriginalState();
         store.cuspSplitAngle = 110;
         store.cuspSplittingEnabled = false;
+        store.cuspFoldEnabled = true;
+        store.cuspFoldRadius = 0.4;
         expect(store.hasToolsPanelChanges()).toBe(true);
         const scene = sampleScene();
         scene.geometry.source = { captureControlPaths: [{ points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], passthrough: true }] };
@@ -303,14 +322,20 @@ describe('scene preset contract', () => {
         const saved = normalizeScenePreset(scene);
         store.cuspSplitAngle = 60;
         store.cuspSplittingEnabled = true;
+        store.cuspFoldEnabled = false;
+        store.cuspFoldRadius = 0.15;
         store.applyArtworkSettingsSnapshot(saved.artwork);
         expect(store.helixOptions.cuspSplitAngle).toBe(110);
         expect(store.helixOptions.cuspSplittingEnabled).toBe(false);
+        expect(store.helixOptions.cuspFoldEnabled).toBe(true);
+        expect(store.helixOptions.cuspFoldRadius).toBe(0.4);
         expect(saved.geometry.source.captureControlPaths).toEqual([{
             points: [{ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 0 }], passthrough: true,
         }]);
         expect(normalizeScenePreset(sampleScene()).artwork.cuspSplitAngle).toBe(60);
         expect(normalizeScenePreset(sampleScene()).artwork.cuspSplittingEnabled).toBe(true);
+        expect(normalizeScenePreset(sampleScene()).artwork.cuspFoldEnabled).toBe(false);
+        expect(normalizeScenePreset(sampleScene()).artwork.cuspFoldRadius).toBe(0.15);
     });
 
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {

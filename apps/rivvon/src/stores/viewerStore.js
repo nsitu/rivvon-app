@@ -907,7 +907,10 @@ function getToolbarSettingsDefaults() {
     "2D Geometry": {
       state: {
         svgSmoothNodesEnabled: false,
+        pathSmoothingAmount: ARTWORK_DEFAULTS.pathSmoothingAmount,
         cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
+        cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
+        cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
         cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
         gridRepeatError: '',
         ...GRID_REPEAT_DEFAULTS,
@@ -1306,8 +1309,11 @@ export const useViewerStore = defineStore("viewer", {
       gridRepeatError: '',
       isGeometryRebuilding: false,
       svgSmoothNodesEnabled: false,
+      pathSmoothingAmount: ARTWORK_DEFAULTS.pathSmoothingAmount,
       svgNodesAvailable: false,
       cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
+      cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
+      cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
       cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
       capStyle: CAP_STYLE_ROUNDED,
       roundedCaps: true, // Legacy alias for capStyle === 'rounded'
@@ -2309,7 +2315,10 @@ export const useViewerStore = defineStore("viewer", {
         capStyle: this.capStyle,
         cornerNarrowingEnabled: this.cornerNarrowingEnabled,
         svgSmoothNodesEnabled: this.svgSmoothNodesEnabled,
+        pathSmoothingAmount: this.pathSmoothingAmount,
         cuspSplittingEnabled: this.cuspSplittingEnabled,
+        cuspFoldEnabled: this.cuspFoldEnabled,
+        cuspFoldRadius: this.cuspFoldRadius,
         cuspSplitAngle: this.cuspSplitAngle,
         ...normalizeGridRepeatSettings(this),
         sphericalProjectionEnabled: this.sphericalProjectionEnabled,
@@ -2505,7 +2514,10 @@ sphericalProjectionVerticalWrapAuto:
         this.capStyle !== original.capStyle ||
         this.cornerNarrowingEnabled !== original.cornerNarrowingEnabled ||
         this.svgSmoothNodesEnabled !== original.svgSmoothNodesEnabled ||
+        this.pathSmoothingAmount !== original.pathSmoothingAmount ||
         this.cuspSplittingEnabled !== original.cuspSplittingEnabled ||
+        this.cuspFoldEnabled !== original.cuspFoldEnabled ||
+        this.cuspFoldRadius !== original.cuspFoldRadius ||
         this.cuspSplitAngle !== original.cuspSplitAngle ||
         this.gridRepeatEnabled !== original.gridRepeatEnabled ||
         this.gridRepeatColumns !== original.gridRepeatColumns ||
@@ -3323,7 +3335,10 @@ this.sphericalProjectionVerticalWrapAuto !==
         CAP_STYLE_ROUNDED,
       cornerNarrowingEnabled: state.cornerNarrowingEnabled,
       svgSmoothNodesEnabled: state.svgSmoothNodesEnabled,
+      pathSmoothingAmount: state.pathSmoothingAmount,
       cuspSplittingEnabled: state.cuspSplittingEnabled,
+      cuspFoldEnabled: state.cuspFoldEnabled,
+      cuspFoldRadius: state.cuspFoldRadius,
       cuspSplitAngle: state.cuspSplitAngle,
       // Dormant settings do not trigger geometry changes, and procedural
       // sources use their own build path. Preserve the stored recipe for later.

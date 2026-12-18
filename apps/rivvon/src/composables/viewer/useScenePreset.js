@@ -55,8 +55,8 @@ export function useScenePreset(ctx, { textures, ribbons, renderLoop, updateBackg
         const scene = normalizeScenePreset({
             schemaVersion: SCENE_PRESET_VERSION,
             geometry: { paths: serializeDrawingPaths(series.sourcePathsPoints), kind, title,
-                source: !series.proceduralSource && (series.svgNodes?.length || source?.svgSmoothNodesEnabled !== undefined || ctx.app.svgSmoothNodesEnabled)
-                    ? { ...source, ...(series.svgNodes?.length ? { svgNodes: series.svgNodes } : {}), svgSmoothNodesEnabled: ctx.app.svgSmoothNodesEnabled }
+                source: !series.proceduralSource && (series.svgNodes?.length || source?.svgSmoothNodesEnabled !== undefined || source?.pathSmoothingAmount !== undefined || ctx.app.svgSmoothNodesEnabled)
+                    ? { ...source, ...(series.svgNodes?.length ? { svgNodes: series.svgNodes } : {}), svgSmoothNodesEnabled: ctx.app.svgSmoothNodesEnabled, pathSmoothingAmount: ctx.app.pathSmoothingAmount ?? 1 }
                     : source,
                 width: series.lastWidth || 1.2,
                 procedural: series.proceduralSource ? { type: series.proceduralSource.type, settings: series.proceduralSource.settings,

@@ -724,9 +724,9 @@
             toast.add({ severity: 'error', summary: 'Could not save path smoothing', detail: error.message, life: 4000 });
         });
     }
-    watch(() => app.svgSmoothNodesEnabled, (enabled) => {
+    watch(() => [app.svgSmoothNodesEnabled, app.pathSmoothingAmount], ([enabled, amount]) => {
         if (currentDrawingKind.value && !app.proceduralPathMode) {
-            currentDrawingSource.value = { ...currentDrawingSource.value, svgSmoothNodesEnabled: enabled };
+            currentDrawingSource.value = { ...currentDrawingSource.value, svgSmoothNodesEnabled: enabled, pathSmoothingAmount: amount };
             // Geometry interpretation belongs to the local drawing. Serialize
             // writes so rapid toggles cannot save an older mode over a newer one.
             const id = currentSmoothingDrawingId.value;
@@ -1939,8 +1939,9 @@
             });
             if (revision === drawingHeaderRevision && !app.proceduralPathMode) {
                 currentSmoothingDrawingId.value = savedDrawing.id;
-                if ((savedDrawing.source?.svgSmoothNodesEnabled === true) !== app.svgSmoothNodesEnabled) {
-                    const source = { ...currentDrawingSource.value, svgSmoothNodesEnabled: app.svgSmoothNodesEnabled };
+                if ((savedDrawing.source?.svgSmoothNodesEnabled === true) !== app.svgSmoothNodesEnabled
+                    || (savedDrawing.source?.pathSmoothingAmount ?? 1) !== app.pathSmoothingAmount) {
+                    const source = { ...currentDrawingSource.value, svgSmoothNodesEnabled: app.svgSmoothNodesEnabled, pathSmoothingAmount: app.pathSmoothingAmount };
                     currentDrawingSource.value = source;
                     saveDrawingSmoothingMode(savedDrawing.id, source);
                 }

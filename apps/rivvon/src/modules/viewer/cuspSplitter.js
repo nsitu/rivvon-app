@@ -154,9 +154,9 @@ export function getSplitCuspEndpoints(paths, angleThresholdDeg = DEFAULT_CUSP_SP
 }
 
 /** Rejoin the inferred splits in older drawings before applying a new threshold. */
-export function resolveCuspPaths(paths, angle = DEFAULT_CUSP_SPLIT_ANGLE, enabled = true) {
+export function resolveCuspPaths(paths, angle = DEFAULT_CUSP_SPLIT_ANGLE, enabled = true, reapplyDefault = false) {
     const originalCusps = getSplitCuspEndpoints(paths);
-    if (enabled && angle === DEFAULT_CUSP_SPLIT_ANGLE) {
+    if (enabled && angle === DEFAULT_CUSP_SPLIT_ANGLE && !reapplyDefault) {
         return paths.map((points, index) => ({ points, splitCusps: originalCusps[index] }));
     }
     const joined = [];

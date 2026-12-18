@@ -91,6 +91,15 @@ describe('adjustable cusp splitting', () => {
             expect(series.ribbons[1].weaveProfile[0].height).toBeLessThan(0);
             expect(series.lastPathsPoints.at(-1)).toEqual(original.at(-1));
             expect(series.sourcePathsPoints).toEqual(original);
+            const cuspPoint = series.lastPathsPoints[0].at(-1).clone();
+            series.setHelixOptions({ svgSmoothNodesEnabled: true, pathSmoothingAmount: 0.35 });
+            series.rebuildUpdate(0);
+            expect(series.ribbons).toHaveLength(3);
+            expect(series.lastPathsPoints[0].at(-1).distanceTo(cuspPoint)).toBeLessThan(1e-7);
+            expect(series.lastPathsPoints[1][0].distanceTo(cuspPoint)).toBeLessThan(1e-7);
+            expect(series.ribbons[0].splitCusps.end).toBe(true);
+            expect(series.ribbons[1].splitCusps.start).toBe(true);
+            series.setHelixOptions({ svgSmoothNodesEnabled: false });
             series.setHelixOptions({ cuspSplittingEnabled: false });
             series.rebuildUpdate(0);
             expect(series.ribbons).toHaveLength(2);
