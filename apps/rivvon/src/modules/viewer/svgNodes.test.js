@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Scene, MeshBasicMaterial, Vector3 } from 'three';
-import { svgPathDataToNodes, sampleSvgNodes } from './svgNodes.js';
+import { svgPathDataToNodes, sampleSvgNodes, sampleSmoothDrawingPaths } from './svgNodes.js';
+import { splitAtCusps3D } from './cuspSplitter.js';
 import { RibbonSeries } from './ribbonSeries.js';
 import { projectPathsToSphere } from './sphericalProjection.js';
 import { normalizeSvgNodes } from '../../../../../packages/shared-types/src/svgNodes.js';
@@ -28,6 +29,53 @@ function seriesFor(nodes, original, options = {}) {
 }
 
 describe('SVG node interpretation', () => {
+    it('derives smooth nodes from dense artwork with no authored SVG anchors', () => {
+        const outline = [
+            ...Array.from({ length: 21 }, (_, i) => point(-4 + i / 5, 0)),
+            ...Array.from({ length: 20 }, (_, i) => point(0, (i + 1) / 5)),
+        ];
+        const [smoothed] = sampleSmoothDrawingPaths([outline]);
+        expect(smoothed.nodes).toEqual([point(-4, 0), point(0, 0), point(0, 4)]);
+        expect(smoothed.points.length).toBeGreaterThan(smoothed.nodes.length);
+        expect(smoothed.points.some(p => p.x < 0 && p.y < 0)).toBe(true);
+        expect(smoothed.points[0]).toEqual(outline[0]);
+        expect(smoothed.points.at(-1)).toEqual(outline.at(-1));
+    });
+
+    it('smooths a previously split non-SVG drawing as one continuous path and restores the source on toggle off', () => {
+        const original = splitAtCusps3D([point(-4, 0), point(0, 0), point(-3, 1), point(-3, 4)]);
+        original.push([point(2, 0), point(4, 0)]);
+        const series = seriesFor(null, original);
+        expect(series.ribbons).toHaveLength(3);
+        series.setHelixOptions({ svgSmoothNodesEnabled: true });
+        series.rebuildUpdate(0);
+        expect(series.ribbons).toHaveLength(2);
+        expect(series.ribbons[0].splineNodes).toEqual([point(-4, 0), point(0, 0), point(-3, 1), point(-3, 4)]);
+        expect(series.ribbons[0].splitCusps).toBeNull();
+        expect(series.sourcePathsPoints).toEqual(original);
+        series.setHelixOptions({ svgSmoothNodesEnabled: false });
+        series.rebuildUpdate(0);
+        expect(series.ribbons).toHaveLength(3);
+        expect(series.lastPathsPoints).toEqual(original);
+    });
+
+    it('retains the closed seam of a sampled outline and uses original capture controls when present', () => {
+        const square = [point(-2, -2), point(2, -2), point(2, 2), point(-2, 2), point(-2, -2)];
+        const series = seriesFor(null, [square], { svgSmoothNodesEnabled: true });
+        const [ribbon] = series.ribbons;
+        const curve = ribbon.createCurveFromPoints(series.lastPathsPoints[0]);
+        expect(ribbon.closedSpline).toBe(true);
+        expect(ribbon.splineNodes).toHaveLength(4);
+        expect(curve.getPoint(0).distanceTo(curve.getPoint(1))).toBeLessThan(1e-7);
+        expect(curve.getTangent(0).distanceTo(curve.getTangent(1))).toBeLessThan(1e-7);
+
+        const controls = [point(-2, 0), point(0, 2), point(2, 0)];
+        const [captured] = sampleSmoothDrawingPaths([[point(-2, 0), point(2, 0)]], [{ points: controls, passthrough: false }]);
+        expect(captured.nodes).toEqual(controls);
+        expect(captured.closed).toBe(false);
+        expect(captured.points.some(p => p.y > 1.9)).toBe(true);
+    });
+
     it('extracts endpoints, ignoring handles and resolving relative, shorthand, horizontal and vertical commands', () => {
         expect(svgPathDataToNodes('m 1 2 h 3 v 4 c 20 30 40 50 6 7 s 30 40 5 6 q 90 90 2 3 t 4 5'))
             .toEqual([{ closed: false, points: [[1, 2], [4, 2], [4, 6], [10, 13], [15, 19], [17, 22], [21, 27]]

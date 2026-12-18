@@ -15,7 +15,7 @@
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
     const inputIdPrefix = `geometry-settings-${instanceUid}`;
     const gridRepeatAvailable = computed(() => !app.proceduralPathMode);
-    const cuspSplittingAvailable = computed(() => !app.proceduralPathMode && !(app.svgNodesAvailable && app.svgSmoothNodesEnabled));
+    const cuspSplittingAvailable = computed(() => !app.proceduralPathMode && !app.svgSmoothNodesEnabled);
     const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value && app.cuspSplittingEnabled);
     const cuspSplitAngle = ref(app.cuspSplitAngle);
     const gridColumns = ref(app.gridRepeatColumns);
@@ -129,7 +129,7 @@
         <div v-show="show2d" class="tools-section">
             <div class="tools-section-label">2D Geometry</div>
             <div class="tools-section-items">
-                <div v-if="app.svgNodesAvailable" class="tools-geometry-group">
+                <div v-if="!app.proceduralPathMode" class="tools-geometry-group">
                     <div class="tools-toggle-row">
                         <label class="tools-toggle-main" :for="getInputId('smooth-svg-nodes')">
                             <span>Smooth through nodes</span>
@@ -141,7 +141,7 @@
                         />
                     </div>
                     <div class="tools-slider-note" :id="getInputId('smooth-svg-nodes-hint')">
-                        Connect SVG nodes with a smooth curve, replacing sharp corners.
+                        Connect path nodes with a smooth, continuous curve through sharp corners.
                     </div>
                 </div>
                 <div v-if="cuspSplittingAvailable" class="tools-geometry-group">

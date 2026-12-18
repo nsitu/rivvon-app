@@ -715,21 +715,24 @@
     const currentDrawingKind = ref(null);
     const currentDrawingTitle = ref(null);
     const currentDrawingSource = ref(null);
-    const currentSvgDrawingId = ref(null);
+    const currentSmoothingDrawingId = ref(null);
     let drawingHeaderRevision = 0;
-    let svgModeSaveQueue = Promise.resolve();
+    let smoothingModeSaveQueue = Promise.resolve();
+    function saveDrawingSmoothingMode(id, source) {
+        smoothingModeSaveQueue = smoothingModeSaveQueue.then(() => updateLocalDrawing(id, { source })).catch(error => {
+            console.error('[RibbonView] Could not save path smoothing:', error);
+            toast.add({ severity: 'error', summary: 'Could not save path smoothing', detail: error.message, life: 4000 });
+        });
+    }
     watch(() => app.svgSmoothNodesEnabled, (enabled) => {
-        if (app.svgNodesAvailable && currentDrawingKind.value === 'svg' && currentDrawingSource.value?.svgNodes?.length) {
+        if (currentDrawingKind.value && !app.proceduralPathMode) {
             currentDrawingSource.value = { ...currentDrawingSource.value, svgSmoothNodesEnabled: enabled };
             // Geometry interpretation belongs to the local drawing. Serialize
             // writes so rapid toggles cannot save an older mode over a newer one.
-            const id = currentSvgDrawingId.value;
+            const id = currentSmoothingDrawingId.value;
             const source = currentDrawingSource.value;
             if (id && !app.isRestoringPreset) {
-                svgModeSaveQueue = svgModeSaveQueue.then(() => updateLocalDrawing(id, { source })).catch(error => {
-                    console.error('[RibbonView] Could not save SVG interpretation:', error);
-                    toast.add({ severity: 'error', summary: 'Could not save SVG mode', detail: error.message, life: 4000 });
-                });
+                saveDrawingSmoothingMode(id, source);
             }
         }
     });
@@ -1019,7 +1022,7 @@
 
     function setCurrentDrawingHeader({ kind = null, title = null, source = null } = {}) {
         drawingHeaderRevision += 1;
-        currentSvgDrawingId.value = null;
+        currentSmoothingDrawingId.value = null;
         if (typeof kind !== 'string') {
             currentDrawingKind.value = null;
             currentDrawingTitle.value = null;
@@ -1896,7 +1899,7 @@
         if (!threeCanvasRef.value || !Array.isArray(paths) || paths.length === 0) {
             return false;
         }
-        currentSvgDrawingId.value = null;
+        currentSmoothingDrawingId.value = null;
 
         if (paths.length === 1) {
             await threeCanvasRef.value.createRibbon(paths[0], { source });
@@ -1934,8 +1937,13 @@
                 storageProvider: 'local',
                 cachedFrom,
             });
-            if (revision === drawingHeaderRevision && savedDrawing.kind === 'svg' && savedDrawing.source?.svgNodes?.length) {
-                currentSvgDrawingId.value = savedDrawing.id;
+            if (revision === drawingHeaderRevision && !app.proceduralPathMode) {
+                currentSmoothingDrawingId.value = savedDrawing.id;
+                if ((savedDrawing.source?.svgSmoothNodesEnabled === true) !== app.svgSmoothNodesEnabled) {
+                    const source = { ...currentDrawingSource.value, svgSmoothNodesEnabled: app.svgSmoothNodesEnabled };
+                    currentDrawingSource.value = source;
+                    saveDrawingSmoothingMode(savedDrawing.id, source);
+                }
             }
 
             console.log('[RibbonView] Saved drawing locally:', savedDrawing.id, savedDrawing.name);
@@ -4070,8 +4078,8 @@
                 source: drawing?.source,
             }),
         });
-        if (drawing?.kind === 'svg' && drawing?.source?.svgNodes?.length) {
-            currentSvgDrawingId.value = drawing.local_id || (!drawing.is_cloud ? drawing.id : null);
+        if (drawing && !app.proceduralPathMode) {
+            currentSmoothingDrawingId.value = drawing.local_id || (!drawing.is_cloud ? drawing.id : null);
         }
     }
 

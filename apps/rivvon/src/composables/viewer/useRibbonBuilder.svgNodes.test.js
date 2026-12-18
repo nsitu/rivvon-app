@@ -66,4 +66,36 @@ describe('SVG source lifecycle', () => {
             material.dispose();
         }
     });
+
+    it('supports smoothing for saved non-SVG drawings and preserves it through texture rebuilds', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const material = new MeshBasicMaterial();
+        const manager = { getMaterial: () => material, getOrCreateMaterialForSegment: () => material };
+        const app = { svgSmoothNodesEnabled: false,
+            get helixOptions() { return { svgSmoothNodesEnabled: this.svgSmoothNodesEnabled, undulationEnabled: false }; },
+            setProceduralPathMode: vi.fn() };
+        const ctx = { app, scene: shallowRef(new Scene()), tileManager: shallowRef(manager), tileManagers: shallowRef([]),
+            ribbon: shallowRef(null), ribbonSeries: shallowRef(null), cinematicCamera: { clearROIs: vi.fn() } };
+        const points = [new Vector3(-2, 0), new Vector3(0, 2), new Vector3(2, 0)];
+        const builder = useRibbonBuilder(ctx);
+        try {
+            const series = await builder.createRibbonSeries([points], { source: { hexcode: '1F600', svgSmoothNodesEnabled: true } });
+            expect(app.svgNodesAvailable).toBe(false);
+            expect(app.svgSmoothNodesEnabled).toBe(true);
+            expect(series.lastPathsPoints[0].length).toBeGreaterThan(3);
+            builder.rebuildRibbonsWithNewTextures();
+            expect(series.sourcePathsPoints).toEqual([points]);
+            expect(series.lastPathsPoints[0].length).toBeGreaterThan(3);
+            app.svgSmoothNodesEnabled = false;
+            builder.setHelixMode(app.helixOptions);
+            expect(series.lastPathsPoints).toEqual([points]);
+            app.svgSmoothNodesEnabled = true;
+            builder.setHelixMode(app.helixOptions);
+            expect(series.lastPathsPoints[0].length).toBeGreaterThan(3);
+            expect(ctx.cinematicCamera.clearROIs).toHaveBeenCalledTimes(3);
+        } finally {
+            ctx.ribbonSeries.value?.dispose();
+            material.dispose();
+        }
+    });
 });

@@ -108,7 +108,7 @@ export function useRibbonBuilder(ctx) {
         candidate.svgNodes = svgNodes;
         candidate.captureControlPaths = captureControlPaths;
         const smooth = ctx.app.isRestoringPreset
-            ? ctx.app.svgSmoothNodesEnabled : !!svgNodes?.length && options.source?.svgSmoothNodesEnabled === true;
+            ? ctx.app.svgSmoothNodesEnabled : options.source?.svgSmoothNodesEnabled === true;
         const geometryOptions = {
             ...ctx.app.helixOptions,
             ...(ctx.app.gridRepeatEnabled ? normalizeGridRepeatSettings(ctx.app) : GRID_REPEAT_DEFAULTS),
@@ -666,7 +666,7 @@ export function useRibbonBuilder(ctx) {
             ctx.app.gridRepeatError = error.message;
             return false;
         }
-        const changedSvgMode = previous.svgSmoothNodesEnabled !== next.svgSmoothNodesEnabled;
+        const changedSmoothingMode = previous.svgSmoothNodesEnabled !== next.svgSmoothNodesEnabled;
         const changedCuspSplitting = previous.cuspSplittingEnabled !== next.cuspSplittingEnabled
             || previous.cuspSplitAngle !== next.cuspSplitAngle;
         const changedGrid = Object.keys(GRID_REPEAT_DEFAULTS)
@@ -675,7 +675,7 @@ export function useRibbonBuilder(ctx) {
         series.rebuildUpdate(performance.now() / 1000, prepared);
         syncGeometryState(series);
         ctx.app.gridRepeatError = '';
-        if (changedSvgMode && series.svgNodes?.length) ctx.cinematicCamera.clearROIs();
+        if (changedSmoothingMode) ctx.cinematicCamera.clearROIs();
         else if (changedGrid || changedCuspSplitting) ctx.cinematicCamera.invalidateAutoROIs?.();
         return true;
     }

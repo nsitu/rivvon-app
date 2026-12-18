@@ -11,7 +11,7 @@ import {
 } from "./sphericalProjection.js";
 import { repeatPathGrid, assertGridRepeatGeometryBudget } from "./gridRepeat.js";
 import { GRID_REPEAT_DEFAULTS } from '../../../../../packages/shared-types/src/gridRepeat.js';
-import { sampleSvgNodes } from "./svgNodes.js";
+import { sampleSmoothDrawingPaths, sampleSvgNodes } from "./svgNodes.js";
 import { DEFAULT_CUSP_SPLIT_ANGLE, resolveCuspPaths } from "./cuspSplitter.js";
 import { smoothSimplifiedStroke } from "./strokeSmoothing.js";
 import { buildRibbonWeaveProfiles } from "./ribbonWeaving.js";
@@ -253,8 +253,10 @@ export class RibbonSeries {
 
   _resolveGeometryPaths(pathsPoints, width = this.lastWidth, options = this._helixOptions) {
     const sourcePaths = this._clonePaths(pathsPoints);
-    const smoothPaths = options.svgSmoothNodesEnabled && this.svgNodes?.length
-      ? sampleSvgNodes(this.svgNodes) : [];
+    // Keep the established settings key for compatibility with saved SVG scenes.
+    const smoothPaths = options.svgSmoothNodesEnabled
+      ? (this.svgNodes?.length ? sampleSvgNodes(this.svgNodes) : sampleSmoothDrawingPaths(sourcePaths, this.captureControlPaths))
+      : [];
     const cuspAngle = options.cuspSplitAngle ?? DEFAULT_CUSP_SPLIT_ANGLE;
     const cuspSplittingEnabled = options.cuspSplittingEnabled !== false;
     let cuspPaths = [];

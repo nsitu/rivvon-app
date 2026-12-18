@@ -1,6 +1,8 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { Box3, CatmullRomCurve3, Vector3 } from 'three';
 import SvgPath from 'svgpath';
 import { normalizeSvgNodes } from '../../../../../packages/shared-types/src/svgNodes.js';
+import { DEFAULT_CUSP_SPLIT_ANGLE, resolveCuspPaths } from './cuspSplitter.js';
+import { rdpSimplify } from './strokeSmoothing.js';
 
 // Expand arcs to cubic spans first so circles/ellipses retain quadrant anchors.
 // Bézier handles are deliberately excluded: this mode interpolates endpoints.
@@ -67,4 +69,31 @@ export function sampleSvgNodes(input) {
         curve.arcLengthDivisions = Math.max(200, divisions * 2);
         return { points: curve.getSpacedPoints(divisions), nodes, closed };
     }).filter(Boolean);
+}
+
+/** Recover a sparse set of anchors from artwork without original SVG nodes. */
+export function sampleSmoothDrawingPaths(sourcePaths, captureControlPaths = null) {
+    const paths = captureControlPaths?.length
+        ? captureControlPaths.map(path => ({
+            points: path.points.map(point => new Vector3(point.x, point.y, point.z ?? 0)),
+            simplify: path.passthrough,
+        }))
+        : resolveCuspPaths(sourcePaths, DEFAULT_CUSP_SPLIT_ANGLE, false)
+            .map(path => ({ points: path.points, simplify: true }));
+
+    const nodePaths = paths.filter(path => path.points.length >= 2).map(({ points, simplify }) => {
+        const closed = points.length > 2 && points[0].distanceToSquared(points.at(-1)) < 1e-12;
+        const size = new Box3().setFromPoints(points).getSize(new Vector3());
+        // Use a small fraction of each outline's size so densely sampled
+        // straight segments collapse back to corner anchors while curved
+        // outlines and small details keep enough control points.
+        const tolerance = Math.max(size.x, size.y) * 0.005;
+        const simplified = simplify && size.z < 1e-8 && tolerance > 0
+            ? rdpSimplify(points, tolerance) : points;
+        // Closed splines need at least three distinct anchors. Keep the
+        // source points if simplifying a very thin loop collapses it.
+        const nodes = closed && simplified.length < 4 ? points : simplified;
+        return { points: nodes, closed };
+    });
+    return sampleSvgNodes(nodePaths);
 }
