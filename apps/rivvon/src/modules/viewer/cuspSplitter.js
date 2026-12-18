@@ -133,3 +133,21 @@ export function splitAllPathsAtCusps3D(pathsPoints, angleThresholdDeg = 60) {
     if (!pathsPoints || pathsPoints.length === 0) return pathsPoints;
     return pathsPoints.flatMap(path => splitAtCusps3D(path, angleThresholdDeg));
 }
+
+/** Recover split cusp endpoints from the duplicated junctions in saved paths. */
+export function getSplitCuspEndpoints(paths, angleThresholdDeg = 60) {
+    const endpoints = paths.map(() => ({ start: false, end: false }));
+    const threshold = (180 - angleThresholdDeg) * Math.PI / 180;
+    for (let i = 1; i < paths.length; i++) {
+        const before = paths[i - 1];
+        const after = paths[i];
+        if (before.length < 2 || after.length < 2) continue;
+        const junction = before.at(-1);
+        if (junction.distanceToSquared(after[0]) > 1e-12) continue;
+        const angle = turningAngle3D(before.at(-2), junction, after[1]);
+        if (angle + 1e-6 < threshold) continue;
+        endpoints[i - 1].end = true;
+        endpoints[i].start = true;
+    }
+    return endpoints;
+}

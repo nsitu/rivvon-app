@@ -933,6 +933,13 @@ function getToolbarSettingsDefaults() {
         faceOnRibbonEnabled: false,
         adaptiveCornerTwistEnabled: false,
         adaptiveCornerTwistStrength: ARTWORK_DEFAULTS.adaptiveCornerTwistStrength,
+        adaptiveCornerTwistThreshold: ARTWORK_DEFAULTS.adaptiveCornerTwistThreshold,
+        adaptiveCornerTwistTransitionLength: ARTWORK_DEFAULTS.adaptiveCornerTwistTransitionLength,
+        adaptiveCornerTwistAtCusps: ARTWORK_DEFAULTS.adaptiveCornerTwistAtCusps,
+        ribbonWeavingEnabled: ARTWORK_DEFAULTS.ribbonWeavingEnabled,
+        ribbonWeavingHeight: ARTWORK_DEFAULTS.ribbonWeavingHeight,
+        ribbonWeavingTransitionLength: ARTWORK_DEFAULTS.ribbonWeavingTransitionLength,
+        ribbonWeavingAtCusps: ARTWORK_DEFAULTS.ribbonWeavingAtCusps,
         cornerNarrowingEnabled: false,
         sphericalProjectionLowerLatitudeDegrees: -DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
         sphericalProjectionUpperLatitudeDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
@@ -1267,6 +1274,13 @@ export const useViewerStore = defineStore("viewer", {
       faceOnRibbonEnabled: false,
       adaptiveCornerTwistEnabled: false,
       adaptiveCornerTwistStrength: ARTWORK_DEFAULTS.adaptiveCornerTwistStrength,
+      adaptiveCornerTwistThreshold: ARTWORK_DEFAULTS.adaptiveCornerTwistThreshold,
+      adaptiveCornerTwistTransitionLength: ARTWORK_DEFAULTS.adaptiveCornerTwistTransitionLength,
+      adaptiveCornerTwistAtCusps: ARTWORK_DEFAULTS.adaptiveCornerTwistAtCusps,
+      ribbonWeavingEnabled: ARTWORK_DEFAULTS.ribbonWeavingEnabled,
+      ribbonWeavingHeight: ARTWORK_DEFAULTS.ribbonWeavingHeight,
+      ribbonWeavingTransitionLength: ARTWORK_DEFAULTS.ribbonWeavingTransitionLength,
+      ribbonWeavingAtCusps: ARTWORK_DEFAULTS.ribbonWeavingAtCusps,
       tubeRadiusScale: normalizeTubeRadiusScale(
         readViewerPreferences().tubeRadiusScale,
       ),
@@ -2268,6 +2282,13 @@ export const useViewerStore = defineStore("viewer", {
         faceOnRibbonEnabled: this.faceOnRibbonEnabled,
         adaptiveCornerTwistEnabled: this.adaptiveCornerTwistEnabled,
         adaptiveCornerTwistStrength: this.adaptiveCornerTwistStrength,
+        adaptiveCornerTwistThreshold: this.adaptiveCornerTwistThreshold,
+        adaptiveCornerTwistTransitionLength: this.adaptiveCornerTwistTransitionLength,
+        adaptiveCornerTwistAtCusps: this.adaptiveCornerTwistAtCusps,
+        ribbonWeavingEnabled: this.ribbonWeavingEnabled,
+        ribbonWeavingHeight: this.ribbonWeavingHeight,
+        ribbonWeavingTransitionLength: this.ribbonWeavingTransitionLength,
+        ribbonWeavingAtCusps: this.ribbonWeavingAtCusps,
         tubeRadiusScale: this.tubeRadiusScale,
         tubeRadialSegments: this.tubeRadialSegments,
         tubeEndStyle: this.tubeEndStyle,
@@ -2453,6 +2474,13 @@ sphericalProjectionVerticalWrapAuto:
         this.faceOnRibbonEnabled !== original.faceOnRibbonEnabled ||
         this.adaptiveCornerTwistEnabled !== original.adaptiveCornerTwistEnabled ||
         this.adaptiveCornerTwistStrength !== original.adaptiveCornerTwistStrength ||
+        this.adaptiveCornerTwistThreshold !== original.adaptiveCornerTwistThreshold ||
+        this.adaptiveCornerTwistTransitionLength !== original.adaptiveCornerTwistTransitionLength ||
+        this.adaptiveCornerTwistAtCusps !== original.adaptiveCornerTwistAtCusps ||
+        this.ribbonWeavingEnabled !== original.ribbonWeavingEnabled ||
+        this.ribbonWeavingHeight !== original.ribbonWeavingHeight ||
+        this.ribbonWeavingTransitionLength !== original.ribbonWeavingTransitionLength ||
+        this.ribbonWeavingAtCusps !== original.ribbonWeavingAtCusps ||
         this.tubeRadiusScale !== original.tubeRadiusScale ||
         this.tubeRadialSegments !== original.tubeRadialSegments ||
         this.tubeEndStyle !== original.tubeEndStyle ||
@@ -3262,6 +3290,13 @@ this.sphericalProjectionVerticalWrapAuto !==
       faceOnRibbonEnabled: state.faceOnRibbonEnabled,
       adaptiveCornerTwistEnabled: state.adaptiveCornerTwistEnabled,
       adaptiveCornerTwistStrength: state.adaptiveCornerTwistStrength,
+      adaptiveCornerTwistThreshold: state.adaptiveCornerTwistThreshold,
+      adaptiveCornerTwistTransitionLength: state.adaptiveCornerTwistTransitionLength,
+      adaptiveCornerTwistAtCusps: state.adaptiveCornerTwistAtCusps,
+      ribbonWeavingEnabled: state.ribbonWeavingEnabled,
+      ribbonWeavingHeight: state.ribbonWeavingHeight,
+      ribbonWeavingTransitionLength: state.ribbonWeavingTransitionLength,
+      ribbonWeavingAtCusps: state.ribbonWeavingAtCusps,
       tubeRadiusScale: normalizeTubeRadiusScale(state.tubeRadiusScale),
       tubeRadialSegments: normalizeTubeRadialSegments(state.tubeRadialSegments),
       tubeEndStyle: state.surfaceMode === 'tube' ? state.tubeEndStyle : ARTWORK_DEFAULTS.tubeEndStyle,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { Ribbon } from './ribbon.js';
 import { RibbonSeries } from './ribbonSeries.js';
+import { getSplitCuspEndpoints, splitAtCusps3D } from './cuspSplitter.js';
 
 describe('face-on ribbon geometry', () => {
     it.each([0.4, 1.2])('reorients the full strip at width %s while preserving tile layout and flow', (width) => {
@@ -69,6 +70,85 @@ describe('face-on ribbon geometry', () => {
 });
 
 describe('adaptive corner twist', () => {
+    it('uses the curvature threshold and transition length independently', () => {
+        const ribbon = new Ribbon(new Scene());
+        ribbon.setHelixOptions({ faceOnRibbonEnabled: true, adaptiveCornerTwistEnabled: true });
+        const points = [
+            new Vector3(-4, 0, 0), new Vector3(-2, 0, 0), new Vector3(0, 0, 0),
+            new Vector3(0.5, 0.3, 0), new Vector3(0.7, 1, 0),
+            new Vector3(0.7, 3, 0), new Vector3(0.7, 5, 0),
+        ];
+        const curve = ribbon.createCurveFromPoints(points);
+        const twists = () => ribbon.createFrameSamples(curve, 401, 1.2).map(frame => Math.abs(frame.cornerTwist));
+        ribbon.setHelixOptions({ adaptiveCornerTwistThreshold: 0.15, adaptiveCornerTwistTransitionLength: 0 });
+        const short = twists();
+        ribbon.setHelixOptions({ adaptiveCornerTwistTransitionLength: 1.5 });
+        const long = twists();
+        expect(Math.max(...short)).toBeGreaterThan(0.5);
+        expect(Math.max(...long)).toBeCloseTo(Math.max(...short), 6);
+        expect(long.filter(angle => angle > 0.01).length).toBeGreaterThan(short.filter(angle => angle > 0.01).length);
+        expect(long[0]).toBeCloseTo(0, 6);
+        expect(long.at(-1)).toBeCloseTo(0, 6);
+
+        ribbon.setHelixOptions({ adaptiveCornerTwistThreshold: 2 });
+        const highThreshold = twists();
+        expect(Math.max(...highThreshold)).toBeLessThan(Math.max(...long));
+        expect(highThreshold.filter(angle => angle > 0.01).length).toBeLessThan(long.filter(angle => angle > 0.01).length);
+        ribbon.dispose();
+    });
+
+    it('keeps split caps face-on when excluded and preserves bends elsewhere across grid repeats', () => {
+        const point = (x, y) => new Vector3(x, y, 0);
+        const split = splitAtCusps3D([
+            point(-4, 0), point(-2, 0), point(-1, 0), point(-0.45, 0.1), point(-0.1, 0.5),
+            point(0, 1), point(-0.45, 0.75), point(-0.9, 0.8), point(-3, 0.8),
+        ]);
+        expect(split).toHaveLength(2);
+        const continuous = [point(-3, -3), point(-1, -3), point(-0.5, -2.7), point(-0.3, -2), point(-0.3, 0)];
+        const paths = [...split, continuous];
+        expect(getSplitCuspEndpoints(paths)).toEqual([
+            { start: false, end: true }, { start: true, end: false }, { start: false, end: false },
+        ]);
+        expect(getSplitCuspEndpoints([[point(-1, 0), point(0, 0)], [point(0, 0), point(1, 0)]])).toEqual([
+            { start: false, end: false }, { start: false, end: false },
+        ]);
+        const series = new RibbonSeries(new Scene());
+        const material = new MeshBasicMaterial();
+        series.setTileManager({ getMaterial: () => material, getOrCreateMaterialForSegment: () => material });
+        series.setHelixOptions({
+            faceOnRibbonEnabled: true, adaptiveCornerTwistEnabled: true, undulationEnabled: false,
+            adaptiveCornerTwistThreshold: 0.1, gridRepeatEnabled: true, gridRepeatColumns: 2,
+            gridRepeatRows: 1, gridRepeatCheckerboard: true,
+        });
+        const directionAt = (ribbon, t) => {
+            const curve = ribbon.createCurveFromPoints(ribbon.lastPoints);
+            return ribbon._sampleFrame(curve, ribbon.createFrameSamples(curve, 301, ribbon.lastWidth), t).widthDirection;
+        };
+        try {
+            series.buildFromMultiplePaths(paths, 1.2, 0);
+            expect(series.ribbons).toHaveLength(6);
+            const maxNearCusp = (ribbon, end) => Math.max(...Array.from({ length: 21 }, (_, i) =>
+                Math.abs(directionAt(ribbon, end ? 1 - i / 100 : i / 100).z)));
+            expect(maxNearCusp(series.ribbons[0], true)).toBeGreaterThan(0.1);
+            const unaffected = directionAt(series.ribbons[2], 0.45);
+            series.setHelixOptions({ adaptiveCornerTwistAtCusps: false });
+            series.rebuildUpdate(0);
+            for (const index of [0, 3]) {
+                expect(series.ribbons[index].splitCusps.end).toBe(true);
+                expect(maxNearCusp(series.ribbons[index], true)).toBeLessThan(1e-6);
+                expect(series.ribbons[index + 1].splitCusps.start).toBe(true);
+                expect(maxNearCusp(series.ribbons[index + 1], false)).toBeLessThan(1e-6);
+            }
+            expect(directionAt(series.ribbons[2], 0.45).distanceTo(unaffected)).toBeLessThan(1e-6);
+            series.setHelixOptions({ adaptiveCornerTwistAtCusps: true });
+            series.rebuildUpdate(0);
+            expect(maxNearCusp(series.ribbons[0], true)).toBeGreaterThan(0.1);
+        } finally {
+            series.dispose();
+            material.dispose();
+        }
+    });
+
     it('banks proportionally to width and strength while retaining the full cross-section', () => {
         const ribbon = new Ribbon(new Scene());
         const points = Array.from({ length: 25 }, (_, index) => {

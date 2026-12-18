@@ -10,6 +10,7 @@ import {
   normalizeCapStyle,
 } from "./capStyle.js";
 import { reprojectPointToSphere } from "./sphericalProjection.js";
+import { sampleRibbonWeave } from "./ribbonWeaving.js";
 import {
   buildRibbonTileIntervals,
   summarizeRibbonTileIntervals,
@@ -20,11 +21,8 @@ const CURVATURE_SMOOTHING_RADIUS = 4;
 const CURVATURE_NARROWING_START_ANGLE = 0.2;
 const CURVATURE_NARROWING_FULL_ANGLE = 0.95;
 const CURVATURE_NARROWING_MIN_WIDTH = 0.45;
-// The ratio of inside-edge reach to bend radius at which banking starts
-// and reaches a perpendicular orientation at full strength.
-const CORNER_TWIST_START_RATIO = 0.35;
-const CORNER_TWIST_FULL_RATIO = 1.5;
-const CORNER_TWIST_TRANSITION_WIDTH = 0.5;
+// The width of the curvature-ratio interval from first twist to perpendicular.
+const CORNER_TWIST_RATIO_RANGE = 1.15;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const WORLD_RIGHT = new THREE.Vector3(1, 0, 0);
 const MIN_TUBE_RADIAL_SEGMENTS = 4;
@@ -123,6 +121,8 @@ export class Ribbon {
     this.pathGeometry = null;
     this.closedSpline = false;
     this.splineNodes = null;
+    this.splitCusps = null;
+    this.weaveProfile = [];
 
     this.waveAmplitude = 0.075;
     this.waveFrequency = 0.25;
@@ -144,6 +144,9 @@ export class Ribbon {
     this.faceOnRibbonEnabled = false;
     this.adaptiveCornerTwistEnabled = false;
     this.adaptiveCornerTwistStrength = 1;
+    this.adaptiveCornerTwistThreshold = 0.35;
+    this.adaptiveCornerTwistTransitionLength = 0.5;
+    this.adaptiveCornerTwistAtCusps = true;
     this.tubeRadiusScale = 0.5;
     this.tubeRadialSegments = 8;
     this.tubeEndStyle = "open";
@@ -221,6 +224,12 @@ export class Ribbon {
       this.adaptiveCornerTwistEnabled = !!options.adaptiveCornerTwistEnabled;
     if (Number.isFinite(options.adaptiveCornerTwistStrength))
       this.adaptiveCornerTwistStrength = clamp01(options.adaptiveCornerTwistStrength);
+    if (Number.isFinite(options.adaptiveCornerTwistThreshold))
+      this.adaptiveCornerTwistThreshold = THREE.MathUtils.clamp(options.adaptiveCornerTwistThreshold, 0, 2);
+    if (Number.isFinite(options.adaptiveCornerTwistTransitionLength))
+      this.adaptiveCornerTwistTransitionLength = THREE.MathUtils.clamp(options.adaptiveCornerTwistTransitionLength, 0, 2);
+    if (options.adaptiveCornerTwistAtCusps !== undefined)
+      this.adaptiveCornerTwistAtCusps = !!options.adaptiveCornerTwistAtCusps;
     if (
       options.tubeRadiusScale !== undefined &&
       Number.isFinite(options.tubeRadiusScale)
@@ -1135,12 +1144,28 @@ export class Ribbon {
     const spacing = curveLength / (tangents.length - 1);
     if (count < 2 || !Number.isFinite(spacing) || spacing <= 0) return tangents.map(() => 0);
 
+    const threshold = this.adaptiveCornerTwistThreshold;
+    const transitionLength = width * this.adaptiveCornerTwistTransitionLength;
+    const suppressSplitCusps = !closed && !this.adaptiveCornerTwistAtCusps;
+    // Cap intervals use the tile-layout path length, while banking samples
+    // use the spline's arc length. Convert the cap fraction to that distance.
+    const layoutLength = this.pathLength || curveLength;
+    const capLength = curveLength * this._getCapWorldLength(layoutLength, width) / layoutLength;
+    const distanceFromSplitCap = index => {
+      const fromStart = suppressSplitCusps && this.splitCusps?.start ? index * spacing - capLength : Infinity;
+      const fromEnd = suppressSplitCusps && this.splitCusps?.end ? (count - 1 - index) * spacing - capLength : Infinity;
+      return Math.min(fromStart, fromEnd);
+    };
+
     // The closing sample duplicates the start. Wrap the neighborhood so the
     // bank angle remains continuous across the seam of a closed drawing.
     const sampleIndex = index => closed
       ? (index + count) % count
       : Math.max(0, Math.min(count - 1, index));
     const targets = Array.from({ length: count }, (_, index) => {
+      // A split cusp already has separate capped geometry. When excluded,
+      // don't seed another bank inside either cap at the shared endpoint.
+      if (distanceFromSplitCap(index) <= 0) return 0;
       const before = tangents[sampleIndex(index - 1)];
       const after = tangents[sampleIndex(index + 1)];
       const span = closed || (index > 0 && index < count - 1) ? 2 : 1;
@@ -1154,24 +1179,26 @@ export class Ribbon {
         direction * this._getAlignedAcrossValue(-0.5),
         direction * this._getAlignedAcrossValue(0.5));
       const ratio = Math.abs(curvature) * insideReach;
-      return direction * Math.PI / 2 * smoothstep(CORNER_TWIST_START_RATIO, CORNER_TWIST_FULL_RATIO, ratio);
+      return direction * Math.PI / 2 * smoothstep(threshold, threshold + CORNER_TWIST_RATIO_RANGE, ratio);
     });
 
-    // Extend each bank into its neighbors with a smooth falloff over half a
-    // ribbon width. Retain isolated peaks so a tight bend can still bank fully;
+    // Extend each bank into its neighbors with a smooth falloff over the
+    // chosen distance. Retain isolated peaks so a tight bend can still bank fully;
     // opposing banks blend as the direction of curvature changes.
     const radius = Math.min(closed ? Math.floor(count / 2) : count - 1,
-      Math.max(1, Math.ceil(width * CORNER_TWIST_TRANSITION_WIDTH / spacing)));
+      Math.ceil(transitionLength / spacing));
+    const falloffs = Array.from({ length: radius + 1 }, (_, offset) =>
+      offset === 0 ? 1 : 1 - smoothstep(0, transitionLength, offset * spacing));
     const twists = targets.map((_, index) => {
       let positive = 0;
       let negative = 0;
       for (let offset = -radius; offset <= radius; offset++) {
-        const falloff = 1 - smoothstep(0, radius, Math.abs(offset));
-        const angle = targets[sampleIndex(index + offset)] * falloff;
+        const angle = targets[sampleIndex(index + offset)] * falloffs[Math.abs(offset)];
         positive = Math.max(positive, angle);
         negative = Math.min(negative, angle);
       }
-      return (positive + negative) * this.adaptiveCornerTwistStrength;
+      const cuspFade = smoothstep(0, Math.max(spacing, transitionLength), distanceFromSplitCap(index));
+      return (positive + negative) * this.adaptiveCornerTwistStrength * cuspFade;
     });
     if (closed) twists.push(twists[0]);
     return twists;
@@ -1422,6 +1449,16 @@ export class Ribbon {
     }
 
     const tangent = curve.getTangent(clampedT).normalize();
+    const point = curve.getPoint(clampedT);
+    if (curve.faceOnRibbon && this.weaveProfile.length) {
+      const length = curve.getLength();
+      const { offset, slope } = sampleRibbonWeave(this.weaveProfile, clampedT * length, length, this.closedSpline);
+      point.z += offset;
+      // Reorient the cross-section around the actual lifted centerline,
+      // retaining the source curve's planar curvature and texture distances.
+      tangent.z += slope;
+      tangent.normalize();
+    }
     const normal = curve.faceOnRibbon
       ? new THREE.Vector3(-tangent.y, tangent.x, 0).normalize()
       : frameSamples[lowerIndex].normal
@@ -1442,7 +1479,7 @@ export class Ribbon {
     if (cornerTwist) widthDirection.applyAxisAngle(tangent, cornerTwist);
 
     return {
-      point: curve.getPoint(clampedT),
+      point,
       tangent,
       normal,
       binormal,

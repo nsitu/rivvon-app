@@ -293,6 +293,101 @@
                                     class="tools-range-slider"
                                 />
                             </div>
+                            <div class="tools-latitude-range">
+                                <div class="tools-latitude-range-head">
+                                    <label :id="getInputId('corner-twist-threshold-label')">Curvature Threshold</label>
+                                    <span class="tools-slider-value">{{ Math.round(app.adaptiveCornerTwistThreshold * 100) }}%</span>
+                                </div>
+                                <Slider
+                                    v-model="app.adaptiveCornerTwistThreshold"
+                                    :min="0" :max="2" :step="0.05"
+                                    :aria-labelledby="getInputId('corner-twist-threshold-label')"
+                                    :aria-describedby="getInputId('corner-twist-threshold-hint')"
+                                    class="tools-range-slider"
+                                />
+                                <div class="tools-slider-note" :id="getInputId('corner-twist-threshold-hint')">
+                                    Inside-edge reach as a percentage of bend radius. Lower values start twisting sooner.
+                                </div>
+                            </div>
+                            <div class="tools-latitude-range">
+                                <div class="tools-latitude-range-head">
+                                    <label :id="getInputId('corner-twist-transition-label')">Transition Length</label>
+                                    <span class="tools-slider-value">{{ app.adaptiveCornerTwistTransitionLength.toFixed(2) }}x</span>
+                                </div>
+                                <Slider
+                                    v-model="app.adaptiveCornerTwistTransitionLength"
+                                    :min="0" :max="2" :step="0.05"
+                                    :aria-labelledby="getInputId('corner-twist-transition-label')"
+                                    :aria-describedby="getInputId('corner-twist-transition-hint')"
+                                    class="tools-range-slider"
+                                />
+                                <div class="tools-slider-note" :id="getInputId('corner-twist-transition-hint')">
+                                    Distance to ease into and out of bends, in ribbon widths.
+                                </div>
+                            </div>
+                            <div class="tools-toggle-row">
+                                <label class="tools-toggle-main" :for="getInputId('corner-twist-at-cusps')">Twist at Split Cusps</label>
+                                <ToggleSwitch
+                                    :inputId="getInputId('corner-twist-at-cusps')"
+                                    v-model="app.adaptiveCornerTwistAtCusps"
+                                    :aria-describedby="getInputId('corner-twist-at-cusps-hint')"
+                                />
+                            </div>
+                            <div class="tools-slider-note" :id="getInputId('corner-twist-at-cusps-hint')">
+                                Turn off to keep the adjoining caps face-on where a cusp splits a path.
+                            </div>
+                        </div>
+                        <div class="tools-toggle-row">
+                            <label class="tools-toggle-main" :for="getInputId('ribbon-weaving')">Ribbon Weaving</label>
+                            <ToggleSwitch
+                                :inputId="getInputId('ribbon-weaving')"
+                                v-model="app.ribbonWeavingEnabled"
+                                :aria-describedby="getInputId('ribbon-weaving-hint')"
+                            />
+                        </div>
+                        <div class="tools-slider-note" :id="getInputId('ribbon-weaving-hint')">
+                            Lift or lower overlapping passes at crossings in drawing order.
+                        </div>
+                        <div v-if="app.ribbonWeavingEnabled" class="tools-geometry-details">
+                            <div class="tools-latitude-range">
+                                <div class="tools-latitude-range-head">
+                                    <label :id="getInputId('weaving-height-label')">Crossing Height</label>
+                                    <span class="tools-slider-value">{{ app.ribbonWeavingHeight.toFixed(2) }}x</span>
+                                </div>
+                                <Slider
+                                    v-model="app.ribbonWeavingHeight"
+                                    :min="0.05" :max="3" :step="0.05"
+                                    :aria-labelledby="getInputId('weaving-height-label')"
+                                    class="tools-range-slider"
+                                />
+                            </div>
+                            <div class="tools-latitude-range">
+                                <div class="tools-latitude-range-head">
+                                    <label :id="getInputId('weaving-transition-label')">Transition Length</label>
+                                    <span class="tools-slider-value">{{ app.ribbonWeavingTransitionLength.toFixed(2) }}x</span>
+                                </div>
+                                <Slider
+                                    v-model="app.ribbonWeavingTransitionLength"
+                                    :min="0.1" :max="3" :step="0.05"
+                                    :aria-labelledby="getInputId('weaving-transition-label')"
+                                    :aria-describedby="getInputId('weaving-transition-hint')"
+                                    class="tools-range-slider"
+                                />
+                                <div class="tools-slider-note" :id="getInputId('weaving-transition-hint')">
+                                    Height and ramp length are measured in ribbon widths.
+                                </div>
+                            </div>
+                            <div class="tools-toggle-row">
+                                <label class="tools-toggle-main" :for="getInputId('weaving-at-cusps')">Weave at Split Cusps</label>
+                                <ToggleSwitch
+                                    :inputId="getInputId('weaving-at-cusps')"
+                                    v-model="app.ribbonWeavingAtCusps"
+                                    :aria-describedby="getInputId('weaving-at-cusps-hint')"
+                                />
+                            </div>
+                            <div class="tools-slider-note" :id="getInputId('weaving-at-cusps-hint')">
+                                Lift the incoming cap and lower the outgoing cap at split corners.
+                            </div>
                         </div>
                     </template>
                 </div>

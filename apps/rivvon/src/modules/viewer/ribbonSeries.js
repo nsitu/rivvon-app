@@ -12,6 +12,8 @@ import {
 import { repeatPathGrid, assertGridRepeatGeometryBudget } from "./gridRepeat.js";
 import { GRID_REPEAT_DEFAULTS } from '../../../../../packages/shared-types/src/gridRepeat.js';
 import { sampleSvgNodes } from "./svgNodes.js";
+import { getSplitCuspEndpoints } from "./cuspSplitter.js";
+import { buildRibbonWeaveProfiles } from "./ribbonWeaving.js";
 import {
   calculatePolylineLength,
   getProceduralSourceFrame,
@@ -85,6 +87,13 @@ export class RibbonSeries {
       faceOnRibbonEnabled: false,
       adaptiveCornerTwistEnabled: false,
       adaptiveCornerTwistStrength: 1,
+      adaptiveCornerTwistThreshold: 0.35,
+      adaptiveCornerTwistTransitionLength: 0.5,
+      adaptiveCornerTwistAtCusps: true,
+      ribbonWeavingEnabled: false,
+      ribbonWeavingHeight: 1,
+      ribbonWeavingTransitionLength: 1,
+      ribbonWeavingAtCusps: false,
       tubeRadiusScale: 0.5,
       tubeRadialSegments: 8,
       tubeEndStyle: "open",
@@ -241,9 +250,10 @@ export class RibbonSeries {
     const sourcePaths = this._clonePaths(pathsPoints);
     const smoothPaths = options.svgSmoothNodesEnabled && this.svgNodes?.length
       ? sampleSvgNodes(this.svgNodes) : [];
+    const splitCusps = smoothPaths.length ? [] : getSplitCuspEndpoints(sourcePaths);
     let descriptors = repeatPathGrid(smoothPaths.length
       ? smoothPaths.map(path => ({ points: path.points, splineNodes: path.nodes, closed: path.closed }))
-      : sourcePaths.map(points => ({ points, closed: false })), options, width);
+      : sourcePaths.map((points, index) => ({ points, closed: false, splitCusps: splitCusps[index] })), options, width);
     let buildPaths = descriptors.map(path => path.points);
     const artworkAspectRatio = getSphericalProjectionArtworkAspectRatio(buildPaths);
     const latitudeBounds = options.sphericalProjectionVerticalWrapAuto === true
@@ -264,11 +274,26 @@ export class RibbonSeries {
     const effectiveWidth = options.surfaceMode === 'tube' ? width : width * (options.ribbonWidthScale ?? 1);
     if (!options.sphericalProjectionEnabled) {
       assertGridRepeatGeometryBudget(buildPaths, effectiveWidth, options);
+      let weaveProfiles;
+      if (options.ribbonWeavingEnabled && options.faceOnRibbonEnabled
+          && !options.helixMode && options.surfaceMode !== "tube") {
+        const weavePaths = descriptors.map(path => {
+          if (path.points.length < 2) return path;
+          const probe = new Ribbon(null);
+          probe.closedSpline = path.closed;
+          probe.splineNodes = path.splineNodes;
+          probe.setHelixOptions(options);
+          return { ...path, curve: probe.createCurveFromPoints(path.points) };
+        });
+        weaveProfiles = buildRibbonWeaveProfiles(weavePaths, effectiveWidth, options);
+      }
       return {
         sourcePaths,
         resolvedPaths: buildPaths,
         closedPaths,
         splineNodes: descriptors.map(path => path.splineNodes),
+        splitCusps: descriptors.map(path => path.splitCusps),
+        weaveProfiles,
         sphericalProjectionRadius: null,
         artworkAspectRatio,
       };
@@ -323,7 +348,7 @@ export class RibbonSeries {
 
     // console.log('[RibbonSeries] Building from', pathsPoints.length, 'paths');
 
-    const { sourcePaths, resolvedPaths, sphericalProjectionRadius, closedPaths, splineNodes, artworkAspectRatio } =
+    const { sourcePaths, resolvedPaths, sphericalProjectionRadius, closedPaths, splineNodes, splitCusps, weaveProfiles, artworkAspectRatio } =
       preparedGeometry || this._resolveGeometryPaths(pathsPoints, width);
 
     // Clean up existing ribbons first
@@ -362,6 +387,8 @@ export class RibbonSeries {
       ribbon.closedSpline = closedPaths[i] === true;
       // Use the authored spline directly unless projection required dense input.
       ribbon.splineNodes = splineNodes?.[i] ?? null;
+      ribbon.splitCusps = splitCusps?.[i] ?? null;
+      ribbon.weaveProfile = weaveProfiles?.[i] ?? [];
 
       // Assign TileManager for strand A via round-robin
       const tmA =

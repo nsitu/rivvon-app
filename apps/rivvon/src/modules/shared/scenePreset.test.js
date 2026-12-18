@@ -249,14 +249,42 @@ describe('scene preset contract', () => {
         store.captureToolsPanelOriginalState();
         store.adaptiveCornerTwistEnabled = true;
         store.adaptiveCornerTwistStrength = 0.65;
+        store.adaptiveCornerTwistThreshold = 0.8;
+        store.adaptiveCornerTwistTransitionLength = 1.2;
+        store.adaptiveCornerTwistAtCusps = false;
         expect(store.hasToolsPanelChanges()).toBe(true);
         const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
         store.adaptiveCornerTwistEnabled = false;
         store.adaptiveCornerTwistStrength = 1;
+        store.adaptiveCornerTwistThreshold = 0.35;
+        store.adaptiveCornerTwistTransitionLength = 0.5;
+        store.adaptiveCornerTwistAtCusps = true;
         store.applyArtworkSettingsSnapshot(artwork);
         expect(store.helixOptions.adaptiveCornerTwistEnabled).toBe(true);
         expect(store.helixOptions.adaptiveCornerTwistStrength).toBe(0.65);
+        expect(store.helixOptions.adaptiveCornerTwistThreshold).toBe(0.8);
+        expect(store.helixOptions.adaptiveCornerTwistTransitionLength).toBe(1.2);
+        expect(store.helixOptions.adaptiveCornerTwistAtCusps).toBe(false);
         expect(normalizeScenePreset(sampleScene()).artwork.adaptiveCornerTwistEnabled).toBe(false);
+    });
+
+    it('round-trips ribbon weaving settings with weaving disabled for older scenes', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.ribbonWeavingEnabled = true;
+        store.ribbonWeavingHeight = 1.4;
+        store.ribbonWeavingTransitionLength = 0.75;
+        store.ribbonWeavingAtCusps = true;
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
+        store.ribbonWeavingEnabled = false;
+        store.ribbonWeavingAtCusps = false;
+        store.applyArtworkSettingsSnapshot(artwork);
+        expect(store.helixOptions).toMatchObject({
+            ribbonWeavingEnabled: true, ribbonWeavingHeight: 1.4,
+            ribbonWeavingTransitionLength: 0.75, ribbonWeavingAtCusps: true,
+        });
+        expect(normalizeScenePreset(sampleScene()).artwork.ribbonWeavingEnabled).toBe(false);
     });
 
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
