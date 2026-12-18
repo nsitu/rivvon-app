@@ -3,6 +3,7 @@ import { MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { createFoldedPath, sampleFoldFrame, setFoldedRibbonVertex, FOLD_ACROSS_SEGMENTS } from './ribbonFoldGeometry.js';
 import { RibbonSeries } from './ribbonSeries.js';
 import { splitAtCusps3D } from './cuspSplitter.js';
+import { smoothSimplifiedStroke } from './strokeSmoothing.js';
 
 const p = (x, y) => new Vector3(x, y, 0);
 const corner = [p(-4, 0), p(0, 0), p(0, 4)];
@@ -116,6 +117,82 @@ describe('rounded cusp folds', () => {
             const continuous = series._resolveGeometryPaths(source, 1, { ...series._helixOptions, cuspSplitAngle: 10 });
             expect(continuous.resolvedPaths).toHaveLength(1);
             expect(continuous.foldedPaths[0]).toBeNull();
+        } finally {
+            series.dispose();
+        }
+    });
+});
+
+describe('adaptive cusp treatment', () => {
+    const mixedPath = [0, 160, 25, 65, 225, 90].reduce((points, degrees) => {
+        const angle = degrees * Math.PI / 180;
+        points.push(points.at(-1).clone().add(p(4 * Math.cos(angle), 4 * Math.sin(angle))));
+        return points;
+    }, [p(0, 0)]);
+
+    function createSeries() {
+        const series = new RibbonSeries(new Scene());
+        series.setHelixOptions({
+            faceOnRibbonEnabled: true, cuspAdaptiveEnabled: true, cuspSplittingEnabled: false,
+            cuspAdaptiveFoldAngle: 30, cuspAdaptiveSplitAngle: 60, cuspSplitAngle: 10,
+            undulationEnabled: false,
+        });
+        return series;
+    }
+
+    it('folds sharp corners, splits intermediate corners and retains gentler bends in one drawing', () => {
+        const source = splitAtCusps3D(mixedPath);
+        expect(source).toHaveLength(5);
+        const material = new MeshBasicMaterial();
+        const series = createSeries();
+        series.setTileManager({ getMaterial: () => material, getOrCreateMaterialForSegment: () => material });
+        try {
+            series.buildFromMultiplePaths(source, 1, 0);
+            expect(series.ribbons).toHaveLength(3);
+            expect(series.ribbons.map(ribbon => ribbon.foldedPath?.folds.length ?? 0)).toEqual([1, 1, 0]);
+            expect(series.ribbons.map(ribbon => ribbon.splitCusps)).toEqual([
+                { start: false, end: true }, { start: true, end: true }, { start: true, end: false },
+            ]);
+            expect(series.lastPathsPoints[1]).toEqual(mixedPath.slice(2, 6));
+            expect(series.ribbons.flatMap(ribbon => ribbon.meshSegments.map(mesh => mesh.userData.tapeTileIndex)))
+                .toEqual(Array.from({ length: series.totalSegmentCount }, (_, index) => index));
+            expect(series.sourcePathsPoints).toEqual(source);
+
+            series.setHelixOptions({ cuspAdaptiveFoldAngle: 60 });
+            series.rebuildUpdate(0);
+            expect(series.ribbons).toHaveLength(1);
+            expect(series.ribbons[0].foldedPath.folds).toHaveLength(4);
+
+            series.setHelixOptions({ cuspAdaptiveFoldAngle: 5 });
+            series.rebuildUpdate(0);
+            expect(series.ribbons).toHaveLength(5);
+            expect(series.ribbons.every(ribbon => !ribbon.foldedPath)).toBe(true);
+
+            series.setHelixOptions({ cuspAdaptiveSplitAngle: 10 });
+            series.rebuildUpdate(0);
+            expect(series.ribbons).toHaveLength(1);
+            expect(series.ribbons[0].foldedPath).toBeNull();
+        } finally {
+            series.dispose();
+            material.dispose();
+        }
+    });
+
+    it('classifies captured corners before smoothing and keeps their treatments when smoothing changes', () => {
+        const series = createSeries();
+        const source = smoothSimplifiedStroke(mixedPath).map(part => part.map(point => p(point.x, point.y)));
+        series.captureControlPaths = [{ points: mixedPath, passthrough: false }];
+        try {
+            for (const amount of [0, 0.35, 1]) {
+                const prepared = series._resolveGeometryPaths(source, 1, {
+                    ...series._helixOptions, svgSmoothNodesEnabled: true, pathSmoothingAmount: amount,
+                });
+                expect(prepared.resolvedPaths).toHaveLength(3);
+                expect(prepared.foldedPaths.map(path => path?.folds.length ?? 0)).toEqual([1, 1, 0]);
+                expect(prepared.splitCusps).toEqual([
+                    { start: false, end: true }, { start: true, end: true }, { start: true, end: false },
+                ]);
+            }
         } finally {
             series.dispose();
         }

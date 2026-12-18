@@ -229,6 +229,6 @@ export function sampleSplitPathSmoothing(cuspPaths, svgNodes, captureControlPath
             target = sampleSvgNodes([descriptor])[0];
         }
         const smoothed = strength === 1 && target ? target : blendOutline(source, target, strength);
-        return [{ ...smoothed, splitCusps }];
+        return [{ ...path, ...smoothed, splitCusps }];
     });
 }

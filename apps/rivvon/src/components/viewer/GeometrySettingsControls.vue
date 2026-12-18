@@ -22,14 +22,41 @@
         { label: 'Split', value: 'split' },
         ...(cuspFoldingAvailable.value ? [{ label: 'Fold', value: 'fold' }] : []),
         { label: 'Continuous', value: 'continuous' },
+        ...(cuspFoldingAvailable.value ? [{ label: 'Adaptive', value: 'adaptive' }] : []),
     ]);
     const cuspTreatment = computed({
-        get: () => app.cuspFoldEnabled && cuspFoldingAvailable.value ? 'fold' : app.cuspSplittingEnabled ? 'split' : 'continuous',
-        set: value => app.$patch({ cuspSplittingEnabled: value === 'split', cuspFoldEnabled: value === 'fold' }),
+        get: () => {
+            if (cuspFoldingAvailable.value && app.cuspAdaptiveEnabled) return 'adaptive';
+            if (cuspFoldingAvailable.value && app.cuspFoldEnabled) return 'fold';
+            return app.cuspSplittingEnabled ? 'split' : 'continuous';
+        },
+        set: value => app.$patch({
+            cuspSplittingEnabled: value === 'split',
+            cuspFoldEnabled: value === 'fold',
+            cuspAdaptiveEnabled: value === 'adaptive',
+        }),
     });
-    const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value && cuspTreatment.value === 'split');
+    const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value
+        && (cuspTreatment.value === 'split' || cuspTreatment.value === 'adaptive'));
     const cuspSplitAngle = ref(app.cuspSplitAngle);
     const cuspFoldRadius = ref(app.cuspFoldRadius);
+    const adaptiveCuspAngles = ref([app.cuspAdaptiveFoldAngle, app.cuspAdaptiveSplitAngle]);
+    const adaptiveCuspRangeModel = computed({
+        get: () => adaptiveCuspAngles.value,
+        set: ([fold, split]) => {
+            // Keep the handle roles stable when a drag or keypress reaches
+            // the other threshold.
+            if (fold > split) {
+                if (fold !== adaptiveCuspAngles.value[0]) fold = split;
+                else split = fold;
+            }
+            adaptiveCuspAngles.value = [fold, split];
+        },
+    });
+    function commitAdaptiveCuspAngles() {
+        const [cuspAdaptiveFoldAngle, cuspAdaptiveSplitAngle] = adaptiveCuspAngles.value;
+        app.$patch({ cuspAdaptiveFoldAngle, cuspAdaptiveSplitAngle });
+    }
     const pathSmoothingAmount = ref(app.pathSmoothingAmount);
     const gridColumns = ref(app.gridRepeatColumns);
     const gridRows = ref(app.gridRepeatRows);
@@ -41,6 +68,7 @@
     watch(() => app.gridRepeatRowSpacing, value => { gridRowSpacing.value = value; });
     watch(() => app.cuspSplitAngle, value => { cuspSplitAngle.value = value; });
     watch(() => app.cuspFoldRadius, value => { cuspFoldRadius.value = value; });
+    watch(() => [app.cuspAdaptiveFoldAngle, app.cuspAdaptiveSplitAngle], value => { adaptiveCuspAngles.value = value; });
     watch(() => app.pathSmoothingAmount, value => { pathSmoothingAmount.value = value; });
     const gridRepeatModel = computed({
         get: () => app.gridRepeatEnabled,
@@ -197,9 +225,10 @@
                     <div class="tools-slider-note" :id="getInputId('cusp-treatment-hint')">
                         {{ cuspTreatment === 'split' ? 'Split sharp corners into separately capped ribbons.'
                             : cuspTreatment === 'fold' ? 'Turn the ribbon over through a rounded diagonal fold at each qualifying corner.'
+                            : cuspTreatment === 'adaptive' ? 'Fold the sharpest corners, split intermediate corners and keep gentler bends continuous.'
                             : 'Keep the ribbon continuous through sharp corners.' }}
                     </div>
-                    <div v-if="cuspTreatment !== 'continuous'" class="tools-latitude-range">
+                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-latitude-range">
                         <div class="tools-latitude-range-head">
                             <label :id="getInputId('cusp-split-angle-label')">Cusp Threshold</label>
                             <span class="tools-slider-value">{{ Math.round(cuspSplitAngle) }}°</span>
@@ -216,10 +245,36 @@
                             @focusout="app.cuspSplitAngle = cuspSplitAngle"
                         />
                     </div>
-                    <div v-if="cuspTreatment !== 'continuous'" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
+                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
                         Treat corners at or below this inside angle. Higher values include gentler bends.
                     </div>
-                    <div v-if="cuspTreatment === 'fold'" class="tools-latitude-range">
+                    <div v-if="cuspTreatment === 'adaptive'" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label>Cusp Angle Ranges</label>
+                            <span class="tools-slider-value">{{ adaptiveCuspAngles[0] }}°–{{ adaptiveCuspAngles[1] }}°</span>
+                        </div>
+                        <Slider
+                            v-model="adaptiveCuspRangeModel"
+                            range
+                            :min="0" :max="175" :step="5"
+                            :pt="{
+                                startHandler: { 'aria-label': 'Maximum fold angle', 'aria-valuemax': adaptiveCuspAngles[1], 'aria-describedby': getInputId('adaptive-cusp-range-hint') },
+                                endHandler: { 'aria-label': 'Maximum split angle', 'aria-valuemin': adaptiveCuspAngles[0], 'aria-describedby': getInputId('adaptive-cusp-range-hint') }
+                            }"
+                            class="tools-range-slider"
+                            @slideend="commitAdaptiveCuspAngles"
+                            @click="commitAdaptiveCuspAngles"
+                            @keyup="commitAdaptiveCuspAngles"
+                            @focusout="commitAdaptiveCuspAngles"
+                        />
+                        <div class="tools-slider-note" :id="getInputId('adaptive-cusp-range-hint')">
+                            Fold ≤ {{ adaptiveCuspAngles[0] }}° ·
+                            <template v-if="adaptiveCuspAngles[0] < adaptiveCuspAngles[1]">Split &gt; {{ adaptiveCuspAngles[0] }}° up to {{ adaptiveCuspAngles[1] }}° · </template>
+                            <template v-else>No split range · </template>
+                            Continuous &gt; {{ adaptiveCuspAngles[1] }}°
+                        </div>
+                    </div>
+                    <div v-if="cuspTreatment === 'fold' || cuspTreatment === 'adaptive'" class="tools-latitude-range">
                         <div class="tools-latitude-range-head">
                             <label :id="getInputId('cusp-fold-radius-label')">Fold Radius</label>
                             <span class="tools-slider-value">{{ cuspFoldRadius.toFixed(2) }}x</span>

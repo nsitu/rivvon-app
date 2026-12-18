@@ -338,6 +338,23 @@ describe('scene preset contract', () => {
         expect(normalizeScenePreset(sampleScene()).artwork.cuspFoldRadius).toBe(0.15);
     });
 
+    it('round-trips adaptive cusp mode and its independent angle ranges', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.$patch({ cuspSplittingEnabled: false, cuspAdaptiveEnabled: true,
+            cuspAdaptiveFoldAngle: 25, cuspAdaptiveSplitAngle: 85, cuspFoldRadius: 0.4 });
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const saved = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() });
+        store.$patch({ cuspAdaptiveEnabled: false, cuspAdaptiveFoldAngle: 30, cuspAdaptiveSplitAngle: 60 });
+        store.applyArtworkSettingsSnapshot(saved.artwork);
+        expect(store.helixOptions).toMatchObject({
+            cuspAdaptiveEnabled: true, cuspAdaptiveFoldAngle: 25, cuspAdaptiveSplitAngle: 85, cuspFoldRadius: 0.4,
+        });
+        expect(normalizeScenePreset(sampleScene()).artwork).toMatchObject({
+            cuspAdaptiveEnabled: false, cuspAdaptiveFoldAngle: 30, cuspAdaptiveSplitAngle: 60,
+        });
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };

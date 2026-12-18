@@ -911,6 +911,9 @@ function getToolbarSettingsDefaults() {
         cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
         cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
         cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
+        cuspAdaptiveEnabled: ARTWORK_DEFAULTS.cuspAdaptiveEnabled,
+        cuspAdaptiveFoldAngle: ARTWORK_DEFAULTS.cuspAdaptiveFoldAngle,
+        cuspAdaptiveSplitAngle: ARTWORK_DEFAULTS.cuspAdaptiveSplitAngle,
         cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
         gridRepeatError: '',
         ...GRID_REPEAT_DEFAULTS,
@@ -1314,6 +1317,9 @@ export const useViewerStore = defineStore("viewer", {
       cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
       cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
       cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
+      cuspAdaptiveEnabled: ARTWORK_DEFAULTS.cuspAdaptiveEnabled,
+      cuspAdaptiveFoldAngle: ARTWORK_DEFAULTS.cuspAdaptiveFoldAngle,
+      cuspAdaptiveSplitAngle: ARTWORK_DEFAULTS.cuspAdaptiveSplitAngle,
       cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
       capStyle: CAP_STYLE_ROUNDED,
       roundedCaps: true, // Legacy alias for capStyle === 'rounded'
@@ -2319,6 +2325,9 @@ export const useViewerStore = defineStore("viewer", {
         cuspSplittingEnabled: this.cuspSplittingEnabled,
         cuspFoldEnabled: this.cuspFoldEnabled,
         cuspFoldRadius: this.cuspFoldRadius,
+        cuspAdaptiveEnabled: this.cuspAdaptiveEnabled,
+        cuspAdaptiveFoldAngle: this.cuspAdaptiveFoldAngle,
+        cuspAdaptiveSplitAngle: this.cuspAdaptiveSplitAngle,
         cuspSplitAngle: this.cuspSplitAngle,
         ...normalizeGridRepeatSettings(this),
         sphericalProjectionEnabled: this.sphericalProjectionEnabled,
@@ -2518,6 +2527,9 @@ sphericalProjectionVerticalWrapAuto:
         this.cuspSplittingEnabled !== original.cuspSplittingEnabled ||
         this.cuspFoldEnabled !== original.cuspFoldEnabled ||
         this.cuspFoldRadius !== original.cuspFoldRadius ||
+        this.cuspAdaptiveEnabled !== original.cuspAdaptiveEnabled ||
+        this.cuspAdaptiveFoldAngle !== original.cuspAdaptiveFoldAngle ||
+        this.cuspAdaptiveSplitAngle !== original.cuspAdaptiveSplitAngle ||
         this.cuspSplitAngle !== original.cuspSplitAngle ||
         this.gridRepeatEnabled !== original.gridRepeatEnabled ||
         this.gridRepeatColumns !== original.gridRepeatColumns ||
@@ -3339,6 +3351,9 @@ this.sphericalProjectionVerticalWrapAuto !==
       cuspSplittingEnabled: state.cuspSplittingEnabled,
       cuspFoldEnabled: state.cuspFoldEnabled,
       cuspFoldRadius: state.cuspFoldRadius,
+      cuspAdaptiveEnabled: state.cuspAdaptiveEnabled,
+      cuspAdaptiveFoldAngle: state.cuspAdaptiveFoldAngle,
+      cuspAdaptiveSplitAngle: state.cuspAdaptiveSplitAngle,
       cuspSplitAngle: state.cuspSplitAngle,
       // Dormant settings do not trigger geometry changes, and procedural
       // sources use their own build path. Preserve the stored recipe for later.

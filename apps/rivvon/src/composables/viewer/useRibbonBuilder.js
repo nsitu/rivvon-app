@@ -677,6 +677,9 @@ export function useRibbonBuilder(ctx) {
         const changedCuspSplitting = previous.cuspSplittingEnabled !== next.cuspSplittingEnabled
             || previous.cuspFoldEnabled !== next.cuspFoldEnabled
             || previous.cuspFoldRadius !== next.cuspFoldRadius
+            || previous.cuspAdaptiveEnabled !== next.cuspAdaptiveEnabled
+            || previous.cuspAdaptiveFoldAngle !== next.cuspAdaptiveFoldAngle
+            || previous.cuspAdaptiveSplitAngle !== next.cuspAdaptiveSplitAngle
             || previous.cuspSplitAngle !== next.cuspSplitAngle;
         const changedGrid = Object.keys(GRID_REPEAT_DEFAULTS)
             .some(key => previous[key] !== next[key]);

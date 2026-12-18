@@ -9,19 +9,20 @@ export function groupFoldSections(descriptors) {
     const groups = [];
     for (const path of descriptors) {
         const previous = groups.at(-1);
-        if (path.splitCusps?.start && previous?.splitCusps?.end
+        if (path.foldAtStart !== false && path.splitCusps?.start && previous?.splitCusps?.end
             && previous.points.length >= 2 && path.points.length >= 2
             && previous.points.at(-1).distanceToSquared(path.points[0]) < EPSILON ** 2) {
             previous.foldIndices.push(previous.points.length - 1);
             previous.points = previous.points.concat(path.points.slice(1));
             previous.splineNodes = null;
             previous.closed = false;
-            previous.splitCusps = { start: false, end: path.splitCusps.end };
+            previous.splitCusps = { start: previous.splitCusps.start, end: path.splitCusps.end };
         } else {
             groups.push({ ...path, foldIndices: [] });
         }
     }
-    return groups.map(path => path.foldIndices.length ? { ...path, splitCusps: null } : path);
+    return groups.map(path => path.foldIndices.length && !path.splitCusps.start && !path.splitCusps.end
+        ? { ...path, splitCusps: null } : path);
 }
 
 function sectionTangent(section, t) {

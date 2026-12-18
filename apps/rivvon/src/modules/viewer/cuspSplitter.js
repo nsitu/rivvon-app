@@ -54,7 +54,7 @@ export function splitAtCusps2D(points, angleThresholdDeg = DEFAULT_CUSP_SPLIT_AN
 
         const angle = turningAngle2D(points[i - 1], points[i], points[i + 1]);
 
-        if (angle >= threshold) {
+        if (angle + 1e-6 >= threshold) {
             // Cusp detected — finish this subpath and start a new one
             subpaths.push(current);
             current = [{ x: points[i].x, y: points[i].y }]; // duplicate cusp point
@@ -110,7 +110,7 @@ export function splitAtCusps3D(points, angleThresholdDeg = DEFAULT_CUSP_SPLIT_AN
 
         const angle = turningAngle3D(points[i - 1], points[i], points[i + 1]);
 
-        if (angle >= threshold) {
+        if (angle + 1e-6 >= threshold) {
             subpaths.push(current);
             current = [points[i].clone()]; // duplicate cusp point
         }

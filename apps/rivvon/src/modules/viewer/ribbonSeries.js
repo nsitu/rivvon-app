@@ -12,7 +12,7 @@ import {
 import { repeatPathGrid, assertGridRepeatGeometryBudget } from "./gridRepeat.js";
 import { GRID_REPEAT_DEFAULTS } from '../../../../../packages/shared-types/src/gridRepeat.js';
 import { samplePathSmoothing, sampleSplitPathSmoothing } from "./pathSmoothing.js";
-import { DEFAULT_CUSP_SPLIT_ANGLE, resolveCuspPaths } from "./cuspSplitter.js";
+import { DEFAULT_CUSP_SPLIT_ANGLE, getSplitCuspEndpoints, resolveCuspPaths, splitAtCusps2D } from "./cuspSplitter.js";
 import { createFoldedPath, groupFoldSections } from "./ribbonFoldGeometry.js";
 import { smoothSimplifiedStroke } from "./strokeSmoothing.js";
 import { buildRibbonWeaveProfiles } from "./ribbonWeaving.js";
@@ -108,6 +108,9 @@ export class RibbonSeries {
       cuspSplittingEnabled: true,
       cuspFoldEnabled: false,
       cuspFoldRadius: 0.15,
+      cuspAdaptiveEnabled: false,
+      cuspAdaptiveFoldAngle: 30,
+      cuspAdaptiveSplitAngle: 60,
       cuspSplitAngle: DEFAULT_CUSP_SPLIT_ANGLE,
       ...GRID_REPEAT_DEFAULTS,
       sphericalProjectionEnabled: false,
@@ -257,9 +260,14 @@ export class RibbonSeries {
 
   _resolveGeometryPaths(pathsPoints, width = this.lastWidth, options = this._helixOptions) {
     const sourcePaths = this._clonePaths(pathsPoints);
-    const cuspAngle = options.cuspSplitAngle ?? DEFAULT_CUSP_SPLIT_ANGLE;
-    const foldEnabled = options.cuspFoldEnabled && options.faceOnRibbonEnabled
+    const foldAvailable = options.faceOnRibbonEnabled
       && !options.helixMode && options.surfaceMode !== "tube" && !options.sphericalProjectionEnabled;
+    const adaptiveEnabled = options.cuspAdaptiveEnabled && foldAvailable;
+    const foldEnabled = (options.cuspFoldEnabled || adaptiveEnabled) && foldAvailable;
+    const foldAngle = Math.min(options.cuspAdaptiveFoldAngle ?? 30, options.cuspAdaptiveSplitAngle ?? 60);
+    const cuspAngle = adaptiveEnabled
+      ? Math.max(options.cuspAdaptiveFoldAngle ?? 30, options.cuspAdaptiveSplitAngle ?? 60)
+      : options.cuspSplitAngle ?? DEFAULT_CUSP_SPLIT_ANGLE;
     const cuspSplittingEnabled = options.cuspSplittingEnabled !== false || foldEnabled;
     // Keep the established settings key for compatibility with saved SVG scenes.
     const smoothingEnabled = !!options.svgSmoothNodesEnabled;
@@ -268,9 +276,16 @@ export class RibbonSeries {
       if (this.captureControlPaths?.length) {
         cuspPaths = this.captureControlPaths.flatMap(path => {
           const parts = path.passthrough ? [path.points] : smoothSimplifiedStroke(path.points, { cuspAngle, cuspSplittingEnabled });
+          // Classify captured cusps using the same control points that selected
+          // the section boundaries, before rounding changes their tangents.
+          const foldStarts = adaptiveEnabled && !path.passthrough
+            ? getSplitCuspEndpoints(splitAtCusps2D(path.points, cuspAngle)
+                .map(part => part.map(point => new Vector3(point.x, point.y, 0))), foldAngle)
+            : [];
           return parts.map((part, index) => ({
             points: part.map(point => new Vector3(point.x, point.y, 0)),
             splitCusps: { start: index > 0, end: index < parts.length - 1 },
+            foldAtStart: adaptiveEnabled ? !!foldStarts[index]?.start : undefined,
           }));
         });
         // Keep the original captured coordinates exactly at the default angle.
@@ -283,6 +298,13 @@ export class RibbonSeries {
         cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled, foldEnabled);
       }
     }
+    if (adaptiveEnabled) {
+      const foldStarts = getSplitCuspEndpoints(cuspPaths.map(path => path.points), foldAngle);
+      cuspPaths = cuspPaths.map((path, index) => ({
+        ...path,
+        foldAtStart: path.foldAtStart ?? (path.splitCusps.start && foldStarts[index].start),
+      }));
+    }
     const smoothPaths = smoothingEnabled
       ? (cuspSplittingEnabled
           ? sampleSplitPathSmoothing(cuspPaths, this.svgNodes, this.captureControlPaths, cuspAngle, options.pathSmoothingAmount)
@@ -292,7 +314,7 @@ export class RibbonSeries {
       cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled, foldEnabled);
     }
     const sourceDescriptors = smoothPaths.length
-      ? smoothPaths.map(path => ({ points: path.points, splineNodes: path.nodes, closed: path.closed, splitCusps: path.splitCusps }))
+      ? smoothPaths.map(path => ({ points: path.points, splineNodes: path.nodes, closed: path.closed, splitCusps: path.splitCusps, foldAtStart: path.foldAtStart }))
       : cuspPaths.map(path => ({ ...path, closed: false }));
     let descriptors = repeatPathGrid(foldEnabled ? groupFoldSections(sourceDescriptors) : sourceDescriptors, options, width);
     let buildPaths = descriptors.map(path => path.points);

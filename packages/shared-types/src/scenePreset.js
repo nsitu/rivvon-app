@@ -64,6 +64,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,
     capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false, pathSmoothingAmount: 1, cuspSplittingEnabled: true, cuspSplitAngle: 60,
     cuspFoldEnabled: false, cuspFoldRadius: 0.15,
+    cuspAdaptiveEnabled: false, cuspAdaptiveFoldAngle: 30, cuspAdaptiveSplitAngle: 60,
     ...GRID_REPEAT_DEFAULTS,
     sphericalProjectionEnabled: false, sphericalProjectionWrapDegrees: 100,
     sphericalProjectionLowerLatitudeDegrees: -50, sphericalProjectionUpperLatitudeDegrees: 50,
@@ -110,6 +111,7 @@ const RANGES = {
     ribbonWeavingHeight: [0.05, 3], ribbonWeavingTransitionLength: [0.1, 3],
     cuspSplitAngle: [0, 175],
     cuspFoldRadius: [0.05, 1.5],
+    cuspAdaptiveFoldAngle: [0, 175], cuspAdaptiveSplitAngle: [0, 175],
     pathSmoothingAmount: [0, 1],
     tubeTextureJoinOffsetDegrees: [-360, 360], helixRadius: [0, 10], helixPitch: [0.01, 100], helixStrandWidth: [0.01, 10],
     tubeJoinOffsetSpeed: [MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED],
@@ -165,6 +167,10 @@ export function normalizeArtworkSettings(input = {}) {
             result[key] = value;
         }
     }
+    const foldAngle = result.cuspAdaptiveFoldAngle;
+    const splitAngle = result.cuspAdaptiveSplitAngle;
+    result.cuspAdaptiveFoldAngle = Math.min(foldAngle, splitAngle);
+    result.cuspAdaptiveSplitAngle = Math.max(foldAngle, splitAngle);
     return result;
 }
 
