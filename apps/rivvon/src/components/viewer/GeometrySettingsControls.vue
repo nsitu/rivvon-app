@@ -383,7 +383,7 @@
                             />
                         </div>
                         <div class="tools-slider-note" :id="getInputId('ribbon-weaving-hint')">
-                            Lift or lower overlapping passes at crossings in drawing order.
+                            Lift or lower overlapping ribbon surfaces in drawing order, including overlaps where the paths stay apart.
                         </div>
                         <div v-if="app.ribbonWeavingEnabled" class="tools-geometry-details">
                             <div class="tools-latitude-range">

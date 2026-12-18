@@ -1,5 +1,6 @@
 // Weaving is evaluated in the original drawing's XY plane and arc-length
 // coordinates. Elevation is applied later by the ribbon frame sampler.
+import { sampleStripSegments, stripsOverlap, recordStripOverlap, collectStripOverlapRegions } from './ribbonFootprintOverlap.js';
 const EPSILON = 1e-7;
 const SAMPLES_PER_WIDTH = 16;
 
@@ -61,10 +62,11 @@ function registerPass(group, pathIndex, distance, halfLength, paths, mergeDistan
     return pass;
 }
 
-function collectCrossings(paths, width, edgeReach) {
+function collectCrossings(paths, width, edgeReach, alignment) {
     const segmentsByCell = new Map();
     const groupsByCell = new Map();
     const groups = [];
+    const overlapPairs = new Map();
     const mergeDistance = Math.max(EPSILON, width * 0.25);
 
     function addCrossing(a, b, crossing) {
@@ -95,21 +97,14 @@ function collectCrossings(paths, width, edgeReach) {
     paths.forEach((path, pathIndex) => {
         if (!path.curve?.faceOnRibbon || path.length <= EPSILON) return;
         const divisions = Math.max(16, Math.ceil(path.length / width * SAMPLES_PER_WIDTH));
-        let start = path.curve.getPoint(0);
-        const sharesSeam = path.closed || start.distanceToSquared(path.curve.getPoint(1)) < EPSILON ** 2;
-        for (let index = 0; index < divisions; index++) {
-            const end = path.curve.getPoint((index + 1) / divisions);
-            const dx = end.x - start.x;
-            const dy = end.y - start.y;
-            const length = Math.hypot(dx, dy);
-            const segment = { pathIndex, index, divisions, pathLength: path.length, start, dx, dy, length };
-            start = end;
-            if (length <= EPSILON) continue;
+        const sharesSeam = path.closed || path.curve.getPoint(0).distanceToSquared(path.curve.getPoint(1)) < EPSILON ** 2;
+        for (const segment of sampleStripSegments(path, pathIndex, divisions, width, alignment)) {
+            if (segment.length <= EPSILON) continue;
 
-            const minX = Math.floor(Math.min(segment.start.x, end.x) / width);
-            const maxX = Math.floor(Math.max(segment.start.x, end.x) / width);
-            const minY = Math.floor(Math.min(segment.start.y, end.y) / width);
-            const maxY = Math.floor(Math.max(segment.start.y, end.y) / width);
+            const minX = Math.floor(segment.minX / width);
+            const maxX = Math.floor(segment.maxX / width);
+            const minY = Math.floor(segment.minY / width);
+            const maxY = Math.floor(segment.maxY / width);
             const candidates = new Set();
             for (let x = minX; x <= maxX; x++) {
                 for (let y = minY; y <= maxY; y++) {
@@ -123,16 +118,132 @@ function collectCrossings(paths, width, edgeReach) {
             for (const other of candidates) {
                 if (Math.abs(other.start.z - segment.start.z) >= EPSILON) continue;
                 if (other.pathIndex === pathIndex) {
-                    if (index - other.index <= 1) continue;
-                    if (sharesSeam && other.index === 0 && index === divisions - 1) continue;
+                    if (segment.index - other.index <= 1) continue;
+                    if (sharesSeam && other.index === 0 && segment.index === divisions - 1) continue;
                 }
                 const crossing = intersectSegments(other, segment);
-                if (!crossing || isSharedSplitEndpoint(other, segment, crossing, paths)) continue;
-                addCrossing(other, segment, crossing);
+                if (crossing && !isSharedSplitEndpoint(other, segment, crossing, paths)) {
+                    addCrossing(other, segment, crossing);
+                }
+                if (stripsOverlap(other, segment)) recordStripOverlap(overlapPairs, other, segment);
             }
         }
     });
-    return groups;
+    return incorporateStripOverlaps(groups, collectStripOverlapRegions(overlapPairs, paths), paths, width);
+}
+
+function matchPass(group, span, paths, exclude = null) {
+    const path = paths[span.pathIndex];
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const pass of group.passes) {
+        if (pass === exclude || pass.pathIndex !== span.pathIndex) continue;
+        const distance = Math.abs(signedDistance(span.center, pass.center, path.length, path.closed));
+        if (distance < span.halfLength + pass.halfLength + EPSILON && distance < nearestDistance) {
+            nearest = pass;
+            nearestDistance = distance;
+        }
+    }
+    return nearest;
+}
+
+function extendPass(pass, span, paths) {
+    const path = paths[pass.pathIndex];
+    const delta = signedDistance(span.center, pass.center, path.length, path.closed);
+    if (pass.footprintOnly) {
+        const start = Math.min(-pass.halfLength, delta - span.halfLength);
+        const end = Math.max(pass.halfLength, delta + span.halfLength);
+        pass.center += (start + end) / 2;
+        if (path.closed) pass.center = (pass.center + path.length) % path.length;
+        pass.halfLength = Math.min(path.length / 2, (end - start) / 2);
+        pass.orderDistance = Math.min(pass.orderDistance, span.orderDistance ?? span.center);
+    } else {
+        // Keep the established centerline crossing as the elevation anchor.
+        pass.halfLength = Math.max(pass.halfLength, Math.abs(delta) + span.halfLength);
+    }
+}
+
+function incorporateStripOverlaps(groups, regions, paths, width) {
+    const activeGroups = new Set(groups);
+    const groupsByPath = new Map();
+    const indexPass = (group, pass) => {
+        if (!groupsByPath.has(pass.pathIndex)) groupsByPath.set(pass.pathIndex, new Set());
+        groupsByPath.get(pass.pathIndex).add(group);
+    };
+    groups.forEach(group => group.passes.forEach(pass => indexPass(group, pass)));
+
+    function addSpan(group, span, exclude = null) {
+        const existing = matchPass(group, span, paths, exclude);
+        if (existing) {
+            extendPass(existing, span, paths);
+            return existing;
+        }
+        const pass = { ...span, footprintOnly: true };
+        group.passes.push(pass);
+        indexPass(group, pass);
+        return pass;
+    }
+
+    function combineGroups(group, others) {
+        // Several pairwise footprint contacts can describe one stack of
+        // three or more passes, including contacts without a center crossing.
+        for (const other of others) {
+            const used = new Set();
+            for (const span of other.passes) {
+                const existing = matchPass({ passes: group.passes.filter(pass => !used.has(pass)) }, span, paths);
+                if (existing) {
+                    extendPass(existing, span, paths);
+                    used.add(existing);
+                } else {
+                    group.passes.push(span);
+                    indexPass(group, span);
+                    used.add(span);
+                }
+            }
+            activeGroups.delete(other);
+        }
+    }
+
+    for (const [a, b] of regions) {
+        const first = paths[a.pathIndex];
+        const second = paths[b.pathIndex];
+        // Leave the connected region at a split junction to the dedicated
+        // cusp-weaving controls. Separate overlaps later in those ribbons
+        // are still eligible for normal weaving.
+        if (a.pathIndex + 1 === b.pathIndex && first.splitCusps?.end && second.splitCusps?.start
+            && a.center + a.halfLength >= first.length - width
+            && b.center - b.halfLength <= width) continue;
+
+        const candidates = new Set([
+            ...(groupsByPath.get(a.pathIndex) || []), ...(groupsByPath.get(b.pathIndex) || []),
+        ]);
+        const fullMatches = [];
+        const partialMatches = [];
+        for (const group of candidates) {
+            if (!activeGroups.has(group)) continue;
+            const passA = matchPass(group, a, paths);
+            const passB = matchPass(group, b, paths, passA);
+            if (passA && passB) fullMatches.push({ group, passA, passB });
+            else if (passA || passB) partialMatches.push(group);
+        }
+        if (fullMatches.length) {
+            // A footprint region surrounding an existing crossing is part of
+            // that crossing. Connected overlaps can also link several visits
+            // into one continuous stack.
+            const { group, passA, passB } = fullMatches[0];
+            extendPass(passA, a, paths);
+            extendPass(passB, b, paths);
+            combineGroups(group, [...fullMatches.slice(1).map(match => match.group), ...partialMatches]);
+            continue;
+        }
+
+        const group = partialMatches[0] || { passes: [] };
+        activeGroups.add(group);
+        const passA = addSpan(group, a);
+        addSpan(group, b, passA);
+        combineGroups(group, partialMatches.slice(1));
+    }
+    return [...activeGroups];
 }
 
 function createProfile(anchors, pathLength, closed, transitionLength) {
@@ -151,13 +262,16 @@ function createProfile(anchors, pathLength, closed, transitionLength) {
         const afterReach = anchor.landingAt === next
             ? next - anchor.center : Math.min(totalReach, (next - anchor.center) / 2);
         const plateauFraction = anchor.halfLength / totalReach;
+        const fullLoopOverlap = closed && anchors.length === 1 && anchor.halfLength >= pathLength / 2 - EPSILON;
+        const plateauForReach = reach => fullLoopOverlap ? reach
+            : reach > anchor.halfLength + EPSILON ? anchor.halfLength : reach * plateauFraction;
         return [{
             center: anchor.center,
             height: anchor.height,
             beforeReach,
             afterReach,
-            beforePlateau: beforeReach * plateauFraction,
-            afterPlateau: afterReach * plateauFraction,
+            beforePlateau: plateauForReach(beforeReach),
+            afterPlateau: plateauForReach(afterReach),
         }];
     });
 }
@@ -169,9 +283,9 @@ export function buildRibbonWeaveProfiles(descriptors, width, options) {
     const height = width * (options.ribbonWeavingHeight ?? 1);
     const transitionLength = width * (options.ribbonWeavingTransitionLength ?? 1);
     const edgeReach = width * (options.ribbonPathAlignmentMode === 'center' || !options.ribbonPathAlignmentMode ? 0.5 : 1);
-    const groups = collectCrossings(paths, width, edgeReach);
+    const groups = collectCrossings(paths, width, edgeReach, options.ribbonPathAlignmentMode);
     for (const group of groups) {
-        group.passes.sort((a, b) => a.pathIndex - b.pathIndex || a.center - b.center);
+        group.passes.sort((a, b) => a.pathIndex - b.pathIndex || (a.orderDistance ?? a.center) - (b.orderDistance ?? b.center));
         group.passes.forEach((pass, index) => {
             const level = Math.ceil(index / 2) * (index % 2 ? 1 : -1);
             anchors[pass.pathIndex].push({ ...pass, height: level * height });
