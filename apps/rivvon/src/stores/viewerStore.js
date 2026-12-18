@@ -923,6 +923,7 @@ function getToolbarSettingsDefaults() {
         pathSmoothingAmount: ARTWORK_DEFAULTS.pathSmoothingAmount,
         cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
         cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
+        cuspJointEnabled: ARTWORK_DEFAULTS.cuspJointEnabled,
         cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
         cuspAdaptiveEnabled: ARTWORK_DEFAULTS.cuspAdaptiveEnabled,
         cuspAdaptiveFoldAngle: ARTWORK_DEFAULTS.cuspAdaptiveFoldAngle,
@@ -1312,6 +1313,7 @@ export const useViewerStore = defineStore("viewer", {
       svgNodesAvailable: false,
       cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
       cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
+      cuspJointEnabled: ARTWORK_DEFAULTS.cuspJointEnabled,
       cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
       cuspAdaptiveEnabled: ARTWORK_DEFAULTS.cuspAdaptiveEnabled,
       cuspAdaptiveFoldAngle: ARTWORK_DEFAULTS.cuspAdaptiveFoldAngle,
@@ -2320,6 +2322,7 @@ export const useViewerStore = defineStore("viewer", {
         pathSmoothingAmount: this.pathSmoothingAmount,
         cuspSplittingEnabled: this.cuspSplittingEnabled,
         cuspFoldEnabled: this.cuspFoldEnabled,
+        cuspJointEnabled: this.cuspJointEnabled,
         cuspFoldRadius: this.cuspFoldRadius,
         cuspAdaptiveEnabled: this.cuspAdaptiveEnabled,
         cuspAdaptiveFoldAngle: this.cuspAdaptiveFoldAngle,
@@ -2522,6 +2525,7 @@ sphericalProjectionVerticalWrapAuto:
         this.pathSmoothingAmount !== original.pathSmoothingAmount ||
         this.cuspSplittingEnabled !== original.cuspSplittingEnabled ||
         this.cuspFoldEnabled !== original.cuspFoldEnabled ||
+        this.cuspJointEnabled !== original.cuspJointEnabled ||
         this.cuspFoldRadius !== original.cuspFoldRadius ||
         this.cuspAdaptiveEnabled !== original.cuspAdaptiveEnabled ||
         this.cuspAdaptiveFoldAngle !== original.cuspAdaptiveFoldAngle ||
@@ -3346,6 +3350,7 @@ this.sphericalProjectionVerticalWrapAuto !==
       pathSmoothingAmount: state.pathSmoothingAmount,
       cuspSplittingEnabled: state.cuspSplittingEnabled,
       cuspFoldEnabled: state.cuspFoldEnabled,
+      cuspJointEnabled: state.cuspJointEnabled,
       cuspFoldRadius: state.cuspFoldRadius,
       cuspAdaptiveEnabled: state.cuspAdaptiveEnabled,
       cuspAdaptiveFoldAngle: state.cuspAdaptiveFoldAngle,

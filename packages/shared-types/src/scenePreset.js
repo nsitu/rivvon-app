@@ -65,6 +65,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false, pathSmoothingAmount: 1, cuspSplittingEnabled: true, cuspSplitAngle: 60,
     cuspFoldEnabled: false, cuspFoldRadius: 0.15,
     cuspAdaptiveEnabled: false, cuspAdaptiveFoldAngle: 30, cuspAdaptiveSplitAngle: 60,
+    cuspJointEnabled: false,
     ...GRID_REPEAT_DEFAULTS,
     sphericalProjectionEnabled: false, sphericalProjectionWrapDegrees: 100,
     sphericalProjectionLowerLatitudeDegrees: -50, sphericalProjectionUpperLatitudeDegrees: 50,

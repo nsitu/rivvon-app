@@ -12,6 +12,7 @@ import {
 import { reprojectPointToSphere } from "./sphericalProjection.js";
 import { sampleRibbonWeave } from "./ribbonWeaving.js";
 import { FOLD_ACROSS_SEGMENTS, FOLD_LONGITUDINAL_SAMPLES, sampleFoldFrame, setFoldedRibbonVertex } from "./ribbonFoldGeometry.js";
+import { createJointTileGeometry } from "./ribbonJointGeometry.js";
 import {
   buildRibbonTileIntervals,
   summarizeRibbonTileIntervals,
@@ -117,6 +118,7 @@ export class Ribbon {
     this.segmentOffset = 0;
     this.pathLength = 0;
     this.foldedPath = null;
+    this.jointedPath = null;
     this.layoutMode = "measuringTape";
     this.layoutMetadata = null;
     this.textureOrientationMirrorY = false;
@@ -481,7 +483,9 @@ export class Ribbon {
     };
 
     const segmentMesh =
-      this.surfaceMode === "tube"
+      this.jointedPath
+        ? this._createJointTileMesh(interval, width, capWorldLength)
+        : this.surfaceMode === "tube"
         ? this.createTubeRibbonSegmentWithCache(
             curve,
             startT,
@@ -540,6 +544,15 @@ export class Ribbon {
     }
 
     return segmentMesh;
+  }
+
+  _createJointTileMesh(interval, width, capWorldLength) {
+    const { geometry, cache } = createJointTileGeometry(
+      this.jointedPath, interval, width, this.segmentOffset,
+      this._getAlignedAcrossValue(0), capWorldLength,
+    );
+    this._segmentCache[interval.tileIndex] = cache;
+    return this._createSegmentMesh(geometry, interval.tileIndex);
   }
 
   _updateRibbonSegmentFromInterval(
@@ -765,7 +778,7 @@ export class Ribbon {
   }
 
   buildSegmentedRibbon(points, width, time) {
-    const totalLength = this.foldedPath?.length ?? this.calculatePathLength(points);
+    const totalLength = this.foldedPath?.length ?? this.jointedPath?.length ?? this.calculatePathLength(points);
     this.pathLength = totalLength; // Store for use in wave calculations
     const tileWorldLength = Math.max(0.0001, width);
     const intervals = buildRibbonTileIntervals({
@@ -792,11 +805,11 @@ export class Ribbon {
     this.cleanupOldMesh();
 
     // Create curve for the path
-    const curve = this.foldedPath ? null : this.createCurveFromPoints(points);
+    const curve = this.foldedPath || this.jointedPath ? null : this.createCurveFromPoints(points);
     // console.log('[Ribbon] Curve created from points');
 
     const pointsPerSegment = this.foldedPath ? FOLD_LONGITUDINAL_SAMPLES : this._getBasePointsPerSegment();
-    const frameSamples = this.foldedPath ? null : this.createFrameSamples(
+    const frameSamples = this.foldedPath || this.jointedPath ? null : this.createFrameSamples(
       curve,
       Math.max(2, segmentCount * pointsPerSegment + 1),
       width,
@@ -804,6 +817,7 @@ export class Ribbon {
     const useCornerNarrowing =
       this.cornerNarrowingEnabled &&
       !this.foldedPath &&
+      !this.jointedPath &&
       !this.helixMode &&
       this.surfaceMode !== "tube";
     const cornerIntervalFn = useCornerNarrowing
@@ -855,6 +869,10 @@ export class Ribbon {
           this.scene.add(segmentMeshB);
         }
       }
+    }
+
+    if (this.jointedPath && this.undulationEnabled) {
+      this._updateStrandAnimation(this.meshSegments, this._segmentCache, time, 0, false);
     }
 
     // console.log('[Ribbon] All segments created and added to scene', {
@@ -1547,7 +1565,7 @@ export class Ribbon {
       ? Math.sin(
           frame.arcLength * this._getWaveFrequency() * Math.PI * 2 +
             time * this.waveSpeed,
-        ) * this.waveAmplitude
+        ) * this.waveAmplitude * (frame.waveScale ?? 1)
       : 0;
 
     if (this.foldedPath) {
@@ -2311,6 +2329,7 @@ export class Ribbon {
         globalTs,
         acrossValues,
         widthScales,
+        waveScales,
         width,
         strandOffset,
         surfaceMode,
@@ -2328,6 +2347,7 @@ export class Ribbon {
           tangent: tangents[i],
           arcLength: arcLengths[i],
           globalT: globalTs[i],
+          waveScale: waveScales?.[i],
         };
 
         if (surfaceMode === "tube") {

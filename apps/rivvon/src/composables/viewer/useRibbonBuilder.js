@@ -676,6 +676,7 @@ export function useRibbonBuilder(ctx) {
         const changedSmoothingAmount = next.svgSmoothNodesEnabled && previous.pathSmoothingAmount !== next.pathSmoothingAmount;
         const changedCuspSplitting = previous.cuspSplittingEnabled !== next.cuspSplittingEnabled
             || previous.cuspFoldEnabled !== next.cuspFoldEnabled
+            || previous.cuspJointEnabled !== next.cuspJointEnabled
             || previous.cuspFoldRadius !== next.cuspFoldRadius
             || previous.cuspAdaptiveEnabled !== next.cuspAdaptiveEnabled
             || previous.cuspAdaptiveFoldAngle !== next.cuspAdaptiveFoldAngle

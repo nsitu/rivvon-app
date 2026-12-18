@@ -355,6 +355,19 @@ describe('scene preset contract', () => {
         });
     });
 
+    it('persists Circular Joint treatment with the shared cusp threshold', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.$patch({ faceOnRibbonEnabled: true, cuspSplittingEnabled: false, cuspJointEnabled: true, cuspSplitAngle: 80 });
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const saved = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() });
+        store.resetToolbarSettingsToDefaults('Geometry');
+        expect(store.cuspJointEnabled).toBe(false);
+        store.applyArtworkSettingsSnapshot(saved.artwork);
+        expect(store.helixOptions).toMatchObject({ cuspJointEnabled: true, cuspSplitAngle: 80 });
+        expect(normalizeScenePreset(sampleScene()).artwork.cuspJointEnabled).toBe(false);
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };

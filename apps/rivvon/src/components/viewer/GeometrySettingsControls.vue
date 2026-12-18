@@ -18,9 +18,11 @@
         ...(cuspFoldingAvailable.value ? [{ label: 'Fold', value: 'fold' }] : []),
         { label: 'Continuous', value: 'continuous' },
         ...(cuspFoldingAvailable.value ? [{ label: 'Adaptive', value: 'adaptive' }] : []),
+        ...(cuspFoldingAvailable.value ? [{ label: 'Circular Joint', value: 'joint' }] : []),
     ]);
     const cuspTreatment = computed({
         get: () => {
+            if (cuspFoldingAvailable.value && app.cuspJointEnabled) return 'joint';
             if (cuspFoldingAvailable.value && app.cuspAdaptiveEnabled) return 'adaptive';
             if (cuspFoldingAvailable.value && app.cuspFoldEnabled) return 'fold';
             return app.cuspSplittingEnabled ? 'split' : 'continuous';
@@ -29,6 +31,7 @@
             cuspSplittingEnabled: value === 'split',
             cuspFoldEnabled: value === 'fold',
             cuspAdaptiveEnabled: value === 'adaptive',
+            cuspJointEnabled: value === 'joint',
         }),
     });
     const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value
@@ -316,6 +319,27 @@
                 </div>
 
                 <div
+                    v-if="app.surfaceMode !== 'tube'"
+                    class="tools-geometry-details"
+                >
+                    <div class="tools-slider">
+                        <label>
+                            <span class="material-symbols-outlined tools-slider-icon">fit_page_width</span>
+                            <span>Ribbon Width</span>
+                            <span class="tools-slider-value">{{ app.ribbonWidthScale.toFixed(2) }}x</span>
+                        </label>
+                        <input
+                            type="range"
+                            min="0.1"
+                            max="2.5"
+                            step="0.05"
+                            :value="app.ribbonWidthScale"
+                            @input="app.setRibbonWidthScale(parseFloat($event.target.value))"
+                        />
+                    </div>
+                </div>
+
+                <div
                     v-if="faceOnControlsAvailable"
                     class="tools-geometry-group"
                 >
@@ -351,9 +375,10 @@
                         {{ cuspTreatment === 'split' ? 'Split sharp corners into separately capped ribbons.'
                             : cuspTreatment === 'fold' ? 'Turn the ribbon over through a rounded diagonal fold at each qualifying corner.'
                             : cuspTreatment === 'adaptive' ? 'Fold the sharpest corners, split intermediate corners and keep gentler bends continuous.'
+                            : cuspTreatment === 'joint' ? 'Join corners with a flat disc the width of the ribbon, with texture flow aligned to the cusp.'
                             : 'Keep the ribbon continuous through sharp corners.' }}
                     </div>
-                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-latitude-range">
+                    <div v-if="['split', 'fold', 'joint'].includes(cuspTreatment)" class="tools-latitude-range">
                         <div class="tools-latitude-range-head">
                             <label :id="getInputId('cusp-split-angle-label')">Cusp Threshold</label>
                             <span class="tools-slider-value">{{ Math.round(cuspSplitAngle) }}°</span>
@@ -370,8 +395,11 @@
                             @focusout="app.cuspSplitAngle = cuspSplitAngle"
                         />
                     </div>
-                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
+                    <div v-if="['split', 'fold', 'joint'].includes(cuspTreatment)" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
                         Treat corners at or below this inside angle. Higher values include gentler bends.
+                    </div>
+                    <div v-if="cuspTreatment === 'joint'" class="tools-slider-note">
+                        Jointed paths use their own deformation. Corner twist, corner narrowing and weaving apply to other paths.
                     </div>
                     <div v-if="cuspTreatment === 'adaptive'" class="tools-latitude-range">
                         <div class="tools-latitude-range-head">
@@ -557,27 +585,6 @@
                                 Ease the lift and dip back to the drawing plane at the shared cusp point.
                             </div>
                         </template>
-                    </div>
-                </div>
-
-                <div
-                    v-if="app.surfaceMode !== 'tube'"
-                    class="tools-geometry-details"
-                >
-                    <div class="tools-slider">
-                        <label>
-                            <span class="material-symbols-outlined tools-slider-icon">fit_page_width</span>
-                            <span>Ribbon Width</span>
-                            <span class="tools-slider-value">{{ app.ribbonWidthScale.toFixed(2) }}x</span>
-                        </label>
-                        <input
-                            type="range"
-                            min="0.1"
-                            max="2.5"
-                            step="0.05"
-                            :value="app.ribbonWidthScale"
-                            @input="app.setRibbonWidthScale(parseFloat($event.target.value))"
-                        />
                     </div>
                 </div>
 

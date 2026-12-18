@@ -13,7 +13,9 @@ import { repeatPathGrid, assertGridRepeatGeometryBudget } from "./gridRepeat.js"
 import { GRID_REPEAT_DEFAULTS } from '../../../../../packages/shared-types/src/gridRepeat.js';
 import { samplePathSmoothing, sampleSplitPathSmoothing } from "./pathSmoothing.js";
 import { DEFAULT_CUSP_SPLIT_ANGLE, getSplitCuspEndpoints, resolveCuspPaths, splitAtCusps2D } from "./cuspSplitter.js";
-import { createFoldedPath, groupFoldSections } from "./ribbonFoldGeometry.js";
+import { groupCuspSections } from "./ribbonCuspGeometry.js";
+import { createFoldedPath } from "./ribbonFoldGeometry.js";
+import { createJointedPath } from "./ribbonJointGeometry.js";
 import { smoothSimplifiedStroke } from "./strokeSmoothing.js";
 import { buildRibbonWeaveProfiles } from "./ribbonWeaving.js";
 import {
@@ -107,6 +109,7 @@ export class RibbonSeries {
       pathSmoothingAmount: 1,
       cuspSplittingEnabled: true,
       cuspFoldEnabled: false,
+      cuspJointEnabled: false,
       cuspFoldRadius: 0.15,
       cuspAdaptiveEnabled: false,
       cuspAdaptiveFoldAngle: 30,
@@ -260,15 +263,17 @@ export class RibbonSeries {
 
   _resolveGeometryPaths(pathsPoints, width = this.lastWidth, options = this._helixOptions) {
     const sourcePaths = this._clonePaths(pathsPoints);
-    const foldAvailable = options.faceOnRibbonEnabled
+    const faceOnTreatmentAvailable = options.faceOnRibbonEnabled
       && !options.helixMode && options.surfaceMode !== "tube" && !options.sphericalProjectionEnabled;
-    const adaptiveEnabled = options.cuspAdaptiveEnabled && foldAvailable;
-    const foldEnabled = (options.cuspFoldEnabled || adaptiveEnabled) && foldAvailable;
+    const jointEnabled = options.cuspJointEnabled && faceOnTreatmentAvailable;
+    const adaptiveEnabled = !jointEnabled && options.cuspAdaptiveEnabled && faceOnTreatmentAvailable;
+    const foldEnabled = !jointEnabled && (options.cuspFoldEnabled || adaptiveEnabled) && faceOnTreatmentAvailable;
+    const connectedCusps = foldEnabled || jointEnabled;
     const foldAngle = Math.min(options.cuspAdaptiveFoldAngle ?? 30, options.cuspAdaptiveSplitAngle ?? 60);
     const cuspAngle = adaptiveEnabled
       ? Math.max(options.cuspAdaptiveFoldAngle ?? 30, options.cuspAdaptiveSplitAngle ?? 60)
       : options.cuspSplitAngle ?? DEFAULT_CUSP_SPLIT_ANGLE;
-    const cuspSplittingEnabled = options.cuspSplittingEnabled !== false || foldEnabled;
+    const cuspSplittingEnabled = options.cuspSplittingEnabled !== false || connectedCusps;
     // Keep the established settings key for compatibility with saved SVG scenes.
     const smoothingEnabled = !!options.svgSmoothNodesEnabled;
     let cuspPaths = [];
@@ -292,10 +297,10 @@ export class RibbonSeries {
         if (cuspSplittingEnabled && cuspAngle === DEFAULT_CUSP_SPLIT_ANGLE) {
           cuspPaths = cuspPaths.length === sourcePaths.length
             ? cuspPaths.map((path, index) => ({ ...path, points: sourcePaths[index] }))
-            : resolveCuspPaths(sourcePaths, cuspAngle, true, foldEnabled);
+            : resolveCuspPaths(sourcePaths, cuspAngle, true, connectedCusps);
         }
       } else {
-        cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled, foldEnabled);
+        cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled, connectedCusps);
       }
     }
     if (adaptiveEnabled) {
@@ -311,12 +316,12 @@ export class RibbonSeries {
           : samplePathSmoothing(sourcePaths, this.svgNodes, this.captureControlPaths, options.pathSmoothingAmount))
       : [];
     if (!smoothPaths.length && !cuspPaths.length) {
-      cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled, foldEnabled);
+      cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled, connectedCusps);
     }
     const sourceDescriptors = smoothPaths.length
       ? smoothPaths.map(path => ({ points: path.points, splineNodes: path.nodes, closed: path.closed, splitCusps: path.splitCusps, foldAtStart: path.foldAtStart }))
       : cuspPaths.map(path => ({ ...path, closed: false }));
-    let descriptors = repeatPathGrid(foldEnabled ? groupFoldSections(sourceDescriptors) : sourceDescriptors, options, width);
+    let descriptors = repeatPathGrid(connectedCusps ? groupCuspSections(sourceDescriptors) : sourceDescriptors, options, width);
     let buildPaths = descriptors.map(path => path.points);
     const artworkAspectRatio = getSphericalProjectionArtworkAspectRatio(buildPaths);
     const latitudeBounds = options.sphericalProjectionVerticalWrapAuto === true
@@ -337,14 +342,15 @@ export class RibbonSeries {
     const effectiveWidth = options.surfaceMode === 'tube' ? width : width * (options.ribbonWidthScale ?? 1);
     if (!options.sphericalProjectionEnabled) {
       const foldedPaths = foldEnabled ? descriptors.map(path => createFoldedPath(
-        path.points, path.foldIndices, effectiveWidth, options.cuspFoldRadius, options.ribbonPathAlignmentMode,
+        path.points, path.cuspIndices, effectiveWidth, options.cuspFoldRadius, options.ribbonPathAlignmentMode,
       )) : [];
-      assertGridRepeatGeometryBudget(buildPaths, effectiveWidth, options, foldedPaths);
+      const jointedPaths = jointEnabled ? descriptors.map(path => createJointedPath(path.points, path.cuspIndices, effectiveWidth)) : [];
+      assertGridRepeatGeometryBudget(buildPaths, effectiveWidth, options, foldedPaths, jointedPaths);
       let weaveProfiles;
       if (options.ribbonWeavingEnabled && options.faceOnRibbonEnabled
           && !options.helixMode && options.surfaceMode !== "tube") {
         const weavePaths = descriptors.map((path, index) => {
-          if (path.points.length < 2 || foldedPaths[index]) return path;
+          if (path.points.length < 2 || foldedPaths[index] || jointedPaths[index]) return path;
           const probe = new Ribbon(null);
           probe.closedSpline = path.closed;
           probe.splineNodes = path.splineNodes;
@@ -361,6 +367,7 @@ export class RibbonSeries {
         splitCusps: descriptors.map(path => path.splitCusps),
         weaveProfiles,
         foldedPaths,
+        jointedPaths,
         sphericalProjectionRadius: null,
         artworkAspectRatio,
       };
@@ -415,7 +422,7 @@ export class RibbonSeries {
 
     // console.log('[RibbonSeries] Building from', pathsPoints.length, 'paths');
 
-    const { sourcePaths, resolvedPaths, sphericalProjectionRadius, closedPaths, splineNodes, splitCusps, weaveProfiles, foldedPaths, artworkAspectRatio } =
+    const { sourcePaths, resolvedPaths, sphericalProjectionRadius, closedPaths, splineNodes, splitCusps, weaveProfiles, foldedPaths, jointedPaths, artworkAspectRatio } =
       preparedGeometry || this._resolveGeometryPaths(pathsPoints, width);
 
     // Clean up existing ribbons first
@@ -457,6 +464,7 @@ export class RibbonSeries {
       ribbon.splitCusps = splitCusps?.[i] ?? null;
       ribbon.weaveProfile = weaveProfiles?.[i] ?? [];
       ribbon.foldedPath = foldedPaths?.[i] ?? null;
+      ribbon.jointedPath = jointedPaths?.[i] ?? null;
 
       // Assign TileManager for strand A via round-robin
       const tmA =
