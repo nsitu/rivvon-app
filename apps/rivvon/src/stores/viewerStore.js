@@ -940,6 +940,7 @@ function getToolbarSettingsDefaults() {
         ribbonWeavingHeight: ARTWORK_DEFAULTS.ribbonWeavingHeight,
         ribbonWeavingTransitionLength: ARTWORK_DEFAULTS.ribbonWeavingTransitionLength,
         ribbonWeavingAtCusps: ARTWORK_DEFAULTS.ribbonWeavingAtCusps,
+        ribbonWeavingMeetAtCusps: ARTWORK_DEFAULTS.ribbonWeavingMeetAtCusps,
         cornerNarrowingEnabled: false,
         sphericalProjectionLowerLatitudeDegrees: -DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
         sphericalProjectionUpperLatitudeDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
@@ -1281,6 +1282,7 @@ export const useViewerStore = defineStore("viewer", {
       ribbonWeavingHeight: ARTWORK_DEFAULTS.ribbonWeavingHeight,
       ribbonWeavingTransitionLength: ARTWORK_DEFAULTS.ribbonWeavingTransitionLength,
       ribbonWeavingAtCusps: ARTWORK_DEFAULTS.ribbonWeavingAtCusps,
+      ribbonWeavingMeetAtCusps: ARTWORK_DEFAULTS.ribbonWeavingMeetAtCusps,
       tubeRadiusScale: normalizeTubeRadiusScale(
         readViewerPreferences().tubeRadiusScale,
       ),
@@ -2289,6 +2291,7 @@ export const useViewerStore = defineStore("viewer", {
         ribbonWeavingHeight: this.ribbonWeavingHeight,
         ribbonWeavingTransitionLength: this.ribbonWeavingTransitionLength,
         ribbonWeavingAtCusps: this.ribbonWeavingAtCusps,
+        ribbonWeavingMeetAtCusps: this.ribbonWeavingMeetAtCusps,
         tubeRadiusScale: this.tubeRadiusScale,
         tubeRadialSegments: this.tubeRadialSegments,
         tubeEndStyle: this.tubeEndStyle,
@@ -2481,6 +2484,7 @@ sphericalProjectionVerticalWrapAuto:
         this.ribbonWeavingHeight !== original.ribbonWeavingHeight ||
         this.ribbonWeavingTransitionLength !== original.ribbonWeavingTransitionLength ||
         this.ribbonWeavingAtCusps !== original.ribbonWeavingAtCusps ||
+        this.ribbonWeavingMeetAtCusps !== original.ribbonWeavingMeetAtCusps ||
         this.tubeRadiusScale !== original.tubeRadiusScale ||
         this.tubeRadialSegments !== original.tubeRadialSegments ||
         this.tubeEndStyle !== original.tubeEndStyle ||
@@ -3297,6 +3301,7 @@ this.sphericalProjectionVerticalWrapAuto !==
       ribbonWeavingHeight: state.ribbonWeavingHeight,
       ribbonWeavingTransitionLength: state.ribbonWeavingTransitionLength,
       ribbonWeavingAtCusps: state.ribbonWeavingAtCusps,
+      ribbonWeavingMeetAtCusps: state.ribbonWeavingMeetAtCusps,
       tubeRadiusScale: normalizeTubeRadiusScale(state.tubeRadiusScale),
       tubeRadialSegments: normalizeTubeRadialSegments(state.tubeRadialSegments),
       tubeEndStyle: state.surfaceMode === 'tube' ? state.tubeEndStyle : ARTWORK_DEFAULTS.tubeEndStyle,

@@ -388,6 +388,19 @@
                             <div class="tools-slider-note" :id="getInputId('weaving-at-cusps-hint')">
                                 Lift the incoming cap and lower the outgoing cap at split corners.
                             </div>
+                            <template v-if="app.ribbonWeavingAtCusps">
+                                <div class="tools-toggle-row">
+                                    <label class="tools-toggle-main" :for="getInputId('weaving-meet-at-cusps')">Meet at Split Cusps</label>
+                                    <ToggleSwitch
+                                        :inputId="getInputId('weaving-meet-at-cusps')"
+                                        v-model="app.ribbonWeavingMeetAtCusps"
+                                        :aria-describedby="getInputId('weaving-meet-at-cusps-hint')"
+                                    />
+                                </div>
+                                <div class="tools-slider-note" :id="getInputId('weaving-meet-at-cusps-hint')">
+                                    Ease the lift and dip back to the drawing plane at the shared cusp point.
+                                </div>
+                            </template>
                         </div>
                     </template>
                 </div>

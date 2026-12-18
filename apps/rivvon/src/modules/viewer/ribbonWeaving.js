@@ -144,8 +144,12 @@ function createProfile(anchors, pathLength, closed, transitionLength) {
         const previous = index > 0 ? anchors[index - 1].center : closed ? anchors.at(-1).center - pathLength : -Infinity;
         const next = index + 1 < anchors.length ? anchors[index + 1].center : closed ? anchors[0].center + pathLength : Infinity;
         const totalReach = anchor.halfLength + transitionLength;
-        const beforeReach = Math.min(totalReach, (anchor.center - previous) / 2);
-        const afterReach = Math.min(totalReach, (next - anchor.center) / 2);
+        // A cusp landing has a planar endpoint anchor. Use the entire
+        // approach to that anchor, so the ramp settles exactly at the cusp.
+        const beforeReach = anchor.landingAt === previous
+            ? anchor.center - previous : Math.min(totalReach, (anchor.center - previous) / 2);
+        const afterReach = anchor.landingAt === next
+            ? next - anchor.center : Math.min(totalReach, (next - anchor.center) / 2);
         const plateauFraction = anchor.halfLength / totalReach;
         return [{
             center: anchor.center,
@@ -175,11 +179,32 @@ export function buildRibbonWeaveProfiles(descriptors, width, options) {
     }
     if (options.ribbonWeavingAtCusps) {
         paths.forEach((path, index) => {
-            if (!path.curve?.faceOnRibbon || !path.splitCusps || path.closed) return;
+            if (!path.curve?.faceOnRibbon || !path.splitCusps || path.closed || path.length <= EPSILON) return;
             const halfLength = Math.min(width, path.length / 2);
             const addCap = (center, capHeight) => {
-                if (anchors[index].some(anchor => Math.abs(anchor.center - center) < EPSILON)) return;
-                anchors[index].push({ center, halfLength, height: capHeight });
+                const pathAnchors = anchors[index];
+                const existing = pathAnchors.filter(anchor => Math.abs(anchor.center - center) < EPSILON);
+                if (!options.ribbonWeavingMeetAtCusps) {
+                    if (!existing.length) pathAnchors.push({ center, halfLength, height: capHeight });
+                    return;
+                }
+
+                // Reserve the shared cusp at zero elevation and place the
+                // lift/dip peak on its own side of the junction. Keep the
+                // peak between the cusp and the next crossing, if any.
+                if (!existing.length) pathAnchors.push({ center, halfLength: 0, height: 0 });
+                for (const anchor of existing) {
+                    anchor.center = center;
+                    anchor.height = 0;
+                }
+                let peakDistance = Math.min(halfLength / 2, transitionLength);
+                for (const anchor of pathAnchors) {
+                    const distance = Math.abs(anchor.center - center);
+                    if (distance > EPSILON) peakDistance = Math.min(peakDistance, distance / 2);
+                }
+                if (peakDistance <= EPSILON) return;
+                const peak = center === 0 ? peakDistance : center - peakDistance;
+                pathAnchors.push({ center: peak, halfLength: 0, height: capHeight, landingAt: center });
             };
             if (path.splitCusps.start) addCap(0, -height / 2);
             if (path.splitCusps.end) addCap(path.length, height / 2);

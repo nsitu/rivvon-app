@@ -275,16 +275,20 @@ describe('scene preset contract', () => {
         store.ribbonWeavingHeight = 1.4;
         store.ribbonWeavingTransitionLength = 0.75;
         store.ribbonWeavingAtCusps = true;
+        store.ribbonWeavingMeetAtCusps = true;
         expect(store.hasToolsPanelChanges()).toBe(true);
         const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
         store.ribbonWeavingEnabled = false;
         store.ribbonWeavingAtCusps = false;
+        store.ribbonWeavingMeetAtCusps = false;
         store.applyArtworkSettingsSnapshot(artwork);
         expect(store.helixOptions).toMatchObject({
             ribbonWeavingEnabled: true, ribbonWeavingHeight: 1.4,
             ribbonWeavingTransitionLength: 0.75, ribbonWeavingAtCusps: true,
+            ribbonWeavingMeetAtCusps: true,
         });
         expect(normalizeScenePreset(sampleScene()).artwork.ribbonWeavingEnabled).toBe(false);
+        expect(normalizeScenePreset(sampleScene()).artwork.ribbonWeavingMeetAtCusps).toBe(false);
     });
 
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {

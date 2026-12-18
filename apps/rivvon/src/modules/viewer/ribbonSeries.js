@@ -94,6 +94,7 @@ export class RibbonSeries {
       ribbonWeavingHeight: 1,
       ribbonWeavingTransitionLength: 1,
       ribbonWeavingAtCusps: false,
+      ribbonWeavingMeetAtCusps: false,
       tubeRadiusScale: 0.5,
       tubeRadialSegments: 8,
       tubeEndStyle: "open",

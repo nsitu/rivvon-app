@@ -58,6 +58,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     adaptiveCornerTwistEnabled: false, adaptiveCornerTwistStrength: 1,
     adaptiveCornerTwistThreshold: 0.35, adaptiveCornerTwistTransitionLength: 0.5, adaptiveCornerTwistAtCusps: true,
     ribbonWeavingEnabled: false, ribbonWeavingHeight: 1, ribbonWeavingTransitionLength: 1, ribbonWeavingAtCusps: false,
+    ribbonWeavingMeetAtCusps: false,
     tubeEndStyle: 'open',
     tubeJoinOffsetAnimationEnabled: false, tubeJoinOffsetSpeed: 60,
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,
