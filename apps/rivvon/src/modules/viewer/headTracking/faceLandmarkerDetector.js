@@ -1,6 +1,6 @@
 import { createLazyLoader } from '../../shared/lazyLoader.js';
 
-const TASKS_VISION_VERSION = '0.10.34';
+const TASKS_VISION_VERSION = '1.4.0';
 const TASKS_VISION_WASM_ROOT = `/vendor/mediapipe/tasks-vision/${TASKS_VISION_VERSION}/wasm`;
 const FACE_LANDMARKER_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 

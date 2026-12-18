@@ -27,9 +27,10 @@ The patch downgrades these known-benign MediaPipe diagnostics to normal log outp
 - `Created TensorFlow Lite XNNPACK delegate for CPU.`
 - `Graph successfully started running.`
 - `Graph finished closing successfully.`
-- `OpenGL error checking is disabled.`
-- `gl_context.cc:`
-- `Sets FaceBlendshapesGraph acceleration to xnnpack by default.`
+- `OpenGL error checking is disabled`
+- Informational (`I`-level) diagnostics from `gl_context.cc`.
+- `Sets FaceBlendshapesGraph acceleration to xnnpack `
+- `Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.`
 
 This is intentionally narrow. We are not trying to hide arbitrary MediaPipe warnings or errors.
 
@@ -41,7 +42,7 @@ These files work together:
   - Declares the frontend dependency version.
 - `package.json`
   - Registers the pnpm `patchedDependencies` entry.
-- `patches/@mediapipe__tasks-vision@0.10.34.patch`
+- `patches/@mediapipe__tasks-vision@1.4.0.patch`
   - Stores the actual generated patch artifact.
 - `apps/rivvon/vite.config.mjs`
   - Copies MediaPipe wasm assets into the local build output.
@@ -52,7 +53,7 @@ The local asset copy matters. If the app loads MediaPipe wasm from the CDN, the 
 
 ## Current Version Examples
 
-The examples below are taken from the current `0.10.34` implementation. They are meant to show the _kind_ of changes we made, not to serve as stable line-by-line references for future versions.
+The examples below are taken from the current `1.4.0` implementation. They are meant to show the _kind_ of changes we made, not to serve as stable line-by-line references for future versions.
 
 ### 1. Root pnpm patch registration
 
@@ -62,7 +63,7 @@ The root workspace manifest explicitly pins the patch to one library version:
 {
   "pnpm": {
     "patchedDependencies": {
-      "@mediapipe/tasks-vision@0.10.34": "patches/@mediapipe__tasks-vision@0.10.34.patch"
+      "@mediapipe/tasks-vision@1.4.0": "patches/@mediapipe__tasks-vision@1.4.0.patch"
     }
   }
 }
@@ -75,7 +76,7 @@ This is what makes the maintenance contract explicit. If the dependency version 
 We do not let the browser fetch MediaPipe wasm from a CDN. Instead, Vite copies the package's wasm assets into the app build:
 
 ```javascript
-const TASKS_VISION_VERSION = "0.10.34";
+const TASKS_VISION_VERSION = "1.4.0";
 const TASKS_VISION_WASM_SOURCE = normalizePath(
   resolve(__dirname, "node_modules/@mediapipe/tasks-vision/wasm/*"),
 );
@@ -98,18 +99,13 @@ Without this step, the patch would exist in the workspace but would not affect b
 The head-tracking detector is wired to use the copied local assets:
 
 ```javascript
-const TASKS_VISION_VERSION = "0.10.34";
+const TASKS_VISION_VERSION = "1.4.0";
 const TASKS_VISION_WASM_ROOT = `/vendor/mediapipe/tasks-vision/${TASKS_VISION_VERSION}/wasm`;
 
-async function loadVisionRuntime() {
-  if (!visionRuntimePromise) {
-    visionRuntimePromise = loadTasksVisionModule().then(({ FilesetResolver }) =>
-      FilesetResolver.forVisionTasks(TASKS_VISION_WASM_ROOT),
-    );
-  }
-
-  return visionRuntimePromise;
-}
+const loadTasksVisionModule = createLazyLoader(() => import('@mediapipe/tasks-vision'));
+const loadVisionRuntime = createLazyLoader(() => loadTasksVisionModule().then(({ FilesetResolver }) => (
+  FilesetResolver.forVisionTasks(TASKS_VISION_WASM_ROOT)
+)));
 ```
 
 This is the app-side half of the patch strategy.
@@ -133,16 +129,13 @@ function shouldDowngradeMediapipeDiagnostic(text) {
     return false;
   }
 
-  return (
-    text.indexOf("Created TensorFlow Lite XNNPACK delegate for CPU.") !== -1 ||
-    text.indexOf("Graph successfully started running.") !== -1 ||
-    text.indexOf("Graph finished closing successfully.") !== -1 ||
-    text.indexOf("OpenGL error checking is disabled.") !== -1 ||
-    text.indexOf("gl_context.cc:") !== -1 ||
-    text.indexOf(
-      "Sets FaceBlendshapesGraph acceleration to xnnpack by default.",
-    ) !== -1
-  );
+  return text.includes("Created TensorFlow Lite XNNPACK delegate for CPU.") ||
+    text.includes("Graph successfully started running.") ||
+    text.includes("Graph finished closing successfully.") ||
+    text.includes("OpenGL error checking is disabled") ||
+    (/^I\d{4}\s/.test(text) && text.includes("gl_context.cc:")) ||
+    text.includes("Sets FaceBlendshapesGraph acceleration to xnnpack ") ||
+    text.includes("Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.");
 }
 ```
 
@@ -209,7 +202,7 @@ diff --git a/package.json b/package.json
    },
 +  "pnpm": {
 +    "patchedDependencies": {
-+      "@mediapipe/tasks-vision@0.10.34": "patches/@mediapipe__tasks-vision@0.10.34.patch"
++      "@mediapipe/tasks-vision@1.4.0": "patches/@mediapipe__tasks-vision@1.4.0.patch"
 +    }
 +  }
  }
@@ -230,7 +223,7 @@ diff --git a/apps/rivvon/vite.config.mjs b/apps/rivvon/vite.config.mjs
 +import { viteStaticCopy } from 'vite-plugin-static-copy';
  import { resolve } from 'path';
 
-+const TASKS_VISION_VERSION = '0.10.34';
++const TASKS_VISION_VERSION = '1.4.0';
 +const TASKS_VISION_WASM_SOURCE = normalizePath(resolve(__dirname, 'node_modules/@mediapipe/tasks-vision/wasm/*'));
 +const TASKS_VISION_WASM_DEST = `vendor/mediapipe/tasks-vision/${TASKS_VISION_VERSION}/wasm`;
 @@
@@ -254,7 +247,7 @@ This is what makes the patched package assets available to the browser during de
 ```diff
 diff --git a/apps/rivvon/src/modules/viewer/headTracking/faceLandmarkerDetector.js b/apps/rivvon/src/modules/viewer/headTracking/faceLandmarkerDetector.js
 @@
-+const TASKS_VISION_VERSION = '0.10.34';
++const TASKS_VISION_VERSION = '1.4.0';
 +const TASKS_VISION_WASM_ROOT = `/vendor/mediapipe/tasks-vision/${TASKS_VISION_VERSION}/wasm`;
  const FACE_LANDMARKER_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 @@
@@ -291,12 +284,13 @@ diff --git a/wasm/vision_wasm_internal.js b/wasm/vision_wasm_internal.js
 +    return false;
 +  }
 +
-+  return text.indexOf("Created TensorFlow Lite XNNPACK delegate for CPU.") !== -1
-+    || text.indexOf("Graph successfully started running.") !== -1
-+    || text.indexOf("Graph finished closing successfully.") !== -1
-+    || text.indexOf("OpenGL error checking is disabled.") !== -1
-+    || text.indexOf("gl_context.cc:") !== -1
-+    || text.indexOf("Sets FaceBlendshapesGraph acceleration to xnnpack by default.") !== -1;
++  return text.includes("Created TensorFlow Lite XNNPACK delegate for CPU.") ||
++    text.includes("Graph successfully started running.") ||
++    text.includes("Graph finished closing successfully.") ||
++    text.includes("OpenGL error checking is disabled") ||
++    (/^I\d{4}\s/.test(text) && text.includes("gl_context.cc:")) ||
++    text.includes("Sets FaceBlendshapesGraph acceleration to xnnpack ") ||
++    text.includes("Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.");
 +}
 ```
 
@@ -360,7 +354,8 @@ The patch edits the generated loader files inside the package's `wasm/` director
 
 - `vision_wasm_internal.js`
 - `vision_wasm_module_internal.js`
-- `vision_wasm_nosimd_internal.js`
+
+MediaPipe 1.4.0 no longer ships the separate non-SIMD runtime present in 0.10.34.
 
 In those files, the patch routes multiple native logging paths through a shared helper:
 
@@ -376,7 +371,7 @@ The helper downgrades only the selected known-benign messages to `console.log`.
 
 ## Important Boundary
 
-This patch only changes MediaPipe's generated runtime logging.
+This patch changes MediaPipe's generated console logging. MediaPipe 1.4.0 also sends API usage and performance metrics to Google under its [privacy notice](https://developers.google.com/edge/mediapipe/solutions/privacy). Rivvon uses the default SDK telemetry behavior.
 
 It does **not** change app-owned warnings such as the GPU initialization fallback warning in `faceLandmarkerDetector.js`. That warning is still useful because it describes a real runtime fallback in Rivvon code.
 
@@ -387,49 +382,49 @@ Do not hand-write this patch file.
 An earlier manual patch attempt failed because pnpm expects a valid generated patch format. The reliable workflow is pnpm's native patch flow:
 
 ```powershell
-pnpm patch @mediapipe/tasks-vision@0.10.34 --ignore-existing --edit-dir .pnpm-patch/tasks-vision
+pnpm patch @mediapipe/tasks-vision@1.4.0 --ignore-existing --edit-dir .pnpm-patch/tasks-vision-1.4.0
 ```
 
 Edit the extracted package contents under:
 
 ```text
-.pnpm-patch/tasks-vision/wasm/
+.pnpm-patch/tasks-vision-1.4.0/wasm/
 ```
 
 Then generate the checked-in patch:
 
 ```powershell
-pnpm patch-commit .pnpm-patch/tasks-vision --patches-dir patches
+pnpm patch-commit .pnpm-patch/tasks-vision-1.4.0 --patches-dir patches
 ```
 
 Reinstall so the workspace consumes the new patch:
 
 ```powershell
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
 ## Upgrade Workflow For A Future Version Bump
 
 When upgrading `@mediapipe/tasks-vision`, use this process:
 
-1. Update the dependency version in `apps/rivvon/package.json`.
-2. Update the versioned patch reference in the root `package.json`.
+1. Pin the new dependency version in `apps/rivvon/package.json`.
+2. Remove the old versioned patch reference from the root `package.json`. The regenerated reference is added by pnpm patch-commit.
 3. Update the version constant in `apps/rivvon/src/modules/viewer/headTracking/faceLandmarkerDetector.js`.
 4. Update the version constant in `apps/rivvon/vite.config.mjs`.
 5. Run `pnpm install`.
 6. Extract the new package with pnpm patch.
-7. Reapply the same logging changes to all three generated loader files.
+7. Inspect the new diagnostics and reapply the logging changes to every generated loader shipped by the new version.
 8. Commit the regenerated patch with `pnpm patch-commit`.
-9. Run `pnpm install` again.
+9. Remove the obsolete patch file and run `pnpm install --frozen-lockfile` again.
 10. Build and test the frontend.
 
 Suggested commands:
 
 ```powershell
 pnpm install
-pnpm patch @mediapipe/tasks-vision@NEW_VERSION --ignore-existing --edit-dir .pnpm-patch/tasks-vision
-pnpm patch-commit .pnpm-patch/tasks-vision --patches-dir patches
-pnpm install
+pnpm patch @mediapipe/tasks-vision@NEW_VERSION --ignore-existing --edit-dir .pnpm-patch/tasks-vision-NEW_VERSION
+pnpm patch-commit .pnpm-patch/tasks-vision-NEW_VERSION --patches-dir patches
+pnpm install --frozen-lockfile
 pnpm --filter rivvon build
 ```
 

@@ -1,0 +1,224 @@
+diff --git a/wasm/vision_wasm_internal.js b/wasm/vision_wasm_internal.js
+index ac4384b55f8c5c268862fce731c354b54a178af8..16aa31d29781c556368d9acf2cb89ee87e5f49fc 100644
+--- a/wasm/vision_wasm_internal.js
++++ b/wasm/vision_wasm_internal.js
+@@ -149,6 +149,29 @@ var out = console.log.bind(console);
+ 
+ var err = console.error.bind(console);
+ 
++function shouldDowngradeMediapipeDiagnostic(text) {
++  if (typeof text !== "string") {
++    return false;
++  }
++
++  return text.includes("Created TensorFlow Lite XNNPACK delegate for CPU.") ||
++    text.includes("Graph successfully started running.") ||
++    text.includes("Graph finished closing successfully.") ||
++    text.includes("OpenGL error checking is disabled") ||
++    (/^I\d{4}\s/.test(text) && text.includes("gl_context.cc:")) ||
++    text.includes("Sets FaceBlendshapesGraph acceleration to xnnpack ") ||
++    text.includes("Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.");
++}
++
++function emitMediapipeDiagnostic(logger, text) {
++  if (shouldDowngradeMediapipeDiagnostic(text)) {
++    out(text);
++    return;
++  }
++
++  logger(text);
++}
++
+ // end include: shell.js
+ // include: preamble.js
+ // === Preamble library stuff ===
+@@ -1332,7 +1355,7 @@ var TTY = {
+     },
+     put_char(tty, val) {
+       if (val === null || val === 10) {
+-        out(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(out, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       } else {
+         if (val != 0) tty.output.push(val);
+@@ -1340,7 +1363,7 @@ var TTY = {
+     },
+     fsync(tty) {
+       if (tty.output?.length > 0) {
+-        out(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(out, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       }
+     },
+@@ -1365,7 +1388,7 @@ var TTY = {
+   default_tty1_ops: {
+     put_char(tty, val) {
+       if (val === null || val === 10) {
+-        err(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(err, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       } else {
+         if (val != 0) tty.output.push(val);
+@@ -1373,7 +1396,7 @@ var TTY = {
+     },
+     fsync(tty) {
+       if (tty.output?.length > 0) {
+-        err(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(err, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       }
+     }
+@@ -4886,7 +4909,7 @@ var _emscripten_asm_const_int = (code, sigPtr, argbuf) => runEmAsmFunction(code,
+ 
+ var _emscripten_asm_const_ptr = (code, sigPtr, argbuf) => runEmAsmFunction(code, sigPtr, argbuf);
+ 
+-var _emscripten_errn = (str, len) => err(UTF8ToString(str, len));
++var _emscripten_errn = (str, len) => emitMediapipeDiagnostic(err, UTF8ToString(str, len));
+ 
+ var getHeapMax = () => // Stay one Wasm page short of 4GB: while e.g. Chrome is able to allocate
+ // full 4GB Wasm memories, the size will wrap back to 0 bytes in Wasm side
+@@ -4898,7 +4921,7 @@ var _emscripten_get_heap_max = () => getHeapMax();
+ 
+ var _emscripten_has_asyncify = () => 0;
+ 
+-var _emscripten_outn = (str, len) => out(UTF8ToString(str, len));
++var _emscripten_outn = (str, len) => emitMediapipeDiagnostic(out, UTF8ToString(str, len));
+ 
+ var UNWIND_CACHE = {};
+ 
+@@ -8660,15 +8683,21 @@ function UseBottomLeftGpuOrigin() {
+ }
+ 
+ function custom_emscripten_dbgn(str, len) {
++  const text = UTF8ToString(str, len);
++  if (shouldDowngradeMediapipeDiagnostic(text)) {
++    out(text);
++    return;
++  }
++
+   if (typeof (dbg) !== "undefined") {
+-    dbg(UTF8ToString(str, len));
++    dbg(text);
+   } else {
+     if (typeof (custom_dbg) === "undefined") {
+       function custom_dbg(text) {
+         console.warn.apply(console, arguments);
+       }
+     }
+-    custom_dbg(UTF8ToString(str, len));
++    custom_dbg(text);
+   }
+ }
+ 
+diff --git a/wasm/vision_wasm_module_internal.js b/wasm/vision_wasm_module_internal.js
+index 53235c6cb0c3c186520fa1fb967e162ab9a9e56f..94f04d871c9fa507a64be20eead939e75a28cb0f 100644
+--- a/wasm/vision_wasm_module_internal.js
++++ b/wasm/vision_wasm_module_internal.js
+@@ -148,6 +148,29 @@ var out = console.log.bind(console);
+ 
+ var err = console.error.bind(console);
+ 
++function shouldDowngradeMediapipeDiagnostic(text) {
++  if (typeof text !== "string") {
++    return false;
++  }
++
++  return text.includes("Created TensorFlow Lite XNNPACK delegate for CPU.") ||
++    text.includes("Graph successfully started running.") ||
++    text.includes("Graph finished closing successfully.") ||
++    text.includes("OpenGL error checking is disabled") ||
++    (/^I\d{4}\s/.test(text) && text.includes("gl_context.cc:")) ||
++    text.includes("Sets FaceBlendshapesGraph acceleration to xnnpack ") ||
++    text.includes("Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.");
++}
++
++function emitMediapipeDiagnostic(logger, text) {
++  if (shouldDowngradeMediapipeDiagnostic(text)) {
++    out(text);
++    return;
++  }
++
++  logger(text);
++}
++
+ // end include: shell.js
+ // include: preamble.js
+ // === Preamble library stuff ===
+@@ -1335,7 +1358,7 @@ var TTY = {
+     },
+     put_char(tty, val) {
+       if (val === null || val === 10) {
+-        out(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(out, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       } else {
+         if (val != 0) tty.output.push(val);
+@@ -1343,7 +1366,7 @@ var TTY = {
+     },
+     fsync(tty) {
+       if (tty.output?.length > 0) {
+-        out(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(out, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       }
+     },
+@@ -1368,7 +1391,7 @@ var TTY = {
+   default_tty1_ops: {
+     put_char(tty, val) {
+       if (val === null || val === 10) {
+-        err(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(err, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       } else {
+         if (val != 0) tty.output.push(val);
+@@ -1376,7 +1399,7 @@ var TTY = {
+     },
+     fsync(tty) {
+       if (tty.output?.length > 0) {
+-        err(UTF8ArrayToString(tty.output));
++        emitMediapipeDiagnostic(err, UTF8ArrayToString(tty.output));
+         tty.output = [];
+       }
+     }
+@@ -4889,7 +4912,7 @@ var _emscripten_asm_const_int = (code, sigPtr, argbuf) => runEmAsmFunction(code,
+ 
+ var _emscripten_asm_const_ptr = (code, sigPtr, argbuf) => runEmAsmFunction(code, sigPtr, argbuf);
+ 
+-var _emscripten_errn = (str, len) => err(UTF8ToString(str, len));
++var _emscripten_errn = (str, len) => emitMediapipeDiagnostic(err, UTF8ToString(str, len));
+ 
+ var getHeapMax = () => // Stay one Wasm page short of 4GB: while e.g. Chrome is able to allocate
+ // full 4GB Wasm memories, the size will wrap back to 0 bytes in Wasm side
+@@ -4901,7 +4924,7 @@ var _emscripten_get_heap_max = () => getHeapMax();
+ 
+ var _emscripten_has_asyncify = () => 0;
+ 
+-var _emscripten_outn = (str, len) => out(UTF8ToString(str, len));
++var _emscripten_outn = (str, len) => emitMediapipeDiagnostic(out, UTF8ToString(str, len));
+ 
+ var UNWIND_CACHE = {};
+ 
+@@ -8663,15 +8686,21 @@ function UseBottomLeftGpuOrigin() {
+ }
+ 
+ function custom_emscripten_dbgn(str, len) {
++  const text = UTF8ToString(str, len);
++  if (shouldDowngradeMediapipeDiagnostic(text)) {
++    out(text);
++    return;
++  }
++
+   if (typeof (dbg) !== "undefined") {
+-    dbg(UTF8ToString(str, len));
++    dbg(text);
+   } else {
+     if (typeof (custom_dbg) === "undefined") {
+       function custom_dbg(text) {
+         console.warn.apply(console, arguments);
+       }
+     }
+-    custom_dbg(UTF8ToString(str, len));
++    custom_dbg(text);
+   }
+ }
+ 

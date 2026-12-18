@@ -21,7 +21,7 @@
     },
     "pnpm": {
         "patchedDependencies": {
-            "@mediapipe/tasks-vision@0.10.34": "patches/@mediapipe__tasks-vision@0.10.34.patch"
+            "@mediapipe/tasks-vision@1.4.0": "patches/@mediapipe__tasks-vision@1.4.0.patch"
         }
     }
 }

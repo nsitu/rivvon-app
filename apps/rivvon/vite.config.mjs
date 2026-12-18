@@ -9,7 +9,7 @@ import { resolve, posix } from 'path';
 import { getRuntimeAssetEntries } from './config/runtimeAssets.mjs';
 import { patchFfmpegCore } from './config/patchFfmpegCore.mjs';
 
-const TASKS_VISION_VERSION = '0.10.34';
+const TASKS_VISION_VERSION = '1.4.0';
 const TASKS_VISION_WASM_SOURCE = normalizePath(resolve(__dirname, 'node_modules/@mediapipe/tasks-vision/wasm/*'));
 const TASKS_VISION_WASM_DEST = `vendor/mediapipe/tasks-vision/${TASKS_VISION_VERSION}/wasm`;
 const BUILD_TIMESTAMP = new Date().toISOString();

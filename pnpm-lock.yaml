@@ -5,9 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@mediapipe/tasks-vision@0.10.34':
-    hash: qenqp2lbacqzp3n4boncz7tzbq
-    path: patches/@mediapipe__tasks-vision@0.10.34.patch
+  '@mediapipe/tasks-vision@1.4.0':
+    hash: qmv67iuamjgwrb3kruq6b7e5sq
+    path: patches/@mediapipe__tasks-vision@1.4.0.patch
 
 importers:
 
@@ -57,8 +57,8 @@ importers:
         specifier: ^1.28.0
         version: 1.28.0(vue@3.5.27(typescript@5.9.3))
       '@mediapipe/tasks-vision':
-        specifier: ^0.10.34
-        version: 0.10.34(patch_hash=qenqp2lbacqzp3n4boncz7tzbq)
+        specifier: 1.4.0
+        version: 1.4.0(patch_hash=qmv67iuamjgwrb3kruq6b7e5sq)
       '@primeuix/themes':
         specifier: ^2.0.3
         version: 2.0.3
@@ -854,8 +854,8 @@ packages:
     peerDependencies:
       vue: '>=3.0.1'
 
-  '@mediapipe/tasks-vision@0.10.34':
-    resolution: {integrity: sha512-KFGyhDsjJ+9WUMcMfjTOpcEp3LJNS3KwC7BfvKrCYELn/7G/5kmwnU7z6Spps+iWQoTGL8xW8i68r65OTa3DwA==}
+  '@mediapipe/tasks-vision@1.4.0':
+    resolution: {integrity: sha512-XWynWyK9Zv9b7EjFt9gIRLe9GYUubpi0r7y8Tsr/4uoharaPxG1SpntU8l0XT47QenylzuvXnjQBzgnuAamc/g==}
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
@@ -2838,7 +2838,7 @@ snapshots:
     dependencies:
       vue: 3.5.27(typescript@5.9.3)
 
-  '@mediapipe/tasks-vision@0.10.34(patch_hash=qenqp2lbacqzp3n4boncz7tzbq)': {}
+  '@mediapipe/tasks-vision@1.4.0(patch_hash=qmv67iuamjgwrb3kruq6b7e5sq)': {}
 
   '@polka/url@1.0.0-next.29': {}
 
