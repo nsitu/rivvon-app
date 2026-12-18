@@ -6,18 +6,13 @@
     import { useViewerStore } from '../../stores/viewerStore';
     import { MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT, MIN_GRID_REPEAT_SPACING, MAX_GRID_REPEAT_SPACING } from '../../../../../packages/shared-types/src/gridRepeat.js';
 
-    defineProps({
-        show2d: { type: Boolean, default: true },
-        show3d: { type: Boolean, default: true },
-    });
-
     const app = useViewerStore();
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
     const inputIdPrefix = `geometry-settings-${instanceUid}`;
-    const gridRepeatAvailable = computed(() => !app.proceduralPathMode);
     const cuspSplittingAvailable = computed(() => !app.proceduralPathMode);
-    const cuspFoldingAvailable = computed(() => cuspSplittingAvailable.value && app.faceOnRibbonEnabled
+    const faceOnControlsAvailable = computed(() => !app.proceduralPathMode
         && app.surfaceMode === 'ribbon' && !app.helixMode && !app.sphericalProjectionEnabled);
+    const cuspFoldingAvailable = computed(() => faceOnControlsAvailable.value && app.faceOnRibbonEnabled);
     const cuspTreatmentOptions = computed(() => [
         { label: 'Split', value: 'split' },
         ...(cuspFoldingAvailable.value ? [{ label: 'Fold', value: 'fold' }] : []),
@@ -169,10 +164,10 @@
 
 <template>
     <div class="geometry-settings-controls">
-        <div v-show="show2d" class="tools-section">
-            <div class="tools-section-label">2D Geometry</div>
+        <div v-if="!app.proceduralPathMode" class="tools-section">
+            <div class="tools-section-label">Drawing &amp; Paths</div>
             <div class="tools-section-items">
-                <div v-if="!app.proceduralPathMode" class="tools-geometry-group">
+                <div class="tools-geometry-group">
                     <div class="tools-toggle-row">
                         <label class="tools-toggle-main" :for="getInputId('smooth-svg-nodes')">
                             <span>Smooth through nodes</span>
@@ -207,98 +202,7 @@
                         </div>
                     </div>
                 </div>
-                <div v-if="cuspSplittingAvailable" class="tools-geometry-group">
-                    <div class="tools-select-block">
-                        <label class="tools-select-label" :for="getInputId('cusp-treatment')">Cusp Treatment</label>
-                        <div class="tools-select-wrap">
-                            <Select
-                                :inputId="getInputId('cusp-treatment')"
-                                v-model="cuspTreatment"
-                                :options="cuspTreatmentOptions"
-                                option-label="label"
-                                option-value="value"
-                                :aria-describedby="getInputId('cusp-treatment-hint')"
-                                class="tools-select"
-                            />
-                        </div>
-                    </div>
-                    <div class="tools-slider-note" :id="getInputId('cusp-treatment-hint')">
-                        {{ cuspTreatment === 'split' ? 'Split sharp corners into separately capped ribbons.'
-                            : cuspTreatment === 'fold' ? 'Turn the ribbon over through a rounded diagonal fold at each qualifying corner.'
-                            : cuspTreatment === 'adaptive' ? 'Fold the sharpest corners, split intermediate corners and keep gentler bends continuous.'
-                            : 'Keep the ribbon continuous through sharp corners.' }}
-                    </div>
-                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-latitude-range">
-                        <div class="tools-latitude-range-head">
-                            <label :id="getInputId('cusp-split-angle-label')">Cusp Threshold</label>
-                            <span class="tools-slider-value">{{ Math.round(cuspSplitAngle) }}°</span>
-                        </div>
-                        <Slider
-                            v-model="cuspSplitAngle"
-                            :min="0" :max="175" :step="5"
-                            :aria-labelledby="getInputId('cusp-split-angle-label')"
-                            :aria-describedby="getInputId('cusp-split-angle-hint')"
-                            class="tools-range-slider"
-                            @slideend="app.cuspSplitAngle = cuspSplitAngle"
-                            @click="app.cuspSplitAngle = cuspSplitAngle"
-                            @keyup="app.cuspSplitAngle = cuspSplitAngle"
-                            @focusout="app.cuspSplitAngle = cuspSplitAngle"
-                        />
-                    </div>
-                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
-                        Treat corners at or below this inside angle. Higher values include gentler bends.
-                    </div>
-                    <div v-if="cuspTreatment === 'adaptive'" class="tools-latitude-range">
-                        <div class="tools-latitude-range-head">
-                            <label>Cusp Angle Ranges</label>
-                            <span class="tools-slider-value">{{ adaptiveCuspAngles[0] }}°–{{ adaptiveCuspAngles[1] }}°</span>
-                        </div>
-                        <Slider
-                            v-model="adaptiveCuspRangeModel"
-                            range
-                            :min="0" :max="175" :step="5"
-                            :pt="{
-                                startHandler: { 'aria-label': 'Maximum fold angle', 'aria-valuemax': adaptiveCuspAngles[1], 'aria-describedby': getInputId('adaptive-cusp-range-hint') },
-                                endHandler: { 'aria-label': 'Maximum split angle', 'aria-valuemin': adaptiveCuspAngles[0], 'aria-describedby': getInputId('adaptive-cusp-range-hint') }
-                            }"
-                            class="tools-range-slider"
-                            @slideend="commitAdaptiveCuspAngles"
-                            @click="commitAdaptiveCuspAngles"
-                            @keyup="commitAdaptiveCuspAngles"
-                            @focusout="commitAdaptiveCuspAngles"
-                        />
-                        <div class="tools-slider-note" :id="getInputId('adaptive-cusp-range-hint')">
-                            Fold ≤ {{ adaptiveCuspAngles[0] }}° ·
-                            <template v-if="adaptiveCuspAngles[0] < adaptiveCuspAngles[1]">Split &gt; {{ adaptiveCuspAngles[0] }}° up to {{ adaptiveCuspAngles[1] }}° · </template>
-                            <template v-else>No split range · </template>
-                            Continuous &gt; {{ adaptiveCuspAngles[1] }}°
-                        </div>
-                    </div>
-                    <div v-if="cuspTreatment === 'fold' || cuspTreatment === 'adaptive'" class="tools-latitude-range">
-                        <div class="tools-latitude-range-head">
-                            <label :id="getInputId('cusp-fold-radius-label')">Fold Radius</label>
-                            <span class="tools-slider-value">{{ cuspFoldRadius.toFixed(2) }}x</span>
-                        </div>
-                        <Slider
-                            v-model="cuspFoldRadius"
-                            :min="0.05" :max="1.5" :step="0.05"
-                            :aria-labelledby="getInputId('cusp-fold-radius-label')"
-                            :aria-describedby="getInputId('cusp-fold-radius-hint')"
-                            class="tools-range-slider"
-                            @slideend="app.cuspFoldRadius = cuspFoldRadius"
-                            @click="app.cuspFoldRadius = cuspFoldRadius"
-                            @keyup="app.cuspFoldRadius = cuspFoldRadius"
-                            @focusout="app.cuspFoldRadius = cuspFoldRadius"
-                        />
-                        <div class="tools-slider-note" :id="getInputId('cusp-fold-radius-hint')">
-                            Radius of the rounded crease, in ribbon widths. Closely spaced folds may use a smaller radius.
-                        </div>
-                        <div class="tools-slider-note">
-                            Folded paths use their own deformation. Corner twist, corner narrowing and weaving apply to other paths.
-                        </div>
-                    </div>
-                </div>
-                <div v-if="gridRepeatAvailable" class="tools-geometry-group">
+                <div class="tools-geometry-group">
                     <div class="tools-toggle-row">
                         <label class="tools-toggle-main" :for="getInputId('grid-repeat')">Grid Repeat</label>
                         <ToggleSwitch
@@ -391,8 +295,8 @@
             </div>
         </div>
 
-        <div v-show="show3d" class="tools-section">
-            <div class="tools-section-label">3D Geometry</div>
+        <div class="tools-section">
+            <div v-if="!app.proceduralPathMode" class="tools-section-label">Surface &amp; Shape</div>
             <div v-if="app.proceduralPathMode === 'mobius'" class="tools-slider-note">
                 Use the Möbius panel to change radius, width, handedness, and twist phase.
                 Caps, tube, helix, grid repeat, projection, and undulation are disabled to keep the band closed.
@@ -412,7 +316,7 @@
                 </div>
 
                 <div
-                    v-if="app.surfaceMode === 'ribbon' && !app.helixEnabled && !app.proceduralPathMode && !app.sphericalProjectionEnabled"
+                    v-if="faceOnControlsAvailable"
                     class="tools-geometry-group"
                 >
                     <div class="tools-toggle-row">
@@ -426,141 +330,234 @@
                     <div class="tools-slider-note" :id="getInputId('face-on-ribbon-hint')">
                         Orient the ribbon surface in the drawing plane.
                     </div>
-                    <template v-if="app.faceOnRibbonEnabled">
-                        <div class="tools-toggle-row">
-                            <label class="tools-toggle-main" :for="getInputId('adaptive-corner-twist')">Adaptive Corner Twist</label>
-                            <ToggleSwitch
-                                :inputId="getInputId('adaptive-corner-twist')"
-                                v-model="app.adaptiveCornerTwistEnabled"
-                                :aria-describedby="getInputId('adaptive-corner-twist-hint')"
+                </div>
+
+                <div v-if="cuspSplittingAvailable" class="tools-geometry-group">
+                    <div class="tools-select-block">
+                        <label class="tools-select-label" :for="getInputId('cusp-treatment')">Cusp Treatment</label>
+                        <div class="tools-select-wrap">
+                            <Select
+                                :inputId="getInputId('cusp-treatment')"
+                                v-model="cuspTreatment"
+                                :options="cuspTreatmentOptions"
+                                option-label="label"
+                                option-value="value"
+                                :aria-describedby="getInputId('cusp-treatment-hint')"
+                                class="tools-select"
                             />
                         </div>
-                        <div class="tools-slider-note" :id="getInputId('adaptive-corner-twist-hint')">
-                            Twist out of the drawing plane at tight bends, based on ribbon width and bend radius.
+                    </div>
+                    <div class="tools-slider-note" :id="getInputId('cusp-treatment-hint')">
+                        {{ cuspTreatment === 'split' ? 'Split sharp corners into separately capped ribbons.'
+                            : cuspTreatment === 'fold' ? 'Turn the ribbon over through a rounded diagonal fold at each qualifying corner.'
+                            : cuspTreatment === 'adaptive' ? 'Fold the sharpest corners, split intermediate corners and keep gentler bends continuous.'
+                            : 'Keep the ribbon continuous through sharp corners.' }}
+                    </div>
+                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label :id="getInputId('cusp-split-angle-label')">Cusp Threshold</label>
+                            <span class="tools-slider-value">{{ Math.round(cuspSplitAngle) }}°</span>
                         </div>
-                        <div v-if="app.adaptiveCornerTwistEnabled" class="tools-geometry-details">
-                            <div class="tools-latitude-range">
-                                <div class="tools-latitude-range-head">
-                                    <label :id="getInputId('corner-twist-strength-label')">Twist Strength</label>
-                                    <span class="tools-slider-value">{{ Math.round(app.adaptiveCornerTwistStrength * 100) }}%</span>
-                                </div>
-                                <Slider
-                                    v-model="app.adaptiveCornerTwistStrength"
-                                    :min="0" :max="1" :step="0.05"
-                                    :aria-labelledby="getInputId('corner-twist-strength-label')"
-                                    class="tools-range-slider"
-                                />
-                            </div>
-                            <div class="tools-latitude-range">
-                                <div class="tools-latitude-range-head">
-                                    <label :id="getInputId('corner-twist-threshold-label')">Curvature Threshold</label>
-                                    <span class="tools-slider-value">{{ Math.round(app.adaptiveCornerTwistThreshold * 100) }}%</span>
-                                </div>
-                                <Slider
-                                    v-model="app.adaptiveCornerTwistThreshold"
-                                    :min="0" :max="2" :step="0.05"
-                                    :aria-labelledby="getInputId('corner-twist-threshold-label')"
-                                    :aria-describedby="getInputId('corner-twist-threshold-hint')"
-                                    class="tools-range-slider"
-                                />
-                                <div class="tools-slider-note" :id="getInputId('corner-twist-threshold-hint')">
-                                    Inside-edge reach as a percentage of bend radius. Lower values start twisting sooner.
-                                </div>
-                            </div>
-                            <div class="tools-latitude-range">
-                                <div class="tools-latitude-range-head">
-                                    <label :id="getInputId('corner-twist-transition-label')">Transition Length</label>
-                                    <span class="tools-slider-value">{{ app.adaptiveCornerTwistTransitionLength.toFixed(2) }}x</span>
-                                </div>
-                                <Slider
-                                    v-model="app.adaptiveCornerTwistTransitionLength"
-                                    :min="0" :max="2" :step="0.05"
-                                    :aria-labelledby="getInputId('corner-twist-transition-label')"
-                                    :aria-describedby="getInputId('corner-twist-transition-hint')"
-                                    class="tools-range-slider"
-                                />
-                                <div class="tools-slider-note" :id="getInputId('corner-twist-transition-hint')">
-                                    Distance to ease into and out of bends, in ribbon widths.
-                                </div>
-                            </div>
-                            <div v-if="splitCuspControlsAvailable" class="tools-toggle-row">
-                                <label class="tools-toggle-main" :for="getInputId('corner-twist-at-cusps')">Twist at Split Cusps</label>
-                                <ToggleSwitch
-                                    :inputId="getInputId('corner-twist-at-cusps')"
-                                    v-model="app.adaptiveCornerTwistAtCusps"
-                                    :aria-describedby="getInputId('corner-twist-at-cusps-hint')"
-                                />
-                            </div>
-                            <div v-if="splitCuspControlsAvailable" class="tools-slider-note" :id="getInputId('corner-twist-at-cusps-hint')">
-                                Turn off to keep the adjoining caps face-on where a cusp splits a path.
-                            </div>
+                        <Slider
+                            v-model="cuspSplitAngle"
+                            :min="0" :max="175" :step="5"
+                            :aria-labelledby="getInputId('cusp-split-angle-label')"
+                            :aria-describedby="getInputId('cusp-split-angle-hint')"
+                            class="tools-range-slider"
+                            @slideend="app.cuspSplitAngle = cuspSplitAngle"
+                            @click="app.cuspSplitAngle = cuspSplitAngle"
+                            @keyup="app.cuspSplitAngle = cuspSplitAngle"
+                            @focusout="app.cuspSplitAngle = cuspSplitAngle"
+                        />
+                    </div>
+                    <div v-if="cuspTreatment === 'split' || cuspTreatment === 'fold'" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
+                        Treat corners at or below this inside angle. Higher values include gentler bends.
+                    </div>
+                    <div v-if="cuspTreatment === 'adaptive'" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label>Cusp Angle Ranges</label>
+                            <span class="tools-slider-value">{{ adaptiveCuspAngles[0] }}°–{{ adaptiveCuspAngles[1] }}°</span>
                         </div>
-                        <div class="tools-toggle-row">
-                            <label class="tools-toggle-main" :for="getInputId('ribbon-weaving')">Ribbon Weaving</label>
-                            <ToggleSwitch
-                                :inputId="getInputId('ribbon-weaving')"
-                                v-model="app.ribbonWeavingEnabled"
-                                :aria-describedby="getInputId('ribbon-weaving-hint')"
+                        <Slider
+                            v-model="adaptiveCuspRangeModel"
+                            range
+                            :min="0" :max="175" :step="5"
+                            :pt="{
+                                startHandler: { 'aria-label': 'Maximum fold angle', 'aria-valuemax': adaptiveCuspAngles[1], 'aria-describedby': getInputId('adaptive-cusp-range-hint') },
+                                endHandler: { 'aria-label': 'Maximum split angle', 'aria-valuemin': adaptiveCuspAngles[0], 'aria-describedby': getInputId('adaptive-cusp-range-hint') }
+                            }"
+                            class="tools-range-slider"
+                            @slideend="commitAdaptiveCuspAngles"
+                            @click="commitAdaptiveCuspAngles"
+                            @keyup="commitAdaptiveCuspAngles"
+                            @focusout="commitAdaptiveCuspAngles"
+                        />
+                        <div class="tools-slider-note" :id="getInputId('adaptive-cusp-range-hint')">
+                            Fold ≤ {{ adaptiveCuspAngles[0] }}° ·
+                            <template v-if="adaptiveCuspAngles[0] < adaptiveCuspAngles[1]">Split &gt; {{ adaptiveCuspAngles[0] }}° up to {{ adaptiveCuspAngles[1] }}° · </template>
+                            <template v-else>No split range · </template>
+                            Continuous &gt; {{ adaptiveCuspAngles[1] }}°
+                        </div>
+                    </div>
+                    <div v-if="cuspTreatment === 'fold' || cuspTreatment === 'adaptive'" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label :id="getInputId('cusp-fold-radius-label')">Fold Radius</label>
+                            <span class="tools-slider-value">{{ cuspFoldRadius.toFixed(2) }}x</span>
+                        </div>
+                        <Slider
+                            v-model="cuspFoldRadius"
+                            :min="0.05" :max="1.5" :step="0.05"
+                            :aria-labelledby="getInputId('cusp-fold-radius-label')"
+                            :aria-describedby="getInputId('cusp-fold-radius-hint')"
+                            class="tools-range-slider"
+                            @slideend="app.cuspFoldRadius = cuspFoldRadius"
+                            @click="app.cuspFoldRadius = cuspFoldRadius"
+                            @keyup="app.cuspFoldRadius = cuspFoldRadius"
+                            @focusout="app.cuspFoldRadius = cuspFoldRadius"
+                        />
+                        <div class="tools-slider-note" :id="getInputId('cusp-fold-radius-hint')">
+                            Radius of the rounded crease, in ribbon widths. Closely spaced folds may use a smaller radius.
+                        </div>
+                        <div class="tools-slider-note">
+                            Folded paths use their own deformation. Corner twist, corner narrowing and weaving apply to other paths.
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="cuspFoldingAvailable" class="tools-geometry-group">
+                    <div class="tools-toggle-row">
+                        <label class="tools-toggle-main" :for="getInputId('adaptive-corner-twist')">Adaptive Corner Twist</label>
+                        <ToggleSwitch
+                            :inputId="getInputId('adaptive-corner-twist')"
+                            v-model="app.adaptiveCornerTwistEnabled"
+                            :aria-describedby="getInputId('adaptive-corner-twist-hint')"
+                        />
+                    </div>
+                    <div class="tools-slider-note" :id="getInputId('adaptive-corner-twist-hint')">
+                        Twist out of the drawing plane at tight bends, based on ribbon width and bend radius.
+                    </div>
+                    <div v-if="app.adaptiveCornerTwistEnabled" class="tools-geometry-details">
+                        <div class="tools-latitude-range">
+                            <div class="tools-latitude-range-head">
+                                <label :id="getInputId('corner-twist-strength-label')">Twist Strength</label>
+                                <span class="tools-slider-value">{{ Math.round(app.adaptiveCornerTwistStrength * 100) }}%</span>
+                            </div>
+                            <Slider
+                                v-model="app.adaptiveCornerTwistStrength"
+                                :min="0" :max="1" :step="0.05"
+                                :aria-labelledby="getInputId('corner-twist-strength-label')"
+                                class="tools-range-slider"
                             />
                         </div>
-                        <div class="tools-slider-note" :id="getInputId('ribbon-weaving-hint')">
-                            Lift or lower overlapping ribbon surfaces in drawing order, including overlaps where the paths stay apart.
+                        <div class="tools-latitude-range">
+                            <div class="tools-latitude-range-head">
+                                <label :id="getInputId('corner-twist-threshold-label')">Curvature Threshold</label>
+                                <span class="tools-slider-value">{{ Math.round(app.adaptiveCornerTwistThreshold * 100) }}%</span>
+                            </div>
+                            <Slider
+                                v-model="app.adaptiveCornerTwistThreshold"
+                                :min="0" :max="2" :step="0.05"
+                                :aria-labelledby="getInputId('corner-twist-threshold-label')"
+                                :aria-describedby="getInputId('corner-twist-threshold-hint')"
+                                class="tools-range-slider"
+                            />
+                            <div class="tools-slider-note" :id="getInputId('corner-twist-threshold-hint')">
+                                Inside-edge reach as a percentage of bend radius. Lower values start twisting sooner.
+                            </div>
                         </div>
-                        <div v-if="app.ribbonWeavingEnabled" class="tools-geometry-details">
-                            <div class="tools-latitude-range">
-                                <div class="tools-latitude-range-head">
-                                    <label :id="getInputId('weaving-height-label')">Crossing Height</label>
-                                    <span class="tools-slider-value">{{ app.ribbonWeavingHeight.toFixed(2) }}x</span>
-                                </div>
-                                <Slider
-                                    v-model="app.ribbonWeavingHeight"
-                                    :min="0.05" :max="3" :step="0.05"
-                                    :aria-labelledby="getInputId('weaving-height-label')"
-                                    class="tools-range-slider"
-                                />
+                        <div class="tools-latitude-range">
+                            <div class="tools-latitude-range-head">
+                                <label :id="getInputId('corner-twist-transition-label')">Transition Length</label>
+                                <span class="tools-slider-value">{{ app.adaptiveCornerTwistTransitionLength.toFixed(2) }}x</span>
                             </div>
-                            <div class="tools-latitude-range">
-                                <div class="tools-latitude-range-head">
-                                    <label :id="getInputId('weaving-transition-label')">Transition Length</label>
-                                    <span class="tools-slider-value">{{ app.ribbonWeavingTransitionLength.toFixed(2) }}x</span>
-                                </div>
-                                <Slider
-                                    v-model="app.ribbonWeavingTransitionLength"
-                                    :min="0.1" :max="3" :step="0.05"
-                                    :aria-labelledby="getInputId('weaving-transition-label')"
-                                    :aria-describedby="getInputId('weaving-transition-hint')"
-                                    class="tools-range-slider"
-                                />
-                                <div class="tools-slider-note" :id="getInputId('weaving-transition-hint')">
-                                    Height and ramp length are measured in ribbon widths.
-                                </div>
+                            <Slider
+                                v-model="app.adaptiveCornerTwistTransitionLength"
+                                :min="0" :max="2" :step="0.05"
+                                :aria-labelledby="getInputId('corner-twist-transition-label')"
+                                :aria-describedby="getInputId('corner-twist-transition-hint')"
+                                class="tools-range-slider"
+                            />
+                            <div class="tools-slider-note" :id="getInputId('corner-twist-transition-hint')">
+                                Distance to ease into and out of bends, in ribbon widths.
                             </div>
-                            <div v-if="splitCuspControlsAvailable" class="tools-toggle-row">
-                                <label class="tools-toggle-main" :for="getInputId('weaving-at-cusps')">Weave at Split Cusps</label>
+                        </div>
+                        <div v-if="splitCuspControlsAvailable" class="tools-toggle-row">
+                            <label class="tools-toggle-main" :for="getInputId('corner-twist-at-cusps')">Twist at Split Cusps</label>
+                            <ToggleSwitch
+                                :inputId="getInputId('corner-twist-at-cusps')"
+                                v-model="app.adaptiveCornerTwistAtCusps"
+                                :aria-describedby="getInputId('corner-twist-at-cusps-hint')"
+                            />
+                        </div>
+                        <div v-if="splitCuspControlsAvailable" class="tools-slider-note" :id="getInputId('corner-twist-at-cusps-hint')">
+                            Turn off to keep the adjoining caps face-on where a cusp splits a path.
+                        </div>
+                    </div>
+                    <div class="tools-toggle-row">
+                        <label class="tools-toggle-main" :for="getInputId('ribbon-weaving')">Ribbon Weaving</label>
+                        <ToggleSwitch
+                            :inputId="getInputId('ribbon-weaving')"
+                            v-model="app.ribbonWeavingEnabled"
+                            :aria-describedby="getInputId('ribbon-weaving-hint')"
+                        />
+                    </div>
+                    <div class="tools-slider-note" :id="getInputId('ribbon-weaving-hint')">
+                        Lift or lower overlapping ribbon surfaces in drawing order, including overlaps where the paths stay apart.
+                    </div>
+                    <div v-if="app.ribbonWeavingEnabled" class="tools-geometry-details">
+                        <div class="tools-latitude-range">
+                            <div class="tools-latitude-range-head">
+                                <label :id="getInputId('weaving-height-label')">Crossing Height</label>
+                                <span class="tools-slider-value">{{ app.ribbonWeavingHeight.toFixed(2) }}x</span>
+                            </div>
+                            <Slider
+                                v-model="app.ribbonWeavingHeight"
+                                :min="0.05" :max="3" :step="0.05"
+                                :aria-labelledby="getInputId('weaving-height-label')"
+                                class="tools-range-slider"
+                            />
+                        </div>
+                        <div class="tools-latitude-range">
+                            <div class="tools-latitude-range-head">
+                                <label :id="getInputId('weaving-transition-label')">Transition Length</label>
+                                <span class="tools-slider-value">{{ app.ribbonWeavingTransitionLength.toFixed(2) }}x</span>
+                            </div>
+                            <Slider
+                                v-model="app.ribbonWeavingTransitionLength"
+                                :min="0.1" :max="3" :step="0.05"
+                                :aria-labelledby="getInputId('weaving-transition-label')"
+                                :aria-describedby="getInputId('weaving-transition-hint')"
+                                class="tools-range-slider"
+                            />
+                            <div class="tools-slider-note" :id="getInputId('weaving-transition-hint')">
+                                Height and ramp length are measured in ribbon widths.
+                            </div>
+                        </div>
+                        <div v-if="splitCuspControlsAvailable" class="tools-toggle-row">
+                            <label class="tools-toggle-main" :for="getInputId('weaving-at-cusps')">Weave at Split Cusps</label>
+                            <ToggleSwitch
+                                :inputId="getInputId('weaving-at-cusps')"
+                                v-model="app.ribbonWeavingAtCusps"
+                                :aria-describedby="getInputId('weaving-at-cusps-hint')"
+                            />
+                        </div>
+                        <div v-if="splitCuspControlsAvailable" class="tools-slider-note" :id="getInputId('weaving-at-cusps-hint')">
+                            Lift the incoming cap and lower the outgoing cap at split corners.
+                        </div>
+                        <template v-if="splitCuspControlsAvailable && app.ribbonWeavingAtCusps">
+                            <div class="tools-toggle-row">
+                                <label class="tools-toggle-main" :for="getInputId('weaving-meet-at-cusps')">Meet at Split Cusps</label>
                                 <ToggleSwitch
-                                    :inputId="getInputId('weaving-at-cusps')"
-                                    v-model="app.ribbonWeavingAtCusps"
-                                    :aria-describedby="getInputId('weaving-at-cusps-hint')"
+                                    :inputId="getInputId('weaving-meet-at-cusps')"
+                                    v-model="app.ribbonWeavingMeetAtCusps"
+                                    :aria-describedby="getInputId('weaving-meet-at-cusps-hint')"
                                 />
                             </div>
-                            <div v-if="splitCuspControlsAvailable" class="tools-slider-note" :id="getInputId('weaving-at-cusps-hint')">
-                                Lift the incoming cap and lower the outgoing cap at split corners.
+                            <div class="tools-slider-note" :id="getInputId('weaving-meet-at-cusps-hint')">
+                                Ease the lift and dip back to the drawing plane at the shared cusp point.
                             </div>
-                            <template v-if="splitCuspControlsAvailable && app.ribbonWeavingAtCusps">
-                                <div class="tools-toggle-row">
-                                    <label class="tools-toggle-main" :for="getInputId('weaving-meet-at-cusps')">Meet at Split Cusps</label>
-                                    <ToggleSwitch
-                                        :inputId="getInputId('weaving-meet-at-cusps')"
-                                        v-model="app.ribbonWeavingMeetAtCusps"
-                                        :aria-describedby="getInputId('weaving-meet-at-cusps-hint')"
-                                    />
-                                </div>
-                                <div class="tools-slider-note" :id="getInputId('weaving-meet-at-cusps-hint')">
-                                    Ease the lift and dip back to the drawing plane at the shared cusp point.
-                                </div>
-                            </template>
-                        </div>
-                    </template>
+                        </template>
+                    </div>
                 </div>
 
                 <div

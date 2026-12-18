@@ -583,7 +583,7 @@
 
         const canvas = threeCanvasRef.value;
         const resetViewer = !section || section === 'Viewer';
-        const resetMobius = app.proceduralPathMode === 'mobius' && (!section || section === '3D Geometry');
+        const resetMobius = app.proceduralPathMode === 'mobius' && (!section || section === 'Geometry');
         const previousPixelRatio = app.renderPixelRatio;
 
         if (resetViewer) {

@@ -106,38 +106,47 @@ describe('viewer preferences', () => {
         });
     });
 
-    it('resets 2D and 3D Geometry independently and keeps Transparency settings', () => {
+    it('resets all Geometry settings together and keeps Transparency settings', () => {
         const store = useViewerStore();
         store.setRibbonWidthScale(1.5);
         store.setRibbonPathAlignmentMode('outside');
         store.setSphericalProjectionEnabled(true);
         store.setGridRepeatEnabled(true);
         store.setGridRepeatCount('gridRepeatColumns', 6);
-        store.svgSmoothNodesEnabled = true;
+        store.$patch({
+            svgSmoothNodesEnabled: true,
+            pathSmoothingAmount: 0.35,
+            cuspSplittingEnabled: false,
+            cuspAdaptiveEnabled: true,
+            cuspAdaptiveFoldAngle: 20,
+            cuspAdaptiveSplitAngle: 95,
+            cuspFoldRadius: 0.6,
+            faceOnRibbonEnabled: true,
+            adaptiveCornerTwistEnabled: true,
+            ribbonWeavingEnabled: true,
+        });
+        store.updateSphericalProjectionArtworkAspectRatio(2);
         store.setCapStyle('square');
         store.setFilmstripStyleEnabled(true);
 
-        store.resetToolbarSettingsToDefaults('2D Geometry');
+        store.resetToolbarSettingsToDefaults('Geometry');
         expect(store).toMatchObject({
             gridRepeatEnabled: false,
             gridRepeatColumns: 3,
             svgSmoothNodesEnabled: false,
-            ribbonWidthScale: 1.5,
-            ribbonPathAlignmentMode: 'outside',
-            sphericalProjectionEnabled: true,
-        });
-
-        store.setGridRepeatEnabled(true);
-        store.setGridRepeatCount('gridRepeatColumns', 6);
-        store.svgSmoothNodesEnabled = true;
-        store.resetToolbarSettingsToDefaults('3D Geometry');
-        expect(store).toMatchObject({
-            gridRepeatEnabled: true,
-            gridRepeatColumns: 6,
-            svgSmoothNodesEnabled: true,
+            pathSmoothingAmount: 1,
+            cuspSplittingEnabled: true,
+            cuspAdaptiveEnabled: false,
+            cuspAdaptiveFoldAngle: 30,
+            cuspAdaptiveSplitAngle: 60,
+            cuspFoldRadius: 0.15,
+            faceOnRibbonEnabled: false,
+            adaptiveCornerTwistEnabled: false,
+            ribbonWeavingEnabled: false,
             ribbonWidthScale: 1,
             ribbonPathAlignmentMode: 'center',
             sphericalProjectionEnabled: false,
+            sphericalProjectionArtworkAspectRatio: 2,
             capStyle: 'square',
             filmstripStyleEnabled: true,
         });

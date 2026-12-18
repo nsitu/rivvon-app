@@ -904,22 +904,7 @@ function getToolbarSettingsDefaults() {
         roundedCaps: true,
       },
     },
-    "2D Geometry": {
-      state: {
-        svgSmoothNodesEnabled: false,
-        pathSmoothingAmount: ARTWORK_DEFAULTS.pathSmoothingAmount,
-        cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
-        cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
-        cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
-        cuspAdaptiveEnabled: ARTWORK_DEFAULTS.cuspAdaptiveEnabled,
-        cuspAdaptiveFoldAngle: ARTWORK_DEFAULTS.cuspAdaptiveFoldAngle,
-        cuspAdaptiveSplitAngle: ARTWORK_DEFAULTS.cuspAdaptiveSplitAngle,
-        cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
-        gridRepeatError: '',
-        ...GRID_REPEAT_DEFAULTS,
-      },
-    },
-    "3D Geometry": {
+    Geometry: {
       preferences: {
         ribbonWidthScale: 1,
         ribbonPathAlignmentMode: "center",
@@ -934,6 +919,17 @@ function getToolbarSettingsDefaults() {
         sphericalProjectionWrapDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES,
       },
       state: {
+        svgSmoothNodesEnabled: false,
+        pathSmoothingAmount: ARTWORK_DEFAULTS.pathSmoothingAmount,
+        cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
+        cuspFoldEnabled: ARTWORK_DEFAULTS.cuspFoldEnabled,
+        cuspFoldRadius: ARTWORK_DEFAULTS.cuspFoldRadius,
+        cuspAdaptiveEnabled: ARTWORK_DEFAULTS.cuspAdaptiveEnabled,
+        cuspAdaptiveFoldAngle: ARTWORK_DEFAULTS.cuspAdaptiveFoldAngle,
+        cuspAdaptiveSplitAngle: ARTWORK_DEFAULTS.cuspAdaptiveSplitAngle,
+        cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
+        gridRepeatError: '',
+        ...GRID_REPEAT_DEFAULTS,
         helixMode: false,
         helixRadius: 0.2,
         helixPitch: 9.0,
@@ -1585,7 +1581,7 @@ export const useViewerStore = defineStore("viewer", {
 
       if (!section) {
         preferences.textureOverviewLayoutStrategy = normalizeTextureOverviewLayoutStrategy(undefined);
-      } else if (section === "3D Geometry") {
+      } else if (section === "Geometry") {
         // Keep the automatic latitude bounds matched to the current artwork.
         const bounds = deriveSphericalProjectionLatitudeBounds(
           preferences.sphericalProjectionWrapDegrees, this.sphericalProjectionArtworkAspectRatio,

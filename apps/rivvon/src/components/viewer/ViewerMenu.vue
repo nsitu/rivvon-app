@@ -970,8 +970,6 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         const focusTarget = control ?? group;
         focusTarget.focus({ preventScroll: true });
     }, { flush: 'post' });
-    const geometry2dAvailable = computed(() => app.proceduralPathMode !== 'mobius'
-        && (app.svgNodesAvailable || !app.proceduralPathMode));
     const toolSections = computed(() => [
         { label: 'Viewer', icon: '3d_rotation' },
         { label: MOTION_LOOP_SECTION, icon: 'animation' },
@@ -981,8 +979,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         { label: 'Scene', icon: 'panorama' },
         { label: 'Transparency', icon: 'opacity' },
         { label: 'Export', icon: 'file_export' },
-        ...(geometry2dAvailable.value ? [{ label: '2D Geometry', icon: 'polyline' }] : []),
-        { label: '3D Geometry', icon: 'view_in_ar' },
+        { label: 'Geometry', icon: 'view_in_ar' },
         { label: 'Lighting', icon: 'lightbulb' },
         { label: 'Camera', icon: 'camera_video' },
     ]);
@@ -1087,7 +1084,7 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
         :path="props.compactMenuPath"
         :items="compactMenuItems"
         :breadcrumbs="compactBreadcrumbs"
-        :show-section-headings="compactSettingsSection === 'Camera'"
+        :show-section-headings="['Camera', 'Geometry'].includes(compactSettingsSection)"
         :content-id="compactMenuContentId"
         @navigate="emit('request-compact-menu-navigation', $event)"
     >
@@ -1302,11 +1299,8 @@ const buildTimestampRaw = import.meta.env.VITE_BUILD_TIMESTAMP || '';
                             </div>
                         </div>
 
-                        <div v-show="showToolSection('2D Geometry', '3D Geometry')" class="tools-section-host">
-                            <GeometrySettingsControls
-                                :show2d="geometry2dAvailable && showToolSection('2D Geometry')"
-                                :show3d="showToolSection('3D Geometry')"
-                            />
+                        <div v-show="showToolSection('Geometry')" class="tools-section-host">
+                            <GeometrySettingsControls />
                         </div>
 
                         <div v-show="showToolSection('Lighting')" class="tools-section-host">
