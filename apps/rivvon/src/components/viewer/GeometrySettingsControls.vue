@@ -268,6 +268,33 @@
                     <div class="tools-slider-note" :id="getInputId('face-on-ribbon-hint')">
                         Orient the ribbon surface in the drawing plane.
                     </div>
+                    <template v-if="app.faceOnRibbonEnabled">
+                        <div class="tools-toggle-row">
+                            <label class="tools-toggle-main" :for="getInputId('adaptive-corner-twist')">Adaptive Corner Twist</label>
+                            <ToggleSwitch
+                                :inputId="getInputId('adaptive-corner-twist')"
+                                v-model="app.adaptiveCornerTwistEnabled"
+                                :aria-describedby="getInputId('adaptive-corner-twist-hint')"
+                            />
+                        </div>
+                        <div class="tools-slider-note" :id="getInputId('adaptive-corner-twist-hint')">
+                            Twist out of the drawing plane at tight bends, based on ribbon width and bend radius.
+                        </div>
+                        <div v-if="app.adaptiveCornerTwistEnabled" class="tools-geometry-details">
+                            <div class="tools-latitude-range">
+                                <div class="tools-latitude-range-head">
+                                    <label :id="getInputId('corner-twist-strength-label')">Twist Strength</label>
+                                    <span class="tools-slider-value">{{ Math.round(app.adaptiveCornerTwistStrength * 100) }}%</span>
+                                </div>
+                                <Slider
+                                    v-model="app.adaptiveCornerTwistStrength"
+                                    :min="0" :max="1" :step="0.05"
+                                    :aria-labelledby="getInputId('corner-twist-strength-label')"
+                                    class="tools-range-slider"
+                                />
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 <div

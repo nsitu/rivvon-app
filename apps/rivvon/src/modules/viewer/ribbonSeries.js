@@ -83,6 +83,8 @@ export class RibbonSeries {
       ribbonWidthScale: 1,
       surfaceMode: "ribbon",
       faceOnRibbonEnabled: false,
+      adaptiveCornerTwistEnabled: false,
+      adaptiveCornerTwistStrength: 1,
       tubeRadiusScale: 0.5,
       tubeRadialSegments: 8,
       tubeEndStyle: "open",

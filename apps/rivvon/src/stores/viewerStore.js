@@ -931,6 +931,8 @@ function getToolbarSettingsDefaults() {
         helixPitch: 9.0,
         helixStrandWidth: 0.5,
         faceOnRibbonEnabled: false,
+        adaptiveCornerTwistEnabled: false,
+        adaptiveCornerTwistStrength: ARTWORK_DEFAULTS.adaptiveCornerTwistStrength,
         cornerNarrowingEnabled: false,
         sphericalProjectionLowerLatitudeDegrees: -DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
         sphericalProjectionUpperLatitudeDegrees: DEFAULT_SPHERICAL_WRAP_DEGREES / 2,
@@ -1263,6 +1265,8 @@ export const useViewerStore = defineStore("viewer", {
       ),
       surfaceMode: normalizeSurfaceMode(readViewerPreferences().surfaceMode),
       faceOnRibbonEnabled: false,
+      adaptiveCornerTwistEnabled: false,
+      adaptiveCornerTwistStrength: ARTWORK_DEFAULTS.adaptiveCornerTwistStrength,
       tubeRadiusScale: normalizeTubeRadiusScale(
         readViewerPreferences().tubeRadiusScale,
       ),
@@ -2262,6 +2266,8 @@ export const useViewerStore = defineStore("viewer", {
         ribbonPathAlignmentMode: this.ribbonPathAlignmentMode,
         surfaceMode: this.surfaceMode,
         faceOnRibbonEnabled: this.faceOnRibbonEnabled,
+        adaptiveCornerTwistEnabled: this.adaptiveCornerTwistEnabled,
+        adaptiveCornerTwistStrength: this.adaptiveCornerTwistStrength,
         tubeRadiusScale: this.tubeRadiusScale,
         tubeRadialSegments: this.tubeRadialSegments,
         tubeEndStyle: this.tubeEndStyle,
@@ -2445,6 +2451,8 @@ sphericalProjectionVerticalWrapAuto:
         this.ribbonPathAlignmentMode !== original.ribbonPathAlignmentMode ||
         this.surfaceMode !== original.surfaceMode ||
         this.faceOnRibbonEnabled !== original.faceOnRibbonEnabled ||
+        this.adaptiveCornerTwistEnabled !== original.adaptiveCornerTwistEnabled ||
+        this.adaptiveCornerTwistStrength !== original.adaptiveCornerTwistStrength ||
         this.tubeRadiusScale !== original.tubeRadiusScale ||
         this.tubeRadialSegments !== original.tubeRadialSegments ||
         this.tubeEndStyle !== original.tubeEndStyle ||
@@ -3252,6 +3260,8 @@ this.sphericalProjectionVerticalWrapAuto !==
       ),
       surfaceMode: normalizeSurfaceMode(state.surfaceMode),
       faceOnRibbonEnabled: state.faceOnRibbonEnabled,
+      adaptiveCornerTwistEnabled: state.adaptiveCornerTwistEnabled,
+      adaptiveCornerTwistStrength: state.adaptiveCornerTwistStrength,
       tubeRadiusScale: normalizeTubeRadiusScale(state.tubeRadiusScale),
       tubeRadialSegments: normalizeTubeRadialSegments(state.tubeRadialSegments),
       tubeEndStyle: state.surfaceMode === 'tube' ? state.tubeEndStyle : ARTWORK_DEFAULTS.tubeEndStyle,

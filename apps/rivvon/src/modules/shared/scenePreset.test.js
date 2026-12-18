@@ -244,6 +244,21 @@ describe('scene preset contract', () => {
         expect(normalizeScenePreset(sampleScene()).artwork.faceOnRibbonEnabled).toBe(false);
     });
 
+    it('round-trips adaptive corner twist settings with the experiment disabled for older scenes', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.adaptiveCornerTwistEnabled = true;
+        store.adaptiveCornerTwistStrength = 0.65;
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const artwork = normalizeScenePreset({ ...sampleScene(), artwork: store.getArtworkSettingsSnapshot() }).artwork;
+        store.adaptiveCornerTwistEnabled = false;
+        store.adaptiveCornerTwistStrength = 1;
+        store.applyArtworkSettingsSnapshot(artwork);
+        expect(store.helixOptions.adaptiveCornerTwistEnabled).toBe(true);
+        expect(store.helixOptions.adaptiveCornerTwistStrength).toBe(0.65);
+        expect(normalizeScenePreset(sampleScene()).artwork.adaptiveCornerTwistEnabled).toBe(false);
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };
