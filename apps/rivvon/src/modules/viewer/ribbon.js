@@ -415,6 +415,18 @@ export class Ribbon {
       return { start: false, end: false };
     }
 
+    if (this.jointedPath) {
+      const sections = this.jointedPath.sections;
+      return {
+        start: sections.some(section => section.capLength > 0
+          && interval.visibleEndDistance > section.visibleStart
+          && interval.visibleStartDistance < section.visibleStart + section.capLength),
+        end: sections.some(section => section.capLength > 0
+          && interval.visibleStartDistance < section.visibleEnd
+          && interval.visibleEndDistance > section.visibleEnd - section.capLength),
+      };
+    }
+
     return {
       start: interval.visibleStartDistance < capWorldLength,
       end: pathLength - interval.visibleEndDistance < capWorldLength,
@@ -484,7 +496,7 @@ export class Ribbon {
 
     const segmentMesh =
       this.jointedPath
-        ? this._createJointTileMesh(interval, width, capWorldLength)
+        ? this._createJointTileMesh(interval, width)
         : this.surfaceMode === "tube"
         ? this.createTubeRibbonSegmentWithCache(
             curve,
@@ -546,10 +558,10 @@ export class Ribbon {
     return segmentMesh;
   }
 
-  _createJointTileMesh(interval, width, capWorldLength) {
+  _createJointTileMesh(interval, width) {
     const { geometry, cache } = createJointTileGeometry(
       this.jointedPath, interval, width, this.segmentOffset,
-      this._getAlignedAcrossValue(0), capWorldLength,
+      this._getAlignedAcrossValue(0),
     );
     this._segmentCache[interval.tileIndex] = cache;
     return this._createSegmentMesh(geometry, interval.tileIndex);
