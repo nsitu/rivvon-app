@@ -15,6 +15,9 @@
     const instanceUid = getCurrentInstance()?.uid ?? Math.round(Math.random() * 1e9);
     const inputIdPrefix = `geometry-settings-${instanceUid}`;
     const gridRepeatAvailable = computed(() => !app.proceduralPathMode);
+    const cuspSplittingAvailable = computed(() => !app.proceduralPathMode && !(app.svgNodesAvailable && app.svgSmoothNodesEnabled));
+    const splitCuspControlsAvailable = computed(() => cuspSplittingAvailable.value && app.cuspSplittingEnabled);
+    const cuspSplitAngle = ref(app.cuspSplitAngle);
     const gridColumns = ref(app.gridRepeatColumns);
     const gridRows = ref(app.gridRepeatRows);
     const gridColumnSpacing = ref(app.gridRepeatColumnSpacing);
@@ -23,6 +26,7 @@
     watch(() => app.gridRepeatRows, value => { gridRows.value = value; });
     watch(() => app.gridRepeatColumnSpacing, value => { gridColumnSpacing.value = value; });
     watch(() => app.gridRepeatRowSpacing, value => { gridRowSpacing.value = value; });
+    watch(() => app.cuspSplitAngle, value => { cuspSplitAngle.value = value; });
     const gridRepeatModel = computed({
         get: () => app.gridRepeatEnabled,
         set: value => app.setGridRepeatEnabled(value),
@@ -138,6 +142,39 @@
                     </div>
                     <div class="tools-slider-note" :id="getInputId('smooth-svg-nodes-hint')">
                         Connect SVG nodes with a smooth curve, replacing sharp corners.
+                    </div>
+                </div>
+                <div v-if="cuspSplittingAvailable" class="tools-geometry-group">
+                    <div class="tools-toggle-row">
+                        <label class="tools-toggle-main" :for="getInputId('cusp-splitting')">Cusp Splitting</label>
+                        <ToggleSwitch
+                            :inputId="getInputId('cusp-splitting')"
+                            v-model="app.cuspSplittingEnabled"
+                            :aria-describedby="getInputId('cusp-splitting-hint')"
+                        />
+                    </div>
+                    <div class="tools-slider-note" :id="getInputId('cusp-splitting-hint')">
+                        Split sharp corners into separately capped ribbons. Turn off to keep the path continuous through cusps.
+                    </div>
+                    <div v-if="app.cuspSplittingEnabled" class="tools-latitude-range">
+                        <div class="tools-latitude-range-head">
+                            <label :id="getInputId('cusp-split-angle-label')">Cusp Split Threshold</label>
+                            <span class="tools-slider-value">{{ Math.round(cuspSplitAngle) }}°</span>
+                        </div>
+                        <Slider
+                            v-model="cuspSplitAngle"
+                            :min="0" :max="175" :step="5"
+                            :aria-labelledby="getInputId('cusp-split-angle-label')"
+                            :aria-describedby="getInputId('cusp-split-angle-hint')"
+                            class="tools-range-slider"
+                            @slideend="app.cuspSplitAngle = cuspSplitAngle"
+                            @click="app.cuspSplitAngle = cuspSplitAngle"
+                            @keyup="app.cuspSplitAngle = cuspSplitAngle"
+                            @focusout="app.cuspSplitAngle = cuspSplitAngle"
+                        />
+                    </div>
+                    <div v-if="app.cuspSplittingEnabled" class="tools-slider-note" :id="getInputId('cusp-split-angle-hint')">
+                        Split corners at or below this inside angle. Higher values split gentler bends.
                     </div>
                 </div>
                 <div v-if="gridRepeatAvailable" class="tools-geometry-group">
@@ -325,7 +362,7 @@
                                     Distance to ease into and out of bends, in ribbon widths.
                                 </div>
                             </div>
-                            <div class="tools-toggle-row">
+                            <div v-if="splitCuspControlsAvailable" class="tools-toggle-row">
                                 <label class="tools-toggle-main" :for="getInputId('corner-twist-at-cusps')">Twist at Split Cusps</label>
                                 <ToggleSwitch
                                     :inputId="getInputId('corner-twist-at-cusps')"
@@ -333,7 +370,7 @@
                                     :aria-describedby="getInputId('corner-twist-at-cusps-hint')"
                                 />
                             </div>
-                            <div class="tools-slider-note" :id="getInputId('corner-twist-at-cusps-hint')">
+                            <div v-if="splitCuspControlsAvailable" class="tools-slider-note" :id="getInputId('corner-twist-at-cusps-hint')">
                                 Turn off to keep the adjoining caps face-on where a cusp splits a path.
                             </div>
                         </div>
@@ -377,7 +414,7 @@
                                     Height and ramp length are measured in ribbon widths.
                                 </div>
                             </div>
-                            <div class="tools-toggle-row">
+                            <div v-if="splitCuspControlsAvailable" class="tools-toggle-row">
                                 <label class="tools-toggle-main" :for="getInputId('weaving-at-cusps')">Weave at Split Cusps</label>
                                 <ToggleSwitch
                                     :inputId="getInputId('weaving-at-cusps')"
@@ -385,10 +422,10 @@
                                     :aria-describedby="getInputId('weaving-at-cusps-hint')"
                                 />
                             </div>
-                            <div class="tools-slider-note" :id="getInputId('weaving-at-cusps-hint')">
+                            <div v-if="splitCuspControlsAvailable" class="tools-slider-note" :id="getInputId('weaving-at-cusps-hint')">
                                 Lift the incoming cap and lower the outgoing cap at split corners.
                             </div>
-                            <template v-if="app.ribbonWeavingAtCusps">
+                            <template v-if="splitCuspControlsAvailable && app.ribbonWeavingAtCusps">
                                 <div class="tools-toggle-row">
                                     <label class="tools-toggle-main" :for="getInputId('weaving-meet-at-cusps')">Meet at Split Cusps</label>
                                     <ToggleSwitch

@@ -12,7 +12,8 @@ import {
 import { repeatPathGrid, assertGridRepeatGeometryBudget } from "./gridRepeat.js";
 import { GRID_REPEAT_DEFAULTS } from '../../../../../packages/shared-types/src/gridRepeat.js';
 import { sampleSvgNodes } from "./svgNodes.js";
-import { getSplitCuspEndpoints } from "./cuspSplitter.js";
+import { DEFAULT_CUSP_SPLIT_ANGLE, resolveCuspPaths } from "./cuspSplitter.js";
+import { smoothSimplifiedStroke } from "./strokeSmoothing.js";
 import { buildRibbonWeaveProfiles } from "./ribbonWeaving.js";
 import {
   calculatePolylineLength,
@@ -48,6 +49,7 @@ export class RibbonSeries {
     this.totalSegmentCount = 0; // For tracking total segments across all ribbons
     this.sourcePathsPoints = []; // Preserve original source paths for geometry mode rebuilds
     this.svgNodes = null;
+    this.captureControlPaths = null;
     this.lastPathsPoints = []; // Store for animation updates
     this.lastWidth = 1;
     this._flowMaterials = []; // Track materials for flow updates
@@ -101,6 +103,8 @@ export class RibbonSeries {
       undulationEnabled: true,
       capStyle: DEFAULT_CAP_STYLE,
       cornerNarrowingEnabled: false,
+      cuspSplittingEnabled: true,
+      cuspSplitAngle: DEFAULT_CUSP_SPLIT_ANGLE,
       ...GRID_REPEAT_DEFAULTS,
       sphericalProjectionEnabled: false,
       sphericalProjectionRadius: null,
@@ -251,10 +255,31 @@ export class RibbonSeries {
     const sourcePaths = this._clonePaths(pathsPoints);
     const smoothPaths = options.svgSmoothNodesEnabled && this.svgNodes?.length
       ? sampleSvgNodes(this.svgNodes) : [];
-    const splitCusps = smoothPaths.length ? [] : getSplitCuspEndpoints(sourcePaths);
+    const cuspAngle = options.cuspSplitAngle ?? DEFAULT_CUSP_SPLIT_ANGLE;
+    const cuspSplittingEnabled = options.cuspSplittingEnabled !== false;
+    let cuspPaths = [];
+    if (!smoothPaths.length) {
+      if (this.captureControlPaths?.length) {
+        cuspPaths = this.captureControlPaths.flatMap(path => {
+          const parts = path.passthrough ? [path.points] : smoothSimplifiedStroke(path.points, { cuspAngle, cuspSplittingEnabled });
+          return parts.map((part, index) => ({
+            points: part.map(point => new Vector3(point.x, point.y, 0)),
+            splitCusps: { start: index > 0, end: index < parts.length - 1 },
+          }));
+        });
+        // Keep the original captured coordinates exactly at the default angle.
+        if (cuspSplittingEnabled && cuspAngle === DEFAULT_CUSP_SPLIT_ANGLE) {
+          cuspPaths = cuspPaths.length === sourcePaths.length
+            ? cuspPaths.map((path, index) => ({ ...path, points: sourcePaths[index] }))
+            : resolveCuspPaths(sourcePaths, cuspAngle);
+        }
+      } else {
+        cuspPaths = resolveCuspPaths(sourcePaths, cuspAngle, cuspSplittingEnabled);
+      }
+    }
     let descriptors = repeatPathGrid(smoothPaths.length
       ? smoothPaths.map(path => ({ points: path.points, splineNodes: path.nodes, closed: path.closed }))
-      : sourcePaths.map((points, index) => ({ points, closed: false, splitCusps: splitCusps[index] })), options, width);
+      : cuspPaths.map(path => ({ ...path, closed: false })), options, width);
     let buildPaths = descriptors.map(path => path.points);
     const artworkAspectRatio = getSphericalProjectionArtworkAspectRatio(buildPaths);
     const latitudeBounds = options.sphericalProjectionVerticalWrapAuto === true

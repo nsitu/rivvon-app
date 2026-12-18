@@ -1,8 +1,9 @@
-import { smoothStrokes } from './strokeSmoothing.js';
+import { DEFAULT_CUSP_SPLIT_ANGLE } from './cuspSplitter.js';
+import { rdpSimplify, smoothSimplifiedStroke } from './strokeSmoothing.js';
 
 export const DEFAULT_CAPTURE_SMOOTHING = Object.freeze({
     rdpEpsilon: 2,
-    cuspAngle: 60,
+    cuspAngle: DEFAULT_CUSP_SPLIT_ANGLE,
     chaikinIterations: 2,
     splineSegments: 8
 });
@@ -12,6 +13,12 @@ function isFinitePoint(point) {
 }
 
 export function finalizeCapturedPaths(rawPaths, options = {}) {
+    return finalizeCapturedDrawing(rawPaths, options)?.points ?? null;
+}
+
+// Keep only the simplified controls, so a scene can be resplit after capture
+// without re-running noise reduction on dense or already rounded samples.
+export function finalizeCapturedDrawing(rawPaths, options = {}) {
     if (!Array.isArray(rawPaths) || rawPaths.length === 0) {
         return null;
     }
@@ -24,8 +31,15 @@ export function finalizeCapturedPaths(rawPaths, options = {}) {
         return null;
     }
 
-    return smoothStrokes(validPaths, {
-        ...DEFAULT_CAPTURE_SMOOTHING,
-        ...options
+    const settings = { ...DEFAULT_CAPTURE_SMOOTHING, ...options };
+    const controlPaths = validPaths.map(path => {
+        const simplified = rdpSimplify(path, settings.rdpEpsilon);
+        // Preserve the existing fallback for nearly straight strokes.
+        return simplified.length < 3
+            ? { points: path, passthrough: true }
+            : { points: simplified, passthrough: false };
     });
+    const points = controlPaths.flatMap(path => path.passthrough
+        ? [path.points] : smoothSimplifiedStroke(path.points, settings));
+    return { points, controlPaths };
 }

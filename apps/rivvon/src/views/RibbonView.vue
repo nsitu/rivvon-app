@@ -1990,6 +1990,8 @@
     }
 
     async function handleCapturedPathComplete(strokesData, { flipY = true, mode = 'draw' } = {}) {
+        const controlPaths = strokesData?.controlPaths;
+        strokesData = strokesData?.points ?? strokesData;
         if (!threeCanvasRef.value || !strokesData || strokesData.length === 0) return;
 
         if (mode === 'walk') {
@@ -2017,6 +2019,10 @@
 
         if (rawPathsPoints.length > 0) {
             const normalizedPaths = normalizePointsMultiPath(rawPathsPoints);
+            const captureControlPaths = controlPaths?.length
+                ? normalizePointsMultiPath(controlPaths.map(path => path.points.map(p => new THREE.Vector3(p.x, flipY ? -p.y : p.y, 0))), 8, rawPathsPoints)
+                    .map((points, index) => ({ points, passthrough: controlPaths[index].passthrough }))
+                : undefined;
             await createDrawingAndAutosave({
                 kind: mode === 'walk' ? 'walk' : 'gesture',
                 paths: normalizedPaths,
@@ -2024,6 +2030,7 @@
                     mode,
                     strokeCount: strokes.length,
                     pointCount: normalizedPaths.reduce((total, path) => total + path.length, 0),
+                    ...(captureControlPaths ? { captureControlPaths } : {}),
                 },
             });
         }

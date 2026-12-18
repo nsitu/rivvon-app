@@ -8,7 +8,7 @@
  *   4. Catmull-Rom spline interpolation (generate smooth curves)
  */
 
-import { splitAtCusps2D } from './cuspSplitter.js';
+import { DEFAULT_CUSP_SPLIT_ANGLE, splitAtCusps2D } from './cuspSplitter.js';
 
 
 // ─── Stage 1: Ramer-Douglas-Peucker Simplification ────────────────────────────
@@ -46,7 +46,7 @@ function perpendicularDistance(point, lineStart, lineEnd) {
  * @param {number} epsilon - Tolerance distance in px (higher = more aggressive)
  * @returns {Array<{x: number, y: number}>} Simplified points
  */
-function rdpSimplify(points, epsilon) {
+export function rdpSimplify(points, epsilon) {
     if (points.length <= 2) return [...points];
 
     const first = points[0];
@@ -200,27 +200,33 @@ function catmullRomInterpolate(points, segmentsPerSpan) {
  * @returns {Array<Array<{x: number, y: number}>>} Array of smoothed subpaths
  */
 export function smoothStroke(points, options = {}) {
-    const {
-        rdpEpsilon = 2,
-        cuspAngle = 60,
-        chaikinIterations = 2,
-        splineSegments = 8
-    } = options;
-
     if (!points || points.length < 3) {
         return points && points.length > 0 ? [[...points]] : [[]];
     }
 
     // Stage 1 — Noise reduction
+    const { rdpEpsilon = 2 } = options;
     const simplified = rdpSimplify(points, rdpEpsilon);
+    if (simplified.length < 3) return [[...points]];
+    return smoothSimplifiedStroke(simplified, options);
+}
+
+/** Apply cusp splitting and smoothing to the already simplified control points. */
+export function smoothSimplifiedStroke(simplified, options = {}) {
+    const {
+        cuspAngle = DEFAULT_CUSP_SPLIT_ANGLE,
+        cuspSplittingEnabled = true,
+        chaikinIterations = 2,
+        splineSegments = 8
+    } = options;
 
     // Guard: if RDP collapsed the stroke too aggressively, skip smoothing
     if (simplified.length < 3) {
-        return [[...points]];
+        return [[...simplified]];
     }
 
     // Stage 2 — Cusp splitting (before any corner-rounding)
-    const subpaths = splitAtCusps2D(simplified, cuspAngle);
+    const subpaths = cuspSplittingEnabled ? splitAtCusps2D(simplified, cuspAngle) : [simplified];
 
     // Stages 3 & 4 — Smooth each subpath independently
     return subpaths.map(sub => {

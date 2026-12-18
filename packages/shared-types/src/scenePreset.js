@@ -1,7 +1,7 @@
 import { BLEND_MODES } from './blendModes.js';
 import { normalizeBackgroundSource } from './backgroundMediaSource.js';
 import { DEFAULT_BACKGROUND_IMAGE_MOTION, normalizeBackgroundImageMotion } from './backgroundImageMotion.js';
-import { normalizeSvgNodes } from './svgNodes.js';
+import { normalizeCaptureControlPaths, normalizeSvgNodes } from './svgNodes.js';
 import { DEFAULT_ARTWORK_TILT_HORIZONTAL_DEGREES, DEFAULT_ARTWORK_TILT_VERTICAL_DEGREES, MIN_ARTWORK_TILT_DEGREES, MAX_ARTWORK_TILT_DEGREES } from './artworkTilt.js';
 import { DEFAULT_BACKGROUND_MODE, DEFAULT_BACKGROUND_GRADIENT_INFLUENCE, DEFAULT_BACKGROUND_GRADIENT_FALLOFF } from './backgroundGradient.js';
 import { GRID_REPEAT_DEFAULTS, MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT, MIN_GRID_REPEAT_SPACING, MAX_GRID_REPEAT_SPACING } from './gridRepeat.js';
@@ -62,7 +62,7 @@ export const ARTWORK_DEFAULTS = Object.freeze({
     tubeEndStyle: 'open',
     tubeJoinOffsetAnimationEnabled: false, tubeJoinOffsetSpeed: 60,
     helixMode: false, helixRadius: 0.2, helixPitch: 9, helixStrandWidth: 0.5,
-    capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false,
+    capStyle: 'rounded', cornerNarrowingEnabled: false, svgSmoothNodesEnabled: false, cuspSplittingEnabled: true, cuspSplitAngle: 60,
     ...GRID_REPEAT_DEFAULTS,
     sphericalProjectionEnabled: false, sphericalProjectionWrapDegrees: 100,
     sphericalProjectionLowerLatitudeDegrees: -50, sphericalProjectionUpperLatitudeDegrees: 50,
@@ -107,6 +107,7 @@ const RANGES = {
     ribbonWidthScale: [0.1, 2.5], tubeRadiusScale: [0.01, 10], tubeRadialSegments: [3, 64],
     adaptiveCornerTwistStrength: [0, 1], adaptiveCornerTwistThreshold: [0, 2], adaptiveCornerTwistTransitionLength: [0, 2],
     ribbonWeavingHeight: [0.05, 3], ribbonWeavingTransitionLength: [0.1, 3],
+    cuspSplitAngle: [0, 175],
     tubeTextureJoinOffsetDegrees: [-360, 360], helixRadius: [0, 10], helixPitch: [0.01, 100], helixStrandWidth: [0.01, 10],
     tubeJoinOffsetSpeed: [MIN_TUBE_JOIN_OFFSET_SPEED, MAX_TUBE_JOIN_OFFSET_SPEED],
     gridRepeatColumns: [MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT], gridRepeatRows: [MIN_GRID_REPEAT_COUNT, MAX_GRID_REPEAT_COUNT],
@@ -174,13 +175,14 @@ const SOURCE_KEYS = new Set(['text', 'font', 'fontFamily', 'fontId', 'fontWeight
     'hexcode', 'label', 'fileName', 'type', 'settings', 'radius', 'width', 'handedness', 'twistPhase',
     'amplitudeMin', 'amplitudeMax', 'frequencyMin', 'frequencyMax', 'domainWidth', 'phaseSpeed',
     'amplitudeCycleSpeed', 'frequencyCycleSpeed', 'frequencyCyclePhase', 'verticalOffset', 'sampleCount',
-    'hourHandLength', 'minuteHandLength', 'secondHandLength', 'millisecondHandLength', 'svgNodes', 'svgSmoothNodesEnabled']);
+    'hourHandLength', 'minuteHandLength', 'secondHandLength', 'millisecondHandLength', 'svgNodes', 'svgSmoothNodesEnabled', 'captureControlPaths']);
 function authoringMetadata(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     const output = {};
     for (const [key, value] of Object.entries(input)) {
         if (!SOURCE_KEYS.has(key)) continue;
         if (key === 'svgNodes') output[key] = normalizeSvgNodes(value);
+        else if (key === 'captureControlPaths') output[key] = normalizeCaptureControlPaths(value);
         else if (key === 'svgSmoothNodesEnabled') output[key] = value === true;
         else if (key === 'settings') output[key] = authoringMetadata(value);
         else if (typeof value === 'number') output[key] = finite(value, key);

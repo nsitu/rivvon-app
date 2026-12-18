@@ -19,3 +19,12 @@ export function normalizeSvgNodes(input) {
         };
     });
 }
+
+// Captured strokes use the same bounded point representation. Nearly straight
+// paths retain their pre-existing passthrough behavior when resplitting.
+export function normalizeCaptureControlPaths(input) {
+    return normalizeSvgNodes(input)?.map((path, index) => ({
+        points: path.points,
+        passthrough: input[index].passthrough === true,
+    })) ?? null;
+}

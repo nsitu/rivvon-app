@@ -291,6 +291,28 @@ describe('scene preset contract', () => {
         expect(normalizeScenePreset(sampleScene()).artwork.ribbonWeavingMeetAtCusps).toBe(false);
     });
 
+    it('round-trips cusp split angle and capture control paths', () => {
+        const store = useViewerStore();
+        store.captureToolsPanelOriginalState();
+        store.cuspSplitAngle = 110;
+        store.cuspSplittingEnabled = false;
+        expect(store.hasToolsPanelChanges()).toBe(true);
+        const scene = sampleScene();
+        scene.geometry.source = { captureControlPaths: [{ points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], passthrough: true }] };
+        scene.artwork = store.getArtworkSettingsSnapshot();
+        const saved = normalizeScenePreset(scene);
+        store.cuspSplitAngle = 60;
+        store.cuspSplittingEnabled = true;
+        store.applyArtworkSettingsSnapshot(saved.artwork);
+        expect(store.helixOptions.cuspSplitAngle).toBe(110);
+        expect(store.helixOptions.cuspSplittingEnabled).toBe(false);
+        expect(saved.geometry.source.captureControlPaths).toEqual([{
+            points: [{ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 0 }], passthrough: true,
+        }]);
+        expect(normalizeScenePreset(sampleScene()).artwork.cuspSplitAngle).toBe(60);
+        expect(normalizeScenePreset(sampleScene()).artwork.cuspSplittingEnabled).toBe(true);
+    });
+
     it('clones saved paths, stops and source settings, with fixed defaults for absent artwork values', () => {
         const input = sampleScene();
         input.geometry.source = { text: 'Hello' };

@@ -11,6 +11,8 @@
  *   - splitAtCusps3D  — works on THREE.Vector3     (text / emoji / SVG)
  */
 
+export const DEFAULT_CUSP_SPLIT_ANGLE = 60;
+
 // ─── 2D variant (drawing strokes) ─────────────────────────────────────────────
 
 /**
@@ -35,13 +37,12 @@ function turningAngle2D(prev, curr, next) {
  * Split a 2D point array at cusps (sharp corners).
  *
  * @param {Array<{x: number, y: number}>} points
- * @param {number} [angleThresholdDeg=60] - Minimum turning angle (degrees) to
- *   consider a cusp.  60° catches aggressive corners; raise to 90° for only
- *   near-right-angle or sharper bends.
+ * @param {number} [angleThresholdDeg=60] - Maximum inside corner angle (degrees).
+ *   Raising this value includes gentler corners.
  * @returns {Array<Array<{x: number, y: number}>>} One or more subpaths.
  *   Each subpath shares its boundary point with the adjacent subpath.
  */
-export function splitAtCusps2D(points, angleThresholdDeg = 60) {
+export function splitAtCusps2D(points, angleThresholdDeg = DEFAULT_CUSP_SPLIT_ANGLE) {
     if (!points || points.length < 3) return [points];
 
     const threshold = (180 - angleThresholdDeg) * Math.PI / 180;
@@ -94,10 +95,10 @@ function turningAngle3D(prev, curr, next) {
  * Split a 3D point array at cusps.
  *
  * @param {Array<THREE.Vector3>} points
- * @param {number} [angleThresholdDeg=60] - Minimum turning angle (degrees)
+ * @param {number} [angleThresholdDeg=60] - Maximum inside corner angle (degrees)
  * @returns {Array<Array<THREE.Vector3>>} One or more subpaths.
  */
-export function splitAtCusps3D(points, angleThresholdDeg = 60) {
+export function splitAtCusps3D(points, angleThresholdDeg = DEFAULT_CUSP_SPLIT_ANGLE) {
     if (!points || points.length < 3) return [points];
 
     const threshold = (180 - angleThresholdDeg) * Math.PI / 180;
@@ -129,13 +130,13 @@ export function splitAtCusps3D(points, angleThresholdDeg = 60) {
  * @param {number} [angleThresholdDeg=60]
  * @returns {Array<Array<THREE.Vector3>>}
  */
-export function splitAllPathsAtCusps3D(pathsPoints, angleThresholdDeg = 60) {
+export function splitAllPathsAtCusps3D(pathsPoints, angleThresholdDeg = DEFAULT_CUSP_SPLIT_ANGLE) {
     if (!pathsPoints || pathsPoints.length === 0) return pathsPoints;
     return pathsPoints.flatMap(path => splitAtCusps3D(path, angleThresholdDeg));
 }
 
 /** Recover split cusp endpoints from the duplicated junctions in saved paths. */
-export function getSplitCuspEndpoints(paths, angleThresholdDeg = 60) {
+export function getSplitCuspEndpoints(paths, angleThresholdDeg = DEFAULT_CUSP_SPLIT_ANGLE) {
     const endpoints = paths.map(() => ({ start: false, end: false }));
     const threshold = (180 - angleThresholdDeg) * Math.PI / 180;
     for (let i = 1; i < paths.length; i++) {
@@ -150,4 +151,27 @@ export function getSplitCuspEndpoints(paths, angleThresholdDeg = 60) {
         endpoints[i].start = true;
     }
     return endpoints;
+}
+
+/** Rejoin the inferred splits in older drawings before applying a new threshold. */
+export function resolveCuspPaths(paths, angle = DEFAULT_CUSP_SPLIT_ANGLE, enabled = true) {
+    const originalCusps = getSplitCuspEndpoints(paths);
+    if (enabled && angle === DEFAULT_CUSP_SPLIT_ANGLE) {
+        return paths.map((points, index) => ({ points, splitCusps: originalCusps[index] }));
+    }
+    const joined = [];
+    paths.forEach((points, index) => {
+        if (originalCusps[index].start && joined.length) {
+            joined[joined.length - 1] = joined.at(-1).concat(points.slice(1));
+        } else {
+            joined.push(points);
+        }
+    });
+    return joined.flatMap(path => {
+        const parts = enabled ? splitAtCusps3D(path, angle) : [path];
+        return parts.map((points, index) => ({
+            points,
+            splitCusps: { start: index > 0, end: index < parts.length - 1 },
+        }));
+    });
 }

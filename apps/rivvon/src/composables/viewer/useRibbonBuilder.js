@@ -6,7 +6,7 @@ import { Ribbon } from '../../modules/viewer/ribbon';
 import { RibbonSeries } from '../../modules/viewer/ribbonSeries';
 import { GridRepeatLimitError } from '../../modules/viewer/gridRepeat.js';
 import { GRID_REPEAT_DEFAULTS, normalizeGridRepeatSettings } from '../../../../../packages/shared-types/src/gridRepeat.js';
-import { normalizeSvgNodes } from '../../../../../packages/shared-types/src/svgNodes.js';
+import { normalizeCaptureControlPaths, normalizeSvgNodes } from '../../../../../packages/shared-types/src/svgNodes.js';
 import {
     DEFAULT_CLOCK_SETTINGS,
     DEFAULT_MOBIUS_SETTINGS,
@@ -103,8 +103,10 @@ export function useRibbonBuilder(ctx) {
     function buildStaticSeries(paths, options = {}) {
         if (!ctx.scene.value || !ctx.tileManager.value || !paths?.length) return null;
         const svgNodes = normalizeSvgNodes(options.source?.svgNodes);
+        const captureControlPaths = normalizeCaptureControlPaths(options.source?.captureControlPaths);
         const candidate = new RibbonSeries(ctx.scene.value);
         candidate.svgNodes = svgNodes;
+        candidate.captureControlPaths = captureControlPaths;
         const smooth = ctx.app.isRestoringPreset
             ? ctx.app.svgSmoothNodesEnabled : !!svgNodes?.length && options.source?.svgSmoothNodesEnabled === true;
         const geometryOptions = {
@@ -665,6 +667,8 @@ export function useRibbonBuilder(ctx) {
             return false;
         }
         const changedSvgMode = previous.svgSmoothNodesEnabled !== next.svgSmoothNodesEnabled;
+        const changedCuspSplitting = previous.cuspSplittingEnabled !== next.cuspSplittingEnabled
+            || previous.cuspSplitAngle !== next.cuspSplitAngle;
         const changedGrid = Object.keys(GRID_REPEAT_DEFAULTS)
             .some(key => previous[key] !== next[key]);
         series.setHelixOptions(next);
@@ -672,7 +676,7 @@ export function useRibbonBuilder(ctx) {
         syncGeometryState(series);
         ctx.app.gridRepeatError = '';
         if (changedSvgMode && series.svgNodes?.length) ctx.cinematicCamera.clearROIs();
-        else if (changedGrid) ctx.cinematicCamera.invalidateAutoROIs?.();
+        else if (changedGrid || changedCuspSplitting) ctx.cinematicCamera.invalidateAutoROIs?.();
         return true;
     }
 

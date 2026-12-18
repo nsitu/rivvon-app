@@ -696,6 +696,7 @@ export async function loadSvgPath(url, numPoints = 100, scale = 1, z = 0) {
  * Normalizes a set of points to fit within a target size
  * @param {Array<THREE.Vector3>} points - Array of points to normalize
  * @param {number} targetSize - The desired maximum dimension size
+ * @param {Array<Array<THREE.Vector3>>} boundsPaths - Optional reference paths for the shared transform
  * @returns {Array<THREE.Vector3>} Scaled and centered points
  */
 export function normalizePoints(points, targetSize = 8) {
@@ -725,11 +726,11 @@ export function normalizePoints(points, targetSize = 8) {
  * @param {number} targetSize - The desired maximum dimension size
  * @returns {Array<Array<THREE.Vector3>>} Normalized paths
  */
-export function normalizePointsMultiPath(pathsPoints, targetSize = 8) {
+export function normalizePointsMultiPath(pathsPoints, targetSize = 8, boundsPaths = pathsPoints) {
     if (!pathsPoints || pathsPoints.length === 0) return [];
 
     // Flatten all points to calculate combined bounding box
-    const allPoints = pathsPoints.flat();
+    const allPoints = boundsPaths.flat();
     if (allPoints.length < 2) return pathsPoints;
 
     // Calculate combined bounding box across ALL paths

@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { KalmanFilter2D } from './kalmanFilter.js';
-import { finalizeCapturedPaths } from './pathFinalizer.js';
+import { finalizeCapturedDrawing } from './pathFinalizer.js';
 
 const DEFAULT_CENTER = [20, 0];
 const DEFAULT_ZOOM = 2;
@@ -471,8 +471,8 @@ export class WalkingManager {
 
         const rawPaths = [this.points.map(point => ({ x: point.x, y: point.y }))];
         const rawPointCount = rawPaths[0].length;
-        const result = finalizeCapturedPaths(rawPaths);
-        const smoothedPointCount = result?.reduce((sum, path) => sum + path.length, 0) ?? 0;
+        const result = finalizeCapturedDrawing(rawPaths);
+        const smoothedPointCount = result?.points.reduce((sum, path) => sum + path.length, 0) ?? 0;
 
         console.log('[Walking] Finalizing walk', {
             rawPointCount,

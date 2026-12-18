@@ -907,6 +907,8 @@ function getToolbarSettingsDefaults() {
     "2D Geometry": {
       state: {
         svgSmoothNodesEnabled: false,
+        cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
+        cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
         gridRepeatError: '',
         ...GRID_REPEAT_DEFAULTS,
       },
@@ -1305,6 +1307,8 @@ export const useViewerStore = defineStore("viewer", {
       isGeometryRebuilding: false,
       svgSmoothNodesEnabled: false,
       svgNodesAvailable: false,
+      cuspSplittingEnabled: ARTWORK_DEFAULTS.cuspSplittingEnabled,
+      cuspSplitAngle: ARTWORK_DEFAULTS.cuspSplitAngle,
       capStyle: CAP_STYLE_ROUNDED,
       roundedCaps: true, // Legacy alias for capStyle === 'rounded'
       cornerNarrowingEnabled: false,
@@ -2305,6 +2309,8 @@ export const useViewerStore = defineStore("viewer", {
         capStyle: this.capStyle,
         cornerNarrowingEnabled: this.cornerNarrowingEnabled,
         svgSmoothNodesEnabled: this.svgSmoothNodesEnabled,
+        cuspSplittingEnabled: this.cuspSplittingEnabled,
+        cuspSplitAngle: this.cuspSplitAngle,
         ...normalizeGridRepeatSettings(this),
         sphericalProjectionEnabled: this.sphericalProjectionEnabled,
         sphericalProjectionWrapDegrees: this.sphericalProjectionWrapDegrees,
@@ -2499,6 +2505,8 @@ sphericalProjectionVerticalWrapAuto:
         this.capStyle !== original.capStyle ||
         this.cornerNarrowingEnabled !== original.cornerNarrowingEnabled ||
         this.svgSmoothNodesEnabled !== original.svgSmoothNodesEnabled ||
+        this.cuspSplittingEnabled !== original.cuspSplittingEnabled ||
+        this.cuspSplitAngle !== original.cuspSplitAngle ||
         this.gridRepeatEnabled !== original.gridRepeatEnabled ||
         this.gridRepeatColumns !== original.gridRepeatColumns ||
         this.gridRepeatRows !== original.gridRepeatRows ||
@@ -3315,6 +3323,8 @@ this.sphericalProjectionVerticalWrapAuto !==
         CAP_STYLE_ROUNDED,
       cornerNarrowingEnabled: state.cornerNarrowingEnabled,
       svgSmoothNodesEnabled: state.svgSmoothNodesEnabled,
+      cuspSplittingEnabled: state.cuspSplittingEnabled,
+      cuspSplitAngle: state.cuspSplitAngle,
       // Dormant settings do not trigger geometry changes, and procedural
       // sources use their own build path. Preserve the stored recipe for later.
       ...(!state.proceduralPathMode && state.gridRepeatEnabled

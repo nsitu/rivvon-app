@@ -3,7 +3,7 @@
  * Supports multi-stroke drawing sessions
  */
 
-import { finalizeCapturedPaths } from './pathFinalizer.js';
+import { finalizeCapturedDrawing } from './pathFinalizer.js';
 
 
 export class DrawingManager {
@@ -250,7 +250,7 @@ export class DrawingManager {
 
     /**
      * Finalize the drawing session and return all strokes
-     * @returns {Array<Array<{x,y}>>|null} Array of strokes or null if no strokes
+     * @returns {{points: Array, controlPaths: Array}|null} Finalized strokes and simplified controls
      */
     finalizeDrawing() {
         this.cancelAutoFinalize();
@@ -263,11 +263,11 @@ export class DrawingManager {
         const rawStrokes = [...this.strokes];
         const rawPoints = rawStrokes.reduce((sum, s) => sum + s.length, 0);
 
-        const result = finalizeCapturedPaths(rawStrokes);
+        const result = finalizeCapturedDrawing(rawStrokes);
 
-        const smoothedPoints = result.reduce((sum, s) => sum + s.length, 0);
+        const smoothedPoints = result?.points.reduce((sum, s) => sum + s.length, 0) ?? 0;
         console.log('[Drawing] Finalizing drawing (smoothed)', {
-            strokeCount: result.length,
+            strokeCount: result?.points.length ?? 0,
             rawPoints,
             smoothedPoints
         });
